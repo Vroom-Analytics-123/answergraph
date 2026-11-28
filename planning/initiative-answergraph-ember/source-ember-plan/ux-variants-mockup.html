@@ -1,0 +1,477 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>AnswerGraph — Implementation Plan & UX Variants</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#f6f5f1; --surface:#ffffff; --surface2:#fffdf8; --ink:#171512; --muted:#6b675f; --line:#e7e2d9;
+  --teal:#0e9f8a; --coral:#ff5a3c; --amber:#f5a623; --lime:#7ac74f; --pink:#ec4899; --sky:#0ea5e9; --violet:#7c5cff;
+  --radius:20px;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#121110; --surface:#1c1a18; --surface2:#1e1b19; --ink:#f5f1ea; --muted:#a8a29a; --line:#2e2a27; }
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.55}
+h1,h2,h3{font-family:Outfit,Inter,system-ui,sans-serif;line-height:1.05;letter-spacing:-.02em}
+a{color:var(--teal)}
+button{min-height:44px}
+.wrap{max-width:1180px;margin:0 auto;padding:20px 18px 64px}
+.topbar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:14px 0 8px}
+.brand{display:flex;align-items:center;gap:12px}
+.logo{width:44px;height:44px;border-radius:12px;background:conic-gradient(from 180deg,var(--teal),var(--amber),var(--coral),var(--violet),var(--teal));display:grid;place-items:center;color:#fff;font-weight:800;font-family:Outfit}
+.brand small{display:block;color:var(--muted);font-weight:500}
+.btn{border:0;border-radius:999px;padding:12px 20px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:8px}
+.btn-primary{background:#171512;color:#fff;box-shadow:0 8px 24px rgba(0,0,0,.18)}
+@media(prefers-color-scheme:dark){.btn-primary{background:#fff;color:#111}}
+.btn-ghost{background:var(--surface);border:1px solid var(--line);color:var(--ink)}
+.hero{background:var(--surface);border:1px solid var(--line);border-radius:28px;padding:28px;overflow:hidden;position:relative}
+.hero h1{font-size:clamp(32px,6vw,58px);margin:8px 0 12px;max-width:760px}
+.hero p{max-width:720px;color:var(--muted);font-size:17px}
+.pill{display:inline-flex;align-items:center;gap:6px;background:#fff7e6;border:1px solid #ffe1a8;color:#7a4a00;border-radius:999px;padding:6px 12px;font-size:13px;font-weight:700}
+@media(prefers-color-scheme:dark){.pill{background:#2a2110;color:#ffd88a;border-color:#4a3812}}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:20px}
+@media(max-width:700px){.kpis{grid-template-columns:1fr 1fr}}
+.kpi{background:var(--surface2);border:1px solid var(--line);border-radius:16px;padding:14px}
+.kpi b{font-size:22px;display:block;font-family:Outfit}
+.kpi span{font-size:13px;color:var(--muted)}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:26px 0 16px;position:sticky;top:0;background:var(--bg);padding:10px 0;z-index:5}
+.tab{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:10px 16px;font-weight:700;cursor:pointer}
+.tab.active{background:#171512;color:#fff;border-color:#171512}
+@media(prefers-color-scheme:dark){.tab.active{background:#fff;color:#111}}
+.panel{display:none}.panel.active{display:block}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+@media(max-width:860px){.grid2{grid-template-columns:1fr}}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:22px}
+.card h3{margin-top:0}
+.muted{color:var(--muted)}
+/* PHONES */
+.phones{display:grid;grid-template-columns:1fr 1fr;gap:22px;align-items:start}
+@media(max-width:860px){.phones{grid-template-columns:1fr}}
+.phone{width:100%;max-width:380px;margin:0 auto;background:#0f0f10;border-radius:36px;padding:10px;box-shadow:0 20px 50px rgba(0,0,0,.22)}
+.screen{background:#f8f7f4;border-radius:28px;overflow:hidden;min-height:620px;color:#171512}
+.screen-dark{background:#121417;color:#fff}
+.s-head{padding:16px 16px 10px}
+.s-head h4{margin:4px 0;font-family:Outfit;font-size:20px}
+.searchbar{background:#fff;border:1px solid #e5e0d6;border-radius:999px;padding:12px 14px;font-size:14px;color:#777}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.chip{font-size:12px;font-weight:700;padding:7px 10px;border-radius:999px;background:#fff;border:1px solid #e7e2d9}
+.guide-card{background:#fff;border:1px solid #e9e4da;border-radius:18px;padding:14px;margin:10px 12px;display:flex;gap:12px}
+.thumb{width:64px;height:64px;border-radius:14px;flex:0 0 64px;display:grid;place-items:center;font-size:26px;color:#fff}
+.meta{font-size:12px;color:#7a756c}
+.badge{font-size:11px;font-weight:800;padding:4px 7px;border-radius:999px;background:#e6f7f2;color:#0a6b5a}
+.bottomnav{display:flex;justify-content:space-around;padding:12px;border-top:1px solid #eee;background:#fff;font-size:11px;font-weight:700;text-align:center}
+/* AI NATIVE */
+.ai-hero{margin:12px;border-radius:22px;padding:18px;color:#fff;background:linear-gradient(135deg,#0e9f8a 0%,#0ea5e9 38%,#7c5cff 72%,#ec4899 100%)}
+.ai-hero h4{font-size:24px;margin:6px 0}
+.intent{background:#fff;color:#111;border-radius:16px;padding:14px}
+.intent input{width:100%;border:0;outline:0;font-size:15px;padding:6px 0}
+.intent-row{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.intent-row span{font-size:12px;font-weight:700;background:#fff3d6;padding:6px 9px;border-radius:999px}
+.stream{padding:6px 12px 16px}
+.moment{background:#1c1f24;border:1px solid #2b2f36;border-radius:16px;padding:13px;margin-bottom:10px}
+.moment b{font-size:13px}
+.moment p{margin:4px 0 0;font-size:13px;color:#cbd5e1;line-height:1.45}
+.dot{width:9px;height:9px;border-radius:50%;display:inline-block}
+.livebar{display:flex;gap:8px;align-items:center;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#94a3b8;padding:10px 14px 2px}
+/* widgets */
+.widgets{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+@media(max-width:860px){.widgets{grid-template-columns:1fr}}
+.widget{border-radius:22px;padding:18px;color:#fff;min-height:150px}
+.widget h4{margin:6px 0;font-family:Outfit}
+.widget p{font-size:13px;opacity:.92;margin:0}
+.w1{background:linear-gradient(135deg,#ff5a3c,#f5a623)} .w2{background:linear-gradient(135deg,#0e9f8a,#0ea5e9)} .w3{background:linear-gradient(135deg,#7c5cff,#ec4899)}
+/* plan */
+.plan-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:860px){.plan-grid{grid-template-columns:1fr}}
+ul.tight{margin:8px 0;padding-left:18px} ul.tight li{margin:6px 0}
+.table-wrap{overflow:visible}
+.rowline{display:grid;grid-template-columns:150px 1fr;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+@media(max-width:600px){.rowline{grid-template-columns:1fr}}
+.timeline{display:grid;gap:10px}
+.day{display:flex;gap:14px;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px}
+.day b{min-width:86px}
+.note{background:#fffbeb;border:1px solid #fde68a;border-radius:14px;padding:14px;color:#713f12}
+@media(prefers-color-scheme:dark){.note{background:#2a2110;color:#fde68a;border-color:#57451a}}
+.footer{margin-top:28px;text-align:center;color:var(--muted);font-size:13px}
+code{background:rgba(0,0,0,.06);padding:2px 6px;border-radius:6px;font-size:.9em;word-break:break-word}
+@media(prefers-color-scheme:dark){code{background:rgba(255,255,255,.1)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <div class="brand"><div class="logo">A</div><div><strong style="font-family:Outfit;font-size:18px">AnswerGraph</strong><small>Gamified AI-verified buying guides • Ember Hackathon</small></div></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn btn-ghost" onclick="document.getElementById('variants').scrollIntoView({behavior:'smooth'})">See both UX ↓</button>
+      <button class="btn btn-primary" id="dlBtn">⬇ Download full plan (.md)</button>
+    </div>
+  </div>
+
+  <section class="hero">
+    <span class="pill">● PRIMARY: Variant B — AI-Native &nbsp;•&nbsp; FALLBACK: Variant A — Traditional Cards &nbsp;•&nbsp; FINAL ADDENDUM: source acquisition + typed facts + deterministic ranking + event integrity</span>
+    <h1>Buying guides that stay true — built while you shop, verified by evidence.</h1>
+    <p>Every guide starts as someone's real shopping question. A short clarification pins down budget and use, a source acquisition layer retrieves real documents from a curated registry, and Ember extracts <em>typed facts with source excerpts</em>. A deterministic policy — not the model alone — decides what publishes, and a deterministic ranking engine — not Ember — calculates the pick from facts + constraints. Facts live in a shared pool per product, so one verified correction recalculates every guide that uses it. Points reward useful, novel evidence — never guide popularity. No duplicates. No guide upvotes.</p>
+    <div class="kpis">
+      <div class="kpi"><b>$7 ceiling</b><span>Not a target — a cap. Inference, source acquisition, and infra costs reported separately; % handled with zero inference</span></div>
+      <div class="kpi"><b>Typed facts + 3 states</b><span>Subject · predicate · value · unit · qualifiers — Sourced · Corroborated · Disputed, policy-gated by claim type</span></div>
+      <div class="kpi"><b>Deterministic ranking</b><span>Ember extracts &amp; evaluates; the core filters, scores &amp; ranks. Change preferences → re-rank with 0 inference</span></div>
+      <div class="kpi"><b>Integration = distribution</b><span>Meeting people where they already ask — ChatGPT, Claude, Meta AI, WhatsApp, iOS &amp; Android — is the distribution</span></div>
+    </div>
+    <p class="muted" style="margin-top:14px;font-size:13px">This page <em>is</em> the plan — nothing is cut off here. The .md download contains the same plan in plain text for handing to a coding agent. UI mockups below are rendered in HTML, not pasted into the .md, so they never clip.</p>
+  </section>
+
+  <div class="tabs" id="variants" role="tablist">
+    <button class="tab active" data-tab="both">Both UX side-by-side</button>
+    <button class="tab" data-tab="b">✦ Variant B — AI-Native (primary)</button>
+    <button class="tab" data-tab="a">Variant A — Traditional Cards</button>
+    <button class="tab" data-tab="widgets">Widgets + Guide Page</button>
+    <button class="tab" data-tab="plan">Full Implementation Plan</button>
+  </div>
+
+  <!-- BOTH / A / B PANELS use phones grid, filtered by JS -->
+  <section id="panel-both" class="panel active">
+    <div class="phones">
+      <!-- VARIANT A -->
+      <div data-variant="a">
+        <h2 style="text-align:center">Variant A — Traditional App</h2>
+        <p class="muted" style="text-align:center;max-width:420px;margin:6px auto 14px">Familiar, shippable, lower risk. Gallery + tabs + search. Use if the AI-native home isn't ready by Saturday.</p>
+        <div class="phone"><div class="screen">
+          <div class="s-head"><div class="meta">TUESDAY • OAKLAND, CA</div><h4>What are you buying?</h4><div class="searchbar">🔍 Search guides — “camera under $1,000…”</div>
+            <div class="chips"><span class="chip" style="background:#111;color:#fff">Trending</span><span class="chip">Recently Verified</span><span class="chip">Cameras</span><span class="chip">Home</span><span class="chip">Kids</span></div>
+            <p style="font-size:11px;color:#999;margin:8px 2px 0">No “For You” in the hackathon build — no accounts or history to power it honestly. Discovery is Categories + Trending + Recently Verified; personalization only from explicit follows.</p>
+          </div>
+          <div class="guide-card"><div class="thumb" style="background:#0ea5e9">📷</div><div><b>Best hiking camera under $1,000 for video</b><div class="meta">Pick: Sony ZV-E10 II • v4 • Verified today</div><div style="margin-top:6px"><span class="badge">✓ 18 facts · 14 corroborated</span> <span class="badge" style="background:#fff3d6;color:#7a4a00">Oakland: in stock</span></div></div></div>
+          <div class="guide-card"><div class="thumb" style="background:#0e9f8a">🌬️</div><div><b>Best air purifier for wildfire smoke — Bay Area</b><div class="meta">Pick: Winix 5500-2 • v7 • 24 facts</div><div style="margin-top:6px"><span class="badge">✓ Verified</span></div></div></div>
+          <div class="guide-card"><div class="thumb" style="background:#f59e0b">💻</div><div><b>Laptop for video editing under $1,500</b><div class="meta">Pick: M3 MacBook Air 16GB • v3</div><div style="margin-top:6px"><span class="badge">✓ Verified</span></div></div></div>
+          <div style="padding:4px 14px 10px"><button class="btn btn-primary" style="width:100%;justify-content:center" onclick="alert('In the real app: no match = build path. Describe product + constraints → Ember builds v1 in minutes.')">+ Build a guide — no match? Start here</button></div>
+          <div class="bottomnav"><span>🏠<br>Home</span><span>🔍<br>Search</span><span>➕<br>Build</span><span>🏆<br>Points</span><span>👤<br>Profile</span></div>
+        </div></div>
+        <div class="card" style="margin-top:16px"><h3>When to choose A</h3><ul class="tight"><li>Team knows card UIs — fastest to polish to “finished product”.</li><li>Discovery = browsing categories; search is keyword + question.</li><li>Risk: looks like every other catalog app from the last decade.</li></ul></div>
+      </div>
+
+      <!-- VARIANT B -->
+      <div data-variant="b">
+        <h2 style="text-align:center">Variant B — AI-Native ✦ <span style="color:var(--coral)">Jazzed</span></h2>
+        <p class="muted" style="text-align:center;max-width:420px;margin:6px auto 14px">No catalog. One intent, a living guide, and a feed made of verification itself. This is the demo surface.</p>
+        <div class="phone"><div class="screen screen-dark">
+          <div class="ai-hero">
+            <div style="font-size:11px;font-weight:800;letter-spacing:.08em">● LIVE • OAKLAND • $0.41 OF $7 SPENT</div>
+            <h4>What are you<br>deciding?</h4>
+            <div class="intent"><label style="font-size:11px;font-weight:800;color:#888">DESCRIBE IT IN YOUR OWN WORDS</label><div style="font-size:15px;line-height:1.45;padding:6px 0">Air purifier for wildfire smoke, quiet for a bedroom</div><div style="border-top:1px solid #eee;margin-top:8px;padding-top:10px"><div style="font-size:11px;font-weight:800;color:#888">BEFORE I ASSEMBLE — QUICK CHECK (1–3 QUESTIONS)</div><div style="font-size:13px;font-weight:700;margin-top:6px">Budget?</div><div class="intent-row"><span>Under $200</span><span style="background:#111;color:#fff">Under $300 ✓</span><span>Under $500</span></div><div style="font-size:13px;font-weight:700;margin-top:8px">Room size?</div><div class="intent-row"><span style="background:#111;color:#fff">Bedroom ✓</span><span>Living room</span><span>Whole home</span></div><div class="meta" style="margin-top:8px">Constraints route you to an existing guide when one fits — no duplicate build, no wasted inference.</div></div><div class="intent-row"><span>📍 Oakland</span><span>🔇 Quiet</span><span>💰 Under $300</span></div><button class="btn" style="background:#111;color:#fff;width:100%;justify-content:center;margin-top:10px" onclick="buildDemo()">✦ Assemble my guide — live</button><div id="buildLog" style="font-size:12px;color:#555;margin-top:8px;line-height:1.5"></div></div>
+          </div>
+          <div style="padding:0 12px;display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">
+            <div style="background:#ff5a3c;border-radius:14px;padding:10px;color:#fff"><b style="font-size:13px">📍 Near you</b><div style="font-size:12px;opacity:.9">Winix $189<br>Target Oakland</div></div>
+            <div style="background:#0e9f8a;border-radius:14px;padding:10px;color:#fff"><b style="font-size:13px">🔥 Trending</b><div style="font-size:12px;opacity:.9">Smoke guides<br>+212% today</div></div>
+            <div style="background:#7c5cff;border-radius:14px;padding:10px;color:#fff"><b style="font-size:13px">📰 News</b><div style="font-size:12px;opacity:.9">AQI alert →<br>re-verifying</div></div>
+          </div>
+          <div class="livebar"><span class="dot" style="background:#22c55e"></span> Happening now — changes that matter, verification visible</div>
+          <div class="stream">
+            <div class="moment"><b><span class="dot" style="background:#f5a623"></span> Price dropped • Oakland</b><p>ZV-E10 II $749 → $698 at Best Buy Emeryville. Source excerpt checked, state → <b>Corroborated</b>. Challenger earned points for a useful correction.</p></div>
+            <div class="moment"><b><span class="dot" style="background:#22c55e"></span> One correction, two outcomes • Cameras</b><p>Weight corrected 450g → 550g in the shared pool. <b>Hiking guide (max 500g): pick changes, v3 → v4.</b> Studio guide (image quality first): evidence updates, pick stays, v2 → v3. Recalculated deterministically — <b>0 extra ranking inference</b>.</p></div>
+            <div class="moment"><b><span class="dot" style="background:#ec4899"></span> Challenge evaluated • Reasoning published</b><p>Weak challenge with no qualifying source → <b>rejected, fact unchanged</b> (unsupported ≠ Disputed). Only a genuine unresolved contradiction marks a fact <b>Disputed</b> — and even then the pick does not move on a guess. Ember proposed; the publish policy decided.</p></div>
+            <button class="btn" style="background:#fff;color:#111;width:100%;justify-content:center" onclick="challengeDemo(this)">⚡ Challenge a fact in this guide</button>
+            <div id="challengeOut" style="font-size:13px;color:#e2e8f0;margin-top:8px"></div>
+          </div>
+        </div></div>
+        <div class="card" style="margin-top:16px"><h3>Why B wins the demo</h3><ul class="tight"><li><b>Intent + clarification:</b> one question, then 1–3 structured checks — guide assembles live with excerpts and cost shown. That's the 30-second beat.</li><li><b>Feed = changes that matter:</b> price drops, a better pick found, a recall, a pick changed — with the verification underneath, visible. Not raw fact-trivia.</li><li><b>The graph moment — one correction, two outcomes:</b> one correction in the shared pool recalculates every guide using that fact; one guide's pick changes, another's doesn't — proof guides are calculated views, not copied documents.</li><li><b>Ask this guide:</b> answers cite facts from the evidence graph, never model memory. <em>Build if the core loop is done by Sunday.</em></li><li><b>Localized honestly:</b> location is declared, follows are explicit — no surveillance personalization. Cost counter is a hackathon/judging view; hidden from consumers after.</li></ul></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="panel-a" class="panel"><div class="card"><h2>Variant A — spec (fallback, hybrid discovery)</h2><p>Home = gallery grid (Pinterest-style cards). Tabs: Trending · Recently Verified · Categories. Search filters the grid; no match routes to Build — which still runs the clarification step before assembling. Guide card shows: question, current pick, version, last-verified, fact count, evidence-state mix, local availability badge. Bottom nav: Home / Search / Build / Points / Profile. Points screen = counter + leaderboard by <em>useful verified contributions in category</em>, not guide votes. A survives inside B as the discovery layer: B keeps the intent entry point, A contributes browsable, shareable guides.</p></div></section>
+  <section id="panel-b" class="panel"><div class="card"><h2>Variant B — spec (primary)</h2><p>Home = intent hero → <strong>clarification (1–3 structured questions: budget, primary use, top priority)</strong> → live assembly with source excerpts. Below: 3 streams — <strong>Near you</strong> (declared location, local price/stock), <strong>Happening now</strong> (changes that matter to shoppers: better pick found, price dropped, recall, pick changed — verification shown underneath, not as trivia), <strong>Trends &amp; news</strong> (launch / price drop / recall → matching guide + re-verification). Living guide with Ask + Challenge inline; every fact carries its evidence state (Sourced / Corroborated / Disputed). Color system: teal = verified, coral = near you / urgent, amber = price, violet = trends, pink = challenges. Decision rule: <strong>builder picks home surface by end of Saturday</strong>; both variants share the same guide page, API, shared fact pool, and points engine.</p></div></section>
+
+  <section id="panel-widgets" class="panel">
+    <h2>Intent Widgets — iOS &amp; Android + Shared Guide Page</h2>
+    <p class="muted">Widgets are the front door when the app isn't open — the same principle as the assistant surfaces in §8: meet people where they already are, and that presence is the distribution. Same intent, one tap, straight into a living guide.</p>
+    <div class="widgets">
+      <div class="widget w1"><div style="font-size:11px;font-weight:800;letter-spacing:.06em">WIDGET • QUICK ASK • iOS + ANDROID</div><h4>“What should I buy?”</h4><p>Tap → speak or type intent → guide assembles. Lock-screen (iOS) &amp; home-screen (Android) sizes.</p><div style="margin-top:12px;background:rgba(255,255,255,.22);border-radius:999px;padding:10px 12px;font-weight:700;font-size:13px">🎤 Ask anything…</div></div>
+      <div class="widget w2"><div style="font-size:11px;font-weight:800;letter-spacing:.06em">WIDGET • GUIDE UPDATED</div><h4>Your guide changed — v4 → v5</h4><p>Price drop near you, fact corrected, or challenge verdict on a guide you follow. Deep-links to the diff, not just the guide.</p></div>
+      <div class="widget w3"><div style="font-size:11px;font-weight:800;letter-spacing:.06em">WIDGET • TRENDING NEAR YOU</div><h4>Smoke-ready picks in Oakland</h4><p>Local trend + news trigger (AQI, launch, recall) with the top verified pick and last-verified time.</p></div>
+    </div>
+    <div class="card" style="margin-top:16px"><h3>Shared guide page (both variants) — the answer is the most impressive part</h3><div class="rowline"><strong>Top pick — visual answer</strong><span><b>Illustrative:</b> Sony ZV-E10 II — “compact, video-focused, fits under $1,000 / travel / video-first.” Why-it-fits chips (Video · Portable · Budget fit) tied to <em>your</em> clarified constraints, product image from a permitted source, deterministic comparison cards — no walls of AI text. Buy link (vendor / Muse checkout where available), local price + stock.</span></div><div class="rowline"><strong>Compare alternatives</strong><span>Deterministic comparison cards for the runners-up (e.g. Canon EOS R50 — hybrid alternative; Fujifilm X-S20 — if budget permits), each scored by the same ranking policy version from the same typed facts. Change a preference and the order recalculates with zero inference.</span></div><div class="rowline"><strong>Evidence</strong><span>Every claim as a typed fact — source link, supporting excerpt, evidence state (Sourced / Corroborated / Disputed), observed / last-checked + freshness class. Challenge button on each fact. Facts are drawn from the shared pool via the dependency index, so an accepted correction recalculates this guide and every other guide using the fact.</span></div><div class="rowline"><strong>Ask this guide</strong><span>Q&amp;A grounded only in the guide's facts, with citations. No facts = “not in this guide yet — add it?”</span></div><div class="rowline"><strong>Follow this decision — roadmap</strong><span><em>Post-hackathon retention concept, not a hackathon control:</em> follow the <em>decision</em>, not just the guide — “notify me if the best pick changes” or “notify me below $750.” Gives shoppers who buy infrequently a reason to return, and makes the product proactive. No dead follow button ships in the hackathon build.</span></div><div class="rowline"><strong>History</strong><span>Version timeline, diffs, who contributed, Ember's published reasoning for accepts/rejects, and the ranking policy version behind each version — historical versions stay reproducible.</span></div></div>
+  </section>
+
+  <section id="panel-plan" class="panel active" style="margin-top:28px">
+    <h2 style="font-size:28px">Full Implementation Plan</h2>
+    <p class="muted">Identical content to the .md download — rendered here so nothing clips.</p>
+
+    <div class="plan-grid">
+      <div class="card"><h3>1. Core loop (the whole bet)</h3><ol style="padding-left:18px"><li><b>Ask + clarify:</b> intent in your own words → 1–3 structured questions (budget, primary use, top priority) → constraints.</li><li><b>Research:</b> source acquisition layer (§3) discovers candidates from the curated registry, retrieves + caches real documents with hashes.</li><li><b>Assemble:</b> dedup / pool check → Ember extracts <em>typed facts with excerpts</em> → deterministic ranking engine filters, scores &amp; ranks → renderer builds guide v1.</li><li><b>Use:</b> shop with the guide; Ask cites its facts; change a preference and the ranking recalculates with zero inference.</li><li><b>Challenge:</b> drop a link / correction on a fact.</li><li><b>Verify:</b> Ember proposes a decision with excerpts; the deterministic publish policy decides (see §2).</li><li><b>Update:</b> accepted → fact updates in the shared pool → dependency index finds every affected guide → each recalculates + version bump, old versions archived, points by usefulness. Genuine unresolved contradiction → Disputed, pick unchanged, reasoning published. Unsupported challenge → rejected, fact untouched.</li></ol><p class="muted">If this loop is weak, it's just another guides app. The demo proves the loop, not the surfaces. Central narrative for judges: a cheap model + deterministic infrastructure maintaining a collaboratively evolving knowledge system — target <b>Scale the Real World</b>, credible for Best Frontier Build too.</p></div>
+      <div class="card"><h3>2. Evidence states &amp; publish policy — “AI verification is not verification”</h3><ul class="tight"><li><b>Sourced:</b> claim extracted from an identifiable source, with a supporting excerpt stored and validated against the retrieved document. No excerpt = no fact. Excerpt validation proves the text exists — not that the claim is right — which is why authority by claim type (below) also applies.</li><li><b>Corroborated:</b> meets the evidence policy for its claim type — an authoritative source, or two genuinely independent sources. Syndicated copies of one press release are <em>not</em> independent; affiliate pages don't corroborate themselves.</li><li><b>Disputed:</b> a <em>genuine</em> unresolved contradiction between qualifying sources. Guide shows the dispute; the pick does not move.</li><li><b>Unsupported ≠ Disputed:</b> a weak or sourceless challenge is rejected and changes nothing — nobody can vandalize a good fact into “disputed” by shouting at it.</li><li><b>Authority by claim type:</b> specs → official technical documentation · measured performance → independent controlled testing · price → dated retailer listing · availability → location-specific retailer inventory · compatibility → manufacturer documentation or reproducible testing · reliability → longitudinal testing / qualified owner reports · subjective experience → attributed experience, never universal fact.</li><li><b>Ember proposes, policy disposes:</b> model judgments are recorded as DecisionEvents, never as evidence. Only policy-passing decisions publish automatically; everything else abstains. Guards against fabricated reviews, affiliate pages posing as evidence, and prompt injection in fetched pages.</li></ul></div>
+      <div class="card"><h3>3. Clarification engine</h3><ul class="tight"><li>Most people won't state constraints up front — so the product asks. After the prompt: budget band, primary use, single most important feature. Max 3 questions, tappable chips, skippable.</li><li>Structured constraints match against the shared pool deterministically — often the answer is an existing guide view, with <b>zero new inference</b>.</li><li>Better recommendations, fewer wasted builds, cheaper unit economics — one mechanism.</li><li>Demo includes at least one real clarification beat.</li></ul></div>
+      <div class="card"><h3>4. Shared fact pool &amp; canonical guides</h3><ul class="tight"><li>Not one siloed guide per question: <b>one shared evidence pool per product</b>; guides are personalized views (constraint sets) over it, calculated by the ranking engine.</li><li>Normalize (product + constraints + locale) → match before building. Near-duplicate → route to the existing guide, add the constraint as a variant view, don't spawn guide #2.</li><li><b>Dependency index (fact → guides):</b> when a fact changes, the index finds every affected guide; each recalculates deterministically with <b>no additional model inference</b>.</li><li><b>Evidence update ≠ recommendation change:</b> every affected guide bumps a version and records the new evidence, but the pick only changes where the recalculated ranking actually flips — the demo's “one correction, two outcomes” moment.</li><li>Full per-domain ontology = post-hackathon. The per-product pool gets the same demo moment in five days.</li></ul></div>
+      <div class="card"><h3>5. Points — usefulness, not volume</h3><ul class="tight"><li>Duplicate fact → <b>0</b>. Repeated source → <b>0</b>. Unsupported / rejected challenge → <b>0</b>.</li><li>Useful new evidence → points. Correction of an inaccurate claim → <b>more</b>. Correction that changes the recommendation → <b>most</b>. Novelty is checked deterministically against the pool before any award.</li><li><b>No guide upvotes.</b> No points for views, uses, or popularity. Leaderboards are <em>within category</em>, by useful verified contributions — contributor reputation is the long-term asset.</li><li>Points derived from the append-only event log — replay exactly.</li><li>Redemption (discounts) &amp; giveaways = <b>roadmap only</b> until fraud, moderation cost, and unit economics are understood — narrated, never faked with dead buttons.</li></ul></div>
+      <div class="card"><h3>6. Architecture — MCP-ready, principles over stack</h3><ul class="tight"><li>Deterministic core per the original AnswerGraph design: append-only event log + graph materialization + deterministic renderer. Reference stack: Rust / SQLite / petgraph — but the <em>principles</em> are mandatory (append-only events, deterministic replay, judgments recorded as decisions, never evidence), not the language; the builder uses the fastest stack that preserves them.</li><li>Ember = extraction + challenge-evaluation worker <em>only</em> (hackathon rule: Ember-only AI). It never names the recommendation. Deterministic code handles source acquisition, persistence, ranking, rendering, versioning, points, excerpt validation, and the publish policy.</li><li><b>Event integrity:</b> idempotency keys (retries never double-award points), monotonic event sequence, transactional writes (facts + versions + points stay consistent), event schema versions, source content hashes, ranking policy version recorded per guide version, concurrency control on simultaneous corrections. Private operational data stays out of the public contribution log.</li><li><b>Security:</b> retrieved documents are untrusted data — prompt injection in a source cannot override policy; SSRF / malicious-URL checks, document size limits, unsafe-HTML stripping, no secret exposure, request limits, and an application-level spend guard that refuses calls which could breach the cap.</li><li>Clean service API in front of the core → same service becomes an MCP server after the hackathon without a rewrite — which is what makes §8 possible.</li><li>Buy links: real outbound vendor links. <b>Rankings stay independent of commission rates</b>, disclosed on every guide; affiliate model explained in README, no revenue claimed.</li></ul></div>
+      <div class="card"><h3>7. Localization &amp; personalization (honest)</h3><ul class="tight"><li>Location: user-declared city/ZIP, never tracked. Drives price, stock, vendor, news (AQI, recalls).</li><li>Interests: categories followed + guides built/used — explicit signals only.</li><li>No accounts/history in hackathon build → no “For You”. Post-hackathon personalization uses only in-product actions.</li><li>Stream framing: shoppers see changes that matter (price, pick, recall, compatibility) — verification is the engine underneath, shown as states and reasoning, not fed as trivia.</li></ul></div>
+      <div class="card"><h3>8. Distribution — integration <em>is</em> distribution</h3><p style="margin:6px 0">People already ask “what should I buy?” inside ChatGPT, Claude, Meta AI, and WhatsApp. Being present at that moment — with a sourced, current answer — <em>is</em> reaching them. An integration that meets someone mid-decision creates distribution; a standalone destination has to beg for the visit. So the surfaces are the strategy, sequenced:</p><ul class="tight"><li><b>Public, shareable living guides</b> — every guide is a link anyone can open; corrections and versions make the link worth sharing. Contributors get public collections + reputation profiles, a reason to promote their own guides.</li><li><b>ChatGPT:</b> Apps SDK (MCP) — live. <b>Claude:</b> MCP connector. <b>Meta AI:</b> Meta AI Connectors (MCP) — developer preview, apply now; targets Meta AI surfaces, not verified inside Muse.</li><li><b>WhatsApp:</b> Business Platform — own agent, task-specific AI only (Jan 2026 rule), per-message pricing after 1,000 free service msgs/mo. Not a route into Muse — a surface in its own right, where billions already are.</li><li><b>iOS/Android:</b> app + intent widgets (this plan). <b>Muse:</b> no verified public developer surface yet.</li><li>One MCP-shaped core serves all of them — build once, be present everywhere. Hackathon entry itself stays standalone &amp; Ember-only; assistant hosts would break that rule.</li></ul></div>
+      <div class="card"><h3>9. Source acquisition layer — where documents actually come from (§3.8)</h3><ul class="tight"><li>The gap the final review caught: extraction is meaningless without discovery. Pipeline: <b>intent + clarification → source discovery &amp; retrieval → Ember extraction → evidence policy + shared graph → deterministic ranking → render.</b></li><li><b>Hackathon:</b> a curated registry of real manufacturer + independent-review URLs for the one demo category (cameras). Retrieve the actual content; store source URL, retrieval timestamp, and content hash per document. Supported categories and source limitations are disclosed on the guide — a curated registry is acceptable, pretending to universal coverage is not.</li><li><b>Production (roadmap):</b> automated discovery, retrieval, caching, and incremental refresh.</li><li><b>Cost honesty:</b> source acquisition cost is measured <em>separately</em> from inference cost — cheap AI does not automatically mean cheap research.</li></ul></div>
+      <div class="card"><h3>10. Typed fact schema — one claim per fact</h3><ul class="tight"><li>Free-text claims (“493g body, 26MP sensor”) bundle two facts and can't be deduplicated, compared, challenged, or propagated reliably. Every fact is typed: <code>subject_id · predicate · value · unit · qualifiers · source_id · source_excerpt · observed_at · evidence_state</code>.</li><li><b>Qualifiers decide contradictions:</b> 493g <em>with</em> battery vs 449g <em>without</em> are both correct — different qualifiers, not a dispute. Product variants and incompatible qualifiers are distinguished before any comparison.</li><li>Units are normalized before comparison and deduplication (g ↔ oz, mm ↔ in).</li><li>An extraction returning multiple claims in one fact is rejected or split — enforced by test (§13).</li></ul></div>
+      <div class="card"><h3>11. Deterministic ranking engine — Ember never picks the winner</h3><ul class="tight"><li>Rendering a recommendation ≠ calculating one. The core runs explicit constraint filtering + scoring + ranking rules over typed facts; the renderer only presents the result.</li><li>Ember extracts evidence and evaluates challenges. It does <b>not</b> output a <code>new_recommendation</code> — that field is removed from the verdict schema.</li><li>Every guide version records its <b>ranking policy version</b>, so any historical recommendation can be reproduced exactly.</li><li><b>The efficiency demo inside the demo:</b> same evidence pool, change budget or priority (Balanced / Travel / Video / Photos) → ranking recalculates instantly with <b>0 additional inference calls</b>. Reuse, not re-research, is the cost story.</li></ul></div>
+      <div class="card"><h3>12. Freshness — facts expire at different speeds</h3><ul class="tight"><li>Every fact carries <code>observed_at</code>, <code>last_checked</code>, and a claim-specific freshness class: local stock — minutes to hours · retail price — hours to days · software compatibility — days to weeks · performance testing — months · physical dimensions / specs — product lifetime.</li><li>A stale price never invalidates a sensor spec; freshness is per-fact, not per-guide.</li><li>The schema supports refresh from day one; <b>automated refresh is post-hackathon</b> — no monitoring is claimed in the build.</li></ul></div>
+      <div class="card"><h3>13. Acceptance tests — the loop is proven, not asserted</h3><ul class="tight"><li>Real source retrieval + excerpt validation; fabricated excerpt rejected.</li><li>Multi-claim extraction rejected/split; equivalent units normalized; variants &amp; incompatible qualifiers distinguished.</li><li>Clarification changes the recommendation deterministically; duplicate fact → 0 points; retried request duplicates neither events nor rewards.</li><li>Valid correction updates two dependent guides — one pick changes, the other holds; unsupported challenge leaves an established fact untouched; genuine contradiction shows as Disputed.</li><li>Historical versions reproducible; full event replay yields identical facts, rankings, versions, and points.</li><li>Ember timeout / malformed output handled safely; prompt injection inside a source document cannot override policy; budget guard blocks any call that could exceed the envelope; every visible control works.</li></ul></div>
+      <div class="card"><h3>14. Roadmap — retention, buying systems, category</h3><ul class="tight"><li><b>Follow a decision (retention):</b> shoppers buy cameras and purifiers a few times a year, so points alone won't retain them. Post-hackathon: follow the decision — price-below alerts, best-pick-changed alerts, new-release alerts for a planned purchase. The guide page marks this as roadmap; nothing ships as a dead button.</li><li><b>Buying systems (the long-term asset):</b> from single products to compatible systems — the full kit under a budget, which lenses fit the camera you own, what to upgrade next. Every relationship carries its own evidence and compatibility rules. A competitor can generate a list; maintaining reusable, evidence-backed relationships is the defensible asset.</li><li><b>Category:</b> cameras &amp; lenses for the hackathon demo (easiest to demonstrate by Dec 2). <b>PC building &amp; upgrades</b> is the strongest post-hackathon category — compatibility is naturally a graph, and one component correction affects many configurations.</li><li><b>Validation:</b> 90 days post-hackathon — prove usefulness (one category, real users), then retention + contributions, then distribution + economics — before any significant capital.</li></ul></div>
+    </div>
+
+    <h3 style="margin-top:24px">5-day build timeline — scope freezes Monday</h3>
+    <div class="timeline">
+      <div class="day"><b>Sat</b><span><strong>Core + choice:</strong> event log (idempotency keys, monotonic sequence), curated source registry + retrieval/caching with hashes, typed fact extraction with excerpts, clarification step, evidence states, deterministic ranking engine. Pick Variant A vs B home by EOD. Seed 3 guides on a shared pool.</span></div>
+      <div class="day"><b>Sun</b><span><strong>Loop complete:</strong> build-a-guide flow, challenge → policy-gated verdict → pool update → dependency-index propagation + version bumps, points counter (usefulness rules), acceptance tests (§13) green. Ask-this-guide lands today if the loop is done — otherwise it's cut, not faked.</span></div>
+      <div class="day"><b>Mon 🔒</b><span><strong>SCOPE FREEZE.</strong> Guide-page polish (visual top pick + comparison cards), Near-you badges, version history + diffs. Deferred, explicitly: live local inventory, automated price/recall monitoring + refresh, follow-a-decision notifications, native widgets as shipped code (mockups stay in this plan), actual MCP integrations, affiliate + advertising infrastructure, rewards/giveaways, buying-systems guides. Polish only after today.</span></div>
+      <div class="day"><b>Tue</b><span><strong>Finish + measure:</strong> polish to “finished consumer product”, error/empty states, usage-dashboard screenshot (Nov 23–Dec 2, spend ≤ $10), and the efficiency table for the README (below). Rehearse the 3-minute demo.</span></div>
+      <div class="day"><b>Wed Dec 2</b><span><strong>Submit by 9 PM ET.</strong> README: evidence policy, efficiency numbers, affiliate disclosure + ranking independence, roadmap (redemption/giveaways, MCP surfaces) stated honestly. Mockup buttons from this page do not ship — every control in the submission does a real operation.</span></div>
+    </div>
+
+    <h3 style="margin-top:24px">The 3-minute demo</h3>
+    <div class="timeline">
+      <div class="day"><b>0:00</b><span><strong>The problem:</strong> buying guides go stale; AI shopping answers are disposable; community knowledge is scattered.</span></div>
+      <div class="day"><b>0:20</b><span><strong>Build a living guide:</strong> ask a question, answer one clarification, watch Ember extract real evidence (excerpts on screen) and assemble the guide.</span></div>
+      <div class="day"><b>0:55</b><span><strong>Challenge a fact:</strong> submit contradictory evidence — excerpts, claim-type authority check, verdict, evidence state, version change. Show an unsupported challenge being rejected without touching the fact, too.</span></div>
+      <div class="day"><b>1:30</b><span><strong>One correction, two outcomes:</strong> a camera weight is corrected 450g → 550g in the shared pool. The hiking guide (max 500g) changes its pick, v3 → v4; the studio guide (image quality first) updates its evidence but keeps its pick, v2 → v3. Facts corrected: 1 · Guides updated: 2 · Extra ranking inference: 0. Points tick by usefulness. Old versions still open.</span></div>
+      <div class="day"><b>1:55</b><span><strong>The economics:</strong> actual measured usage — cost per guide, per correction, per personalization, per multi-guide update; inference vs source-acquisition cost shown separately; % of requests served with zero inference, including a live preference change re-ranking for free.</span></div>
+      <div class="day"><b>2:35</b><span><strong>The vision:</strong> a free, collaboratively maintained shopping knowledge network — used directly, and through the assistants people already ask. Wikipedia for buying decisions, personalized by AI, version-controlled like GitHub.</span></div>
+    </div>
+
+    <div class="note" style="margin-top:16px"><strong>Efficiency is measured, not targeted:</strong> $7 is a ceiling inside the $10 Ember cap, not a goal — spending less while doing more is the stronger story. Log every call including retries and failures; the README reports cost to create a guide, evaluate a correction, personalize an existing guide, re-rank on a preference change ($0 inference), and update dependent guides — plus the headline comparison: a conventional fresh-research request vs an AnswerGraph request reusing existing evidence, and the share of requests handled with no inference at all. <strong>Inference, source acquisition, and infrastructure costs are reported as separate lines</strong> — cheap AI is not the same claim as cheap research. An application-level spend guard refuses any call that could breach the envelope. Dashboard screenshot is a submission requirement. Points are a counter + display in this build — no redemption backend, no giveaway mechanics, no commission or advertising infrastructure.</div>
+
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:18px">
+      <button class="btn btn-primary" onclick="downloadMD()">⬇ Download this plan as .md</button>
+      <button class="btn btn-ghost" onclick="window.scrollTo({top:0,behavior:'smooth'})">Back to top ↑</button>
+    </div>
+  </section>
+
+  <p class="footer">AnswerGraph • Guides are AnswerCards • Verification is the product • Built for the Muse Ember Micro-Hackathon (Nov 23 – Dec 2, due Dec 2, 9 PM ET)</p>
+</div>
+
+<script>
+var tabs=document.querySelectorAll('.tab');
+tabs.forEach(function(t){t.addEventListener('click',function(){
+  tabs.forEach(function(x){x.classList.remove('active')}); t.classList.add('active');
+  var k=t.getAttribute('data-tab');
+  document.querySelectorAll('.panel').forEach(function(p){p.classList.remove('active')});
+  if(k==='both'){document.getElementById('panel-both').classList.add('active');document.getElementById('panel-plan').classList.add('active');
+    document.querySelectorAll('[data-variant]').forEach(function(e){e.style.display=''});}
+  if(k==='a'){document.getElementById('panel-both').classList.add('active');document.getElementById('panel-a').classList.add('active');
+    document.querySelector('[data-variant="a"]').style.display='';document.querySelector('[data-variant="b"]').style.display='none';}
+  if(k==='b'){document.getElementById('panel-both').classList.add('active');document.getElementById('panel-b').classList.add('active');
+    document.querySelector('[data-variant="b"]').style.display='';document.querySelector('[data-variant="a"]').style.display='none';}
+  if(k==='widgets'){document.getElementById('panel-widgets').classList.add('active');}
+  if(k==='plan'){document.getElementById('panel-plan').classList.add('active');document.getElementById('panel-plan').scrollIntoView({behavior:'smooth'});}
+})});
+function buildDemo(){var el=document.getElementById('buildLog');el.innerHTML='✓ Clarification captured: under $300 · bedroom · quiet-first<br>✓ Pool check: no existing view fits — building new (facts will be shared)<br>✓ Source acquisition: 3 registry documents retrieved + cached (hashes stored)<br>✓ 14 typed facts extracted, each one claim with a source excerpt<br>✓ Policy check: 11 Corroborated · 3 Sourced · 0 Disputed<br>✓ Ranking engine scored the pool against your constraints — guide assembled, <b>v1 ready</b> • Inference $0.04 · acquisition reported separately';}
+function challengeDemo(btn){document.getElementById('challengeOut').innerHTML='⏳ Ember evaluating your evidence… excerpt validated, claim-type authority checked<br><b style="color:#fff">✓ Accepted by policy — typed fact updated in the shared pool; dependency index recalculated 2 guides with 0 extra inference: one pick changed, one held. Points awarded for a useful correction.</b> Reasoning published on the guide.';btn.textContent='✓ Challenge accepted — propagated';}
+var MD=[
+'# AnswerGraph — Implementation Plan (Gamified AI-Verified Buying Guides) — FINAL ADDENDUM EDITION',
+'',
+'Ember Micro-Hackathon — build window Nov 23 – Dec 2, due Dec 2, 9 PM ET. Ember-only AI. $10 cap; $7 guide-building envelope is a CEILING, not a target (see Efficiency).',
+'Judging target: Scale the Real World primarily; architecture credible for Best Frontier Build. Central narrative: a cheap model + deterministic infrastructure maintaining a collaboratively evolving knowledge system.',
+'This plan is authoritative; the final addendum sections (source acquisition, typed facts, deterministic ranking, claim-type authority, freshness, event integrity, security, acceptance tests) clarify and override earlier wording where they conflict. Do not expand hackathon scope.',
+'',
+'## Product in one line',
+'Buying guides that stay true: ask in your own words, answer 1-3 clarifying questions, get a personalized guide calculated deterministically from typed, excerpt-backed facts; challenge any fact; a deterministic policy — not the model alone — decides what publishes; one verified correction recalculates every guide that uses the fact. Points reward useful evidence, never guide popularity.',
+'',
+'## Core loop',
+'1. Ask + clarify: intent -> 1-3 structured questions (budget, primary use, top priority) -> constraints.',
+'2. Research: source acquisition layer discovers candidates and retrieves real documents (see Source acquisition).',
+'3. Assemble: dedup / shared-pool check -> Ember extracts TYPED facts WITH source excerpts -> deterministic ranking engine filters, scores and ranks -> renderer builds guide v1.',
+'4. Use: shop with the guide; Ask This Guide cites its facts only; change a preference and the ranking recalculates with zero inference.',
+'5. Challenge: drop a link/correction on a fact.',
+'6. Verify: Ember proposes a decision with excerpts; the deterministic publish policy decides. Reasoning published either way.',
+'7. Update: accepted -> fact updates in the shared pool -> dependency index finds every affected guide -> each recalculates + version bump, old versions archived, points by usefulness. Genuine unresolved contradiction -> Disputed, pick unchanged. Unsupported challenge -> rejected, fact untouched.',
+'',
+'## Source acquisition layer (Addendum 1)',
+'- The missing layer, now explicit: intent + clarification -> source discovery and retrieval -> Ember extraction -> evidence policy + shared graph -> deterministic ranking -> render. Ember cannot rely on internal knowledge for which products exist or are current.',
+'- HACKATHON: a curated registry of real manufacturer and independent-review URLs for the one supported demo category (cameras) is acceptable. Retrieve actual source content; retain source URL, retrieval timestamp and content hash per document. Supported categories and source limitations are disclosed on the guide.',
+'- PRODUCTION (roadmap): automated discovery, retrieval, caching and incremental refresh.',
+'- Measure the cost of acquiring information SEPARATELY from inference cost. Cheap AI does not automatically mean cheap research.',
+'',
+'## Typed atomic facts (Addendum 2)',
+'- Free-text claims are banned as the storage form: "493g body, 26MP sensor" is two facts and cannot be deduplicated, compared, challenged or propagated reliably.',
+'- Schema per fact: subject_id, predicate, value, unit, qualifiers, source_id, source_excerpt, observed_at, evidence_state. Example shape (illustrative): { subject_id: "sony-a6700", predicate: "weight", value: 493, unit: "g", qualifiers: { includes_battery: true, includes_memory_card: true, includes_lens: false }, source_id: "sony-official-specs", source_excerpt: "...", observed_at: "2026-11-28", evidence_state: "sourced" }.',
+'- Each fact represents ONE claim. An extraction returning multiple claims in one fact is rejected or separated.',
+'- Qualifiers are first-class: two sources reporting different weights may both be correct if one includes the battery and the other does not. Product variants and incompatible qualifiers are distinguished before comparison.',
+'- Units are normalized before comparison and deduplication.',
+'',
+'## Deterministic ranking engine (Addendum 3)',
+'- Rendering a recommendation and CALCULATING one are different operations. The core implements deterministic constraint filtering, scoring and ranking over typed facts + constraints + explicit ranking rules; the renderer only presents the result.',
+'- Ember extracts evidence and evaluates its relevance. It must NOT directly control the final recommendation: the verdict schema has NO new_recommendation field.',
+'- Every guide version records the RANKING POLICY VERSION so historical recommendations are reproducible.',
+'- Preference changes (budget, Balanced / Travel / Video / Photos) recalculate the ranking from the existing pool with ZERO additional inference. This reuse — research once, re-rank free — is a headline efficiency metric.',
+'',
+'## Evidence states & publish policy (AI verification is not verification)',
+'- SOURCED: claim extracted from an identifiable source, with a supporting excerpt stored and validated against the retrieved document. No excerpt = no fact. Excerpt validation proves the text exists in the document; it does not by itself prove the claim correct — claim-type authority (below) also applies.',
+'- CORROBORATED: meets the evidence policy for its claim type — an authoritative source, or two genuinely independent sources. Syndicated or copied content (e.g. the same press release on two sites) is NOT independent corroboration.',
+'- DISPUTED: a GENUINE unresolved contradiction between qualifying sources. Shown on the guide; the pick does not move.',
+'- UNSUPPORTED is not DISPUTED: a weak or sourceless challenge is rejected and changes nothing. Nobody can downgrade a reliable fact by submitting noise.',
+'- Ember proposes, policy disposes: model judgments are recorded as DecisionEvents, never as evidence. Only policy-passing decisions publish automatically; everything else abstains.',
+'',
+'## Claim-type source authority (Addendum 4)',
+'- Manufacturer specifications -> official technical documentation.',
+'- Measured performance -> independent controlled testing.',
+'- Current price -> dated retailer listing.',
+'- Availability -> location-specific retailer inventory.',
+'- Compatibility -> manufacturer compatibility documentation or reproducible testing.',
+'- Reliability -> longitudinal testing or appropriately qualified owner reports.',
+'- Subjective experience -> attributed user experience, never universal fact.',
+'- Hackathon scope: a small source registry with explicit authority by claim type. Do NOT attempt universal source credibility in five days.',
+'',
+'## Freshness (Addendum 5)',
+'- Every fact carries observed_at, last_checked, and a claim-specific freshness policy. Illustrative classes: local stock — minutes to hours; retail price — hours to days; software compatibility — days to weeks; performance testing — months; physical dimensions / specs — product lifetime.',
+'- A stale price never invalidates a sensor specification; freshness is per-fact, not per-guide.',
+'- The schema supports refresh from day one; AUTOMATED REFRESH IS POST-HACKATHON and is not claimed in the build.',
+'',
+'## Event integrity (Addendum 6)',
+'- Idempotency keys: retried requests must not duplicate events or award duplicate points.',
+'- Monotonic event sequence: replay is deterministic.',
+'- Transactional writes: facts, versions and points stay consistent.',
+'- Schema versioning on events: future formats remain readable.',
+'- Source content hashes identify the evidence actually evaluated.',
+'- Ranking policy version recorded per guide version.',
+'- Dependency index (fact -> guides) for efficient propagation.',
+'- Concurrency control prevents conflicting simultaneous corrections.',
+'- Private operational data is kept OUT of the public, immutable contribution history.',
+'',
+'## Security (Addendum 8)',
+'- Retrieved documents are UNTRUSTED DATA: prompt injection inside a source document cannot override application policy.',
+'- Protect against SSRF and malicious URLs, oversized documents, unsafe HTML, and secret exposure.',
+'- Enforce request limits and an application-level SPEND GUARD that refuses calls which could exceed the allowed envelope.',
+'',
+'## Clarification engine',
+'- Most users will not state constraints up front, so the product asks: budget band, primary use, single most important feature. Max 3 questions, tappable chips, skippable.',
+'- Structured constraints match the shared pool deterministically — often the answer is an existing guide view with ZERO new inference.',
+'- Better recommendations + fewer wasted builds + cheaper unit economics from one mechanism. Demo includes at least one real clarification beat.',
+'',
+'## Shared fact pool & canonical guides',
+'- Not one siloed guide per question: one shared evidence pool per product; guides are personalized views (constraint sets) over it, calculated by the ranking engine.',
+'- Normalize (product + constraints + locale) and match before building. Near-duplicate routes to the existing guide; add the constraint as a variant view instead of spawning a duplicate.',
+'- PROPAGATION IS THE CENTERPIECE: correct a fact once -> the dependency index finds every affected guide -> each recalculates with no additional model inference.',
+'- EVIDENCE UPDATE != RECOMMENDATION CHANGE: every affected guide bumps a version and records the new evidence, but the pick changes only where the recalculated ranking flips. Demo proves both outcomes from one correction.',
+'- Full per-domain ontology is post-hackathon; the per-product pool gets the same demo moment in five days.',
+'',
+'## UX Variant A — Traditional App (fallback; survives as B discovery layer)',
+'- Home: Pinterest-style gallery grid of guide cards.',
+'- Tabs: Trending / Recently Verified / Categories. (No fake For You — no accounts/history in hackathon build.)',
+'- Search filters the grid; no match routes to Build-a-Guide, which still runs clarification before assembling.',
+'- Card: question, current pick, version, last-verified, fact count, evidence-state mix, local availability badge.',
+'- Bottom nav: Home / Search / Build / Points / Profile.',
+'- Choose A if the AI-native home is not polished by end of Saturday. B keeps the intent entry point; A contributes browsable, shareable guides.',
+'',
+'## UX Variant B — AI-Native (PRIMARY, color system)',
+'- Home: one intent hero — "What are you deciding?" — then clarification chips, then live assembly with excerpts and cost shown.',
+'- Three streams under the hero: Near You (declared location, local price/stock), Happening Now (changes that matter to shoppers: better pick found, price dropped, recall, pick changed — verification shown underneath as states and reasoning, not fed as trivia), Trends & News (launch/price drop/recall -> matching guide + re-verification).',
+'- Guide is alive: Ask This Guide answers from the evidence graph with citations; Challenge is inline per fact; every fact shows its evidence state.',
+'- Colors: teal = verified, coral = near you/urgent, amber = price, violet = trends, pink = challenges. Gradient hero teal->sky->violet->pink.',
+'- Personalization is explicit only: categories followed, guides built/used, location set by the user. Live cost counter is a hackathon/judging view; hidden from consumers after the hackathon.',
+'- Hide unsupported functionality rather than shipping placeholder controls.',
+'',
+'## Shared guide page (both variants) — the answer is the most impressive part',
+'- Top pick as a VISUAL answer, not a wall of text: product image from a permitted source, why-it-fits chips tied to the user\'s clarified constraints, deterministic comparison cards for alternatives, comparison charts where useful. (Illustrative mockup content is labeled illustrative; rankings in mockups are not verified claims.)',
+'- Compare: runners-up scored by the same ranking policy from the same typed facts; change a preference and the order recalculates with zero inference.',
+'- Evidence: every claim as a typed fact with source, supporting excerpt, evidence state, observed / last-checked + freshness class, and a Challenge button. Facts come from the shared pool via the dependency index.',
+'- Ask This Guide: grounded in guide facts, cited; missing = offer to add. (Build if the core loop is done by Sunday; otherwise cut, never faked.)',
+'- History: version timeline, diffs, contributors, published reasoning for accepts/rejects/abstentions, ranking policy version per version.',
+'- FOLLOW THIS DECISION (roadmap, post-hackathon retention): follow the decision, not just the guide — "notify me if the best pick changes", "notify me below $750", "notify me about relevant new releases for a purchase planned in three months". No dead follow button ships in the hackathon build.',
+'',
+'## iOS & Android — app + intent widgets',
+'- Widget 1 Quick Ask: tap -> speak/type intent -> guide assembles (iOS lock-screen + home-screen; Android home-screen).',
+'- Widget 2 Guide Updated: v-bump, price drop near you, or challenge verdict on a followed guide; deep-links to the diff.',
+'- Widget 3 Trending Near You: local trend/news trigger with top verified pick + last-verified time.',
+'- Hackathon scope: widgets are designed/mockup-level in this plan; shipped native widgets are DEFERRED past the freeze (see timeline). App ships both variants behind a flag; home surface chosen by end of Saturday.',
+'',
+'## Points — usefulness, not volume',
+'- Duplicate fact: 0. Repeated source: 0. Unsupported or rejected challenge: 0.',
+'- Useful new evidence: points. Correction of an inaccurate claim: more. Correction that materially changes the recommendation: most.',
+'- Novelty is checked deterministically against the shared pool before any award; idempotency keys prevent double awards on retries.',
+'- NO guide upvotes. No points for views, uses, or popularity. Leaderboards are within category, by useful verified contributions. Contributor reputation is the long-term asset.',
+'- Points derived from the append-only event log; replay exactly.',
+'- Redemption (discounts) and prize giveaways: ROADMAP ONLY until fraud, moderation cost, and unit economics are understood — narrated, never faked.',
+'',
+'## Architecture — principles over stack, MCP-ready',
+'- Original AnswerGraph architecture, kept: append-only event store (SQLite), graph materialization (petgraph), deterministic rendering, pluggable DecisionProvider with Muse Ember as the exclusive AI worker, judgments recorded as DecisionEvents and never promoted to evidence. Reference stack: Rust / SQLite / petgraph.',
+'- The PRINCIPLES are mandatory — append-only events, deterministic replay, typed facts, policy-gated publishing, deterministic ranking. The language is the builder\'s fastest choice that preserves those principles; do not add frameworks for show. No MCTS, no external vector DB, no dedicated graph DB, no distributed infrastructure in this build.',
+'- Clean service API in front of the core so the same service becomes an MCP server after the hackathon without a rewrite — this is what makes the distribution section possible.',
+'',
+'## Distribution — integration IS distribution (first-class channel)',
+'People already ask "what should I buy?" inside ChatGPT, Claude, Meta AI, and WhatsApp. Being present at that moment, with a sourced and current answer, IS reaching them. Meeting people where they are creates distribution; a standalone destination has to beg for the visit. Assistant integrations are therefore a FIRST-CLASS channel in this plan — not a late-ranked afterthought. Platform invocation is gated by the platforms, so the owned complement runs alongside, not instead:',
+'- Public, shareable living guides: every guide is a link anyone can open; corrections and versions make the link worth sharing. Contributors get public collections + reputation profiles — a reason to promote their own guides.',
+'- ChatGPT: Apps SDK (MCP), live. Claude: MCP connector. Meta AI: Meta AI Connectors (MCP, developer preview — apply now; targets Meta AI surfaces, not verified inside Muse).',
+'- WhatsApp: Business Platform, own agent, task-specific AI only (Jan 2026 rule), per-message pricing after 1,000 free service messages/month. Not a route into Muse — a surface in its own right, where billions already are.',
+'- iOS/Android: native/PWA + intent widgets. Muse: no verified public developer surface yet.',
+'- One MCP-shaped core serves all of them: build once, be present everywhere. The hackathon entry itself stays standalone and Ember-only; assistant hosts would break that rule.',
+'',
+'## Efficiency — measured, not targeted',
+'- $7 guide-building envelope and $10 overall cap are CEILINGS, not spending targets. Spending less while doing more is the stronger story.',
+'- Log every Ember call, including retries and failures. README reports: cost to create a new guide; cost to evaluate a correction; cost to personalize an existing guide; cost to re-rank on a preference change ($0 inference); cost to update multiple dependent guides; percentage of requests handled with zero inference.',
+'- Headline comparison: a conventional fresh-research request vs an AnswerGraph request reusing existing evidence.',
+'- INFERENCE, SOURCE ACQUISITION, and INFRASTRUCTURE costs are reported as separate lines.',
+'- Usage-dashboard screenshot (Nov 23 - Dec 2, spend <= $10) is a submission requirement.',
+'',
+'## Acceptance tests (Addendum — all must pass)',
+'- Real source retrieval and excerpt validation works.',
+'- Invalid or fabricated excerpt is rejected.',
+'- Multiple claims in one extracted fact are rejected or separated.',
+'- Equivalent units are normalized correctly.',
+'- Product variants and incompatible qualifiers are distinguished.',
+'- Clarification changes the recommendation deterministically.',
+'- Duplicate fact submission awards zero points.',
+'- Retried requests do not duplicate events or rewards.',
+'- A valid correction updates two dependent guides.',
+'- One affected guide changes its recommendation while another retains its existing pick.',
+'- An unsupported challenge does not corrupt an established fact.',
+'- A genuine unresolved contradiction is visibly Disputed.',
+'- Historical guide versions remain reproducible (facts + ranking policy version).',
+'- Event replay produces identical facts, rankings, versions and points.',
+'- Ember timeout and malformed output are handled safely.',
+'- Prompt injection inside a source document cannot override application policy.',
+'- The budget guard prevents calls that could exceed the allowed spending envelope.',
+'- Every visible control works.',
+'',
+'## 5-day timeline — SCOPE FREEZES MONDAY',
+'- Sat: event log (idempotency, monotonic sequence), curated source registry + retrieval/caching with hashes, typed extraction with excerpts, clarification, evidence states, deterministic ranking engine, shared pool. Pick Variant A vs B home by EOD. Seed 3 guides.',
+'- Sun: loop complete — build flow, challenge -> policy-gated verdict -> pool update -> dependency-index propagation + version bumps, usefulness-based points, acceptance tests green. Ask This Guide only if the loop is done.',
+'- Mon: FREEZE. Guide-page polish (visual top pick + comparison cards), Near-you badges, version history + diffs. Deferred explicitly: live local inventory, automated price/recall monitoring, automated fact refresh, follow-a-decision notifications, shipped native widgets, actual MCP integrations, affiliate infrastructure, advertising infrastructure, rewards/giveaways, buying-systems guides. Polish only after.',
+'- Tue: finish to finished-product bar, error/empty states, dashboard screenshot, efficiency table (inference vs acquisition vs infra), demo rehearsal.',
+'- Wed Dec 2: submit by 9 PM ET. Every control in the submission does a real operation — mockup buttons from the planning page do not ship.',
+'',
+'## The 3-minute demo',
+'- 0:00-0:20 Problem: guides go stale; AI shopping answers are disposable; community knowledge is scattered.',
+'- 0:20-0:55 Build a living guide: ask, answer one clarification, sources retrieved from the registry, Ember extracts typed evidence (excerpts on screen), ranking engine assembles the guide.',
+'- 0:55-1:30 Challenge a fact: contradictory evidence -> excerpts, claim-type authority check, verdict, evidence state, version change. Show an unsupported challenge rejected without touching the fact.',
+'- 1:30-1:55 ONE CORRECTION, TWO OUTCOMES: a camera weight is corrected (illustrative: 450g -> 550g). The hiking guide (max weight 500g) changes its pick, v3 -> v4. The studio guide (image quality first) updates its evidence but keeps its pick, v2 -> v3. Facts corrected: 1. Guides updated: 2. Extra ranking inference: 0. Points tick by usefulness. Old versions still open.',
+'- 1:55-2:35 Economics: actual measured usage — cost per guide, per correction, per personalization, per re-rank, per multi-guide update; inference vs source-acquisition cost; % zero-inference; fresh-research vs reused-evidence comparison.',
+'- 2:35-3:00 Vision: a free, collaboratively maintained shopping knowledge network — used directly, and through the assistants people already ask. Wikipedia for buying decisions, personalized by AI, version-controlled like GitHub.',
+'',
+'## Post-hackathon roadmap',
+'- FOLLOW A DECISION: price-below alerts, best-pick-changed alerts, new-release alerts for planned purchases — retention for infrequent buyers, and a proactive product.',
+'- BUYING SYSTEMS (long-term differentiation): from single products to compatible systems — the complete kit under a budget, which lenses fit the camera you own, which accessories you actually need, what to upgrade next. Every relationship carries its own evidence, constraints and compatibility rules. Maintaining reusable, evidence-backed relationships is the defensible asset.',
+'- CATEGORY: cameras & lenses for the hackathon demo. PC BUILDING & UPGRADES is the strongest post-hackathon category — very high evidence reuse, very high compatibility complexity (compatibility is naturally a graph; one component correction affects many configurations), high repeat engagement.',
+'- ASSISTANT SURFACES: ship the MCP server; publish to ChatGPT Apps and Claude connectors; Meta AI Connectors as the preview opens; WhatsApp Business agent (task-specific).',
+'- MONETIZATION: free for shoppers forever; disclosed affiliate links + transparent advertising as scale allows; rankings permanently independent of commission rates and advertisers.',
+'- 90-DAY VALIDATION: days 1-30 prove usefulness (one category, 30-50 quality guides, first genuine users); days 31-60 prove retention + contributions (decision tracking, notifications, contributor profiles); days 61-90 prove distribution + economics (organic visual content, referrals, affiliate/ad eligibility, reuse rate, moderation cost, revenue per visit). No significant capital before evidence.',
+'',
+'## Explicitly deferred (do not build now)',
+'Live local inventory, automated price and recall monitoring, automated fact refresh, native applications and shipped widgets, external assistant integrations, monetary rewards and giveaways, affiliate infrastructure, advertising infrastructure, general-purpose product coverage, advanced graph-search algorithms, MCTS, general-purpose AI search, AI-generated video, a full social network, real-time universal pricing, large-scale autonomous crawling, complex multi-agent orchestration, B2B community SaaS.',
+'',
+'## Honesty lines',
+'- Points are a counter + display in this build. No redemption backend, no giveaway mechanics, no commission or advertising infrastructure.',
+'- Every visible control in the submission works. Roadmap items are labeled roadmap, never dead buttons.',
+'- Do not claim functionality, accuracy, savings or performance that has not been tested and measured.',
+''
+].join('\n');
+function downloadMD(){
+  var blob=new Blob([MD],{type:'text/markdown'});
+  var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='answergraph-implementation-plan.md';document.body.appendChild(a);a.click();a.remove();
+  setTimeout(function(){URL.revokeObjectURL(a.href)},2000);
+}
+document.getElementById('dlBtn').addEventListener('click',downloadMD);
+</script>
+</body>
+</html>

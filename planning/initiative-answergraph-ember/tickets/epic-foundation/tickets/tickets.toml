@@ -1,0 +1,90 @@
+# Stories of epic-foundation, in build order. Extra keys (`tests`, `demo`, `day`) are ignored by tickets.py
+# and are the TDD contract: `tests` are written first and committed failing ([red]); `demo` is the PR GIF.
+
+[[entry]]
+id = 1
+type = "story"
+title = "App scaffold with TDD-enforcing CI and demo GIF tooling"
+description = "SvelteKit + pnpm + Vitest + Playwright + GitHub Actions (unit, e2e, red-check), `pnpm demo <story>` (webm→gif) and `pnpm pr:evidence <story>`."
+verify = "A PR with a [red] commit whose tests fail and a green head passes CI; one whose red tests already pass fails red-check; `pnpm demo 1.1` writes docs/demos/1.1.gif < 8 MB."
+covers = ["R6"]
+after = []
+hitl = false
+risk = "medium"
+day = "Sat Nov 28"
+tests = [
+  "scripts/pr-evidence.test.ts: renders a markdown table of tests added since merge-base from vitest+playwright JSON fixtures",
+  "scripts/pr-evidence.test.ts: reports 'no [red] commit' when the branch has none",
+  "scripts/red-check.test.ts: exits non-zero when the [red] commit's new tests pass",
+  "scripts/red-check.test.ts: exits zero when they fail by assertion",
+  "tests/e2e/home.e2e.ts: / responds 200 with the product title and no console errors",
+]
+demo = "Test-report GIF: vitest HTML report scrolling through the 1.1 tests, ending on the full-suite summary."
+
+[[entry]]
+id = 2
+type = "story"
+title = "Append-only event store with idempotency and replay"
+description = "`src/lib/core/events.ts` per AD-2: append(events, idemKey), read in seq order, per-type zod payload schemas with schema_version, injected clock."
+verify = "Vitest proves monotonic seq, idempotent retries, atomic multi-event appends and that UPDATE/DELETE raise."
+covers = ["R4"]
+after = [1]
+hitl = false
+risk = "medium"
+day = "Sat Nov 28"
+tests = [
+  "event-store.test.ts: assigns strictly increasing seq across appends",
+  "event-store.test.ts: a retried append with the same idem_key returns the original events and writes no rows",
+  "event-store.test.ts: UPDATE and DELETE on events raise",
+  "event-store.test.ts: a multi-event append that fails validation on event 2 writes nothing",
+  "event-store.test.ts: rejects a payload that violates its type's schema and stores schema_version on valid ones",
+  "event-store.test.ts: readAll returns events in seq order with the injected clock's timestamps",
+  "event-store.test.ts: actor is a pseudonymous id; a payload containing an email field is rejected",
+]
+demo = "Test-report GIF of event-store.test.ts, ending on the full-suite summary."
+
+[[entry]]
+id = 3
+type = "story"
+title = "The only Ember client: trace, spend guard, retries, /trace page"
+description = "`src/lib/ember/` per AD-4: fake/live transport, pricing-based cost, pre-call spend guard with buckets, trace-before-use, one retry on timeout/malformed, `/trace` page with totals and JSONL export, and a fake-mode-only `/api/test/ember-calls` counter that e2e tests use to assert zero inference."
+verify = "Vitest proves guard refusals, cost math and trace-on-failure with the fake transport; Playwright shows /trace totals and downloads the export."
+covers = ["R1", "R2", "R3", "R5"]
+after = [1]
+hitl = false
+risk = "high"
+day = "Sat Nov 28"
+tests = [
+  "ember-cost.test.ts: cost = in×$0.10/M + cached×$0.004/M + out×$0.50/M up to 200K input; ×3 tier above",
+  "spend-guard.test.ts: refuses when worst case (estimate + max_output_tokens) exceeds the bucket cap",
+  "spend-guard.test.ts: refuses when it would exceed the $7 guide envelope or the $10 total",
+  "spend-guard.test.ts: refuses any request estimated over 200K input tokens",
+  "ember-client.test.ts: writes the trace row before returning data, including on failure",
+  "ember-client.test.ts: malformed JSON → one retry → {ok:false}; both attempts traced",
+  "ember-client.test.ts: schema violation counts as malformed",
+  "ember-client.test.ts: timeout → one retry → {ok:false}",
+  "ember-client.test.ts: every request body has model 'muse-ember-1.0' and an explicit reasoning effort",
+  "ember-client.test.ts: fake transport never opens data/trace.db",
+  "ember-client.test.ts: live mode without ALLOW_LIVE_EMBER=1 throws before any network call",
+  "no-other-models.test.ts: src/ contains no other model or provider identifiers",
+  "tests/e2e/trace.e2e.ts: /trace shows rows, totals vs $10 and $7, a 'test mode' banner in fake mode, and Export downloads JSONL",
+]
+demo = "/trace in fake mode: test-mode banner, rows appear, totals update, Export downloads; then full-suite summary."
+
+[[entry]]
+id = 4
+type = "spike"
+title = "First real Ember call, traced"
+description = "One live structured-output call on a one-paragraph fixture confirms request shape (structured output param, reasoning effort name), usage fields and cost; findings written back into AD-4."
+verify = "data/trace.db has exactly one real row; its cost equals the computed cost from the response usage; spend ≤ $0.01."
+covers = ["R1", "R2"]
+after = [3]
+hitl = true
+risk = "medium"
+day = "Sat Nov 28"
+unknown = "Is MODEL_API_KEY stored as an Amp secret (or local .env, never committed) so the live test can run?"
+tests = [
+  "ember.live.test.ts: live: extracts schema-valid facts from a one-paragraph fixture (≤$0.01)",
+  "ember.live.test.ts: live: trace row cost equals cost computed from response usage",
+]
+demo = "/trace showing the first real call row (prompt, tokens, cost) with the test-mode banner gone."
