@@ -1,0 +1,85 @@
+# Stories of epic-submission, in build order. `tests` are written first ([red]); `demo` is the PR GIF.
+
+[[entry]]
+id = 1
+type = "story"
+title = "Seed real guides with live Ember inside the envelope"
+description = "`pnpm seed:live` (EMBER_BUCKET=seed) drives the build API for the three demo guides plus the real correction scenario's prerequisites; prints per-guide cost."
+verify = "Trace shows each guide's calls and cost, guide-building total ≤ $7; dependency index shows ≥1 fact used by two guides."
+covers = ["R1"]
+after = ["6.3"]
+hitl = true # a person runs the live seed and checks spend
+risk = "medium"
+day = "Tue Dec 1"
+tests = [
+  "seed.test.ts: in fake mode the seed script produces three guides sharing ≥1 fact and is idempotent on re-run",
+  "seed.live.test.ts: live: seeding completes with guide-building spend ≤ $7 (expected < $1)",
+]
+demo = "Phone viewport: home lists the three real guides; open each; /trace filtered to bucket=seed shows per-guide cost."
+
+[[entry]]
+id = 2
+type = "story"
+title = "Efficiency report from the trace"
+description = "`pnpm report:efficiency` → docs/efficiency.md with unit costs, % zero-inference requests and separate inference / source-acquisition / infra lines; requests logged in the operational table with their Ember call counts."
+verify = "Vitest on a fixture trace + request log produces the expected table; running it on the seeded db writes the README table."
+covers = ["R2"]
+after = ["6.3"]
+hitl = false
+risk = "low"
+day = "Tue Dec 1"
+tests = [
+  "efficiency.test.ts: cost per new guide = sum of that build's extraction calls",
+  "efficiency.test.ts: personalization and re-rank requests report $0.00 and count as zero-inference",
+  "efficiency.test.ts: % zero-inference = zero-call requests / all requests",
+  "efficiency.test.ts: source acquisition (bytes, fetch time) is reported separately from inference cost",
+]
+demo = "Test-report GIF, then the generated docs/efficiency.md rendered."
+
+[[entry]]
+id = 3
+type = "story"
+title = "Closing acceptance suite and report"
+description = "`pnpm test:acceptance` runs every source §7 test plus a whole-db replay equality check on the seeded db; writes docs/acceptance-report.md."
+verify = "All §7 rows green; report committed."
+covers = ["R3"]
+after = [1]
+hitl = false
+risk = "medium"
+day = "Tue Dec 1"
+tests = [
+  "replay.test.ts: replaying the seeded db from empty yields identical facts, states, rankings, versions and points (hash-compared)",
+  "acceptance.test.ts: every row of the test-strategy §5 map resolves to a passing test (fails if a mapped test is missing or skipped)",
+]
+demo = "Test-report GIF of the acceptance suite, then docs/acceptance-report.md rendered."
+
+[[entry]]
+id = 4
+type = "story"
+title = "README and submission bundle"
+description = "README per epic R4 with generated tables, `submission/trace.jsonl` export, no-other-models check on the whole repo, public-repo check."
+verify = "README renders on GitHub with the efficiency and acceptance tables; trace export matches /trace totals; repo is public."
+covers = ["R4"]
+after = [2, 3]
+hitl = true # Anish flips repo visibility to public
+risk = "low"
+day = "Tue Dec 1"
+tests = [
+  "submission.test.ts: trace.jsonl totals equal the /trace totals and every row is model muse-ember-1.0",
+  "no-other-models.test.ts: extended to the whole repo excluding _bmad-output and node_modules",
+]
+demo = "GIF scrolling the rendered README on GitHub."
+
+[[entry]]
+id = 5
+type = "story"
+title = "Demo video, dashboard screenshot, submit"
+description = "Rehearse and record ≤3 min video on the beat timings (problem 20s, build+clarify 35s, challenge+verdict 35s, one correction two outcomes 25s, economics 40s, vision 25s); capture dev.meta.ai usage screenshot Nov 23 – Dec 2; submit."
+verify = "Video ≤ 3:00 uploaded; screenshot shows total ≤ $10; submission confirmation received before early afternoon PT Dec 2."
+covers = ["R5"]
+after = [4]
+hitl = true
+risk = "high"
+day = "Tue Dec 1 (record) – Wed Dec 2 (submit by early afternoon PT)"
+tests = ["No code tests; checklist in the PR: video length, screenshot date range and total, links in README."]
+demo = "The demo video itself, linked from README."

@@ -1,0 +1,124 @@
+# Stories of epic-guides, in build order. `tests` are written first ([red]); `demo` is the PR GIF.
+
+[[entry]]
+id = 1
+type = "story"
+title = "Deterministic clarification engine"
+description = "Category detection, fixed camera question set (≤3), budget parsing from free text, answers → normalized constraints; no Ember."
+verify = "Vitest: same intent + answers → deep-equal constraints; zero Ember calls."
+covers = ["R1"]
+after = ["1.1"]
+hitl = false
+risk = "low"
+day = "Sat Nov 28"
+tests = [
+  "clarify.test.ts: 'hiking camera under $1,000, mostly video' → category cameras, budget 1000, use video, questions pre-answered",
+  "clarify.test.ts: camera question set has ≤3 questions with fixed options",
+  "clarify.test.ts: skipping all questions yields documented defaults",
+  "clarify.test.ts: identical inputs yield deep-equal constraints",
+  "clarify.test.ts: 'best blender' → unsupported category result",
+  "clarify.test.ts: makes zero Ember client calls",
+]
+demo = "Test-report GIF of clarify tests, then full-suite summary."
+
+[[entry]]
+id = 2
+type = "story"
+title = "Deterministic ranking engine"
+description = "AD-6 `rank(pool, constraints, ranking@1)` with hard-constraint filtering + exclusion reasons, fixed priority weights, tie-break, Disputed facts use last accepted value."
+verify = "Vitest on a fixture pool: clarification changes the pick deterministically; re-rank makes no Ember call."
+covers = ["R2"]
+after = [1]
+hitl = false
+risk = "high"
+day = "Sat Nov 28 – Sun Nov 29"
+tests = [
+  "ranking.test.ts: max weight 500 g excludes a 550 g camera with reason 'over weight limit'",
+  "ranking.test.ts: budget filter uses the price fact; missing price excludes with reason 'price unknown'",
+  "ranking.test.ts: priority Video vs Photos changes the top pick on the fixture pool",
+  "ranking.test.ts: equal scores tie-break on subject_id",
+  "ranking.test.ts: a Disputed fact ranks on its last accepted value",
+  "ranking.test.ts: output carries ranking@1 and per-criterion scores",
+  "ranking.test.ts: re-ranking after a preference change makes zero Ember calls",
+]
+demo = "Test-report GIF of ranking tests, then full-suite summary."
+
+[[entry]]
+id = 3
+type = "story"
+title = "Guide renderer, versioning and fact→guide dependency index"
+description = "Pure `renderGuide(log, guideId, version?)`, `guide_created`/`guide_version_published` with stored inputs/outputs, dependency index derived from the log, accountability block."
+verify = "Vitest: replay reproduces each version byte-for-byte; v1 retrievable after v2; index lists dependent guides."
+covers = ["R3"]
+after = [2, "2.5"]
+hitl = false
+risk = "high"
+day = "Sun Nov 29"
+tests = [
+  "render.test.ts: the same log renders byte-identical GuideView JSON",
+  "render.test.ts: v1 still renders identically after v2 is published",
+  "render.test.ts: next review due = observed_at + shortest freshness horizon among used facts",
+  "dependency-index.test.ts: returns every guide using a fact and none that don't",
+  "replay.test.ts: replaying the log from empty reproduces every guide version's pick and inputs",
+]
+demo = "Test-report GIF of render/index/replay tests, then full-suite summary."
+
+[[entry]]
+id = 4
+type = "story"
+title = "Canonical guide routing and personalized views"
+description = "Canonical key (category + normalized constraints + locale); match routes to the existing guide; same question with different constraints = personalized view, 0 inference."
+verify = "Vitest: near-duplicate intents route to one guide with no guide_created and zero Ember calls."
+covers = ["R4"]
+after = [3]
+hitl = false
+risk = "medium"
+day = "Sun Nov 29"
+tests = [
+  "canonical.test.ts: two phrasings with the same clarified constraints resolve to the same guide id",
+  "canonical.test.ts: a match appends no guide_created and makes zero Ember calls",
+  "canonical.test.ts: same question, different priority → personalized view of the canonical guide, zero Ember calls",
+  "canonical.test.ts: a different category creates a new guide",
+]
+demo = "Test-report GIF of canonical tests, then full-suite summary."
+
+[[entry]]
+id = 5
+type = "story"
+title = "Build-a-guide flow: intent hero → clarification → live assembly"
+description = "`/` intent hero + chips, POST /api/guides (idempotent), build pipeline (retrieve → extract → rank → render) streaming over `/api/stream` to `/build/:id` with sources, kept/dropped facts with excerpts and spend vs $7, then redirect to the guide."
+verify = "Playwright (fake Ember): full flow lands on a rendered guide; near-duplicate shows 'Using an existing guide — 0 Ember calls'; Ember failure shows a visible retry state."
+covers = ["R1", "R5"]
+after = [4, "2.4"]
+hitl = false
+risk = "high"
+day = "Sun Nov 29"
+tests = [
+  "tests/e2e/build.e2e.ts: typing an intent shows ≤3 clarification chips; tapping one updates the constraint pills",
+  "tests/e2e/build.e2e.ts: Assemble streams sources read, facts kept with excerpts, and a spend counter, then lands on /g/:id",
+  "tests/e2e/build.e2e.ts: a near-duplicate intent routes to the existing guide with '0 Ember calls'",
+  "tests/e2e/build.e2e.ts: fake Ember timeout shows 'Ember didn't answer — Retry', and Retry succeeds",
+  "tests/e2e/build.e2e.ts: double-clicking Assemble creates one build (idempotent)",
+  "tests/e2e/build.e2e.ts: an unsupported category shows the cameras-only message",
+]
+demo = "Phone viewport: type 'hiking camera under $1,000, mostly video', tap 'Under $1,000' and 'Video', Assemble, watch sources/facts/cost stream, land on the guide; then full-suite summary."
+
+[[entry]]
+id = 6
+type = "story"
+title = "Guide page: pick, why, alternatives, evidence, accountability, buy link, preference switch"
+description = "`/g/:id` per ux-answergraph.md with the preference switcher re-ranking client-requested views server-side with zero inference."
+verify = "Playwright: all sections render from the log; buy link is a real vendor URL with rel=sponsored; switching priority changes order with the test-mode Ember call counter still 0."
+covers = ["R6"]
+after = [5]
+hitl = false
+risk = "medium"
+day = "Sun Nov 29"
+tests = [
+  "tests/e2e/guide-page.e2e.ts: pick card, why-it-fits chips matching the guide's constraints, and alternatives with scores render",
+  "tests/e2e/guide-page.e2e.ts: evidence list shows each fact's state word and excerpt",
+  "tests/e2e/guide-page.e2e.ts: accountability block shows reviewer, last reviewed, next review due, version and disclosure",
+  "tests/e2e/guide-page.e2e.ts: buy link href is the registry retailer URL with rel 'sponsored noopener' and target _blank",
+  "tests/e2e/guide-page.e2e.ts: switching Balanced → Travel reorders picks and the Ember call counter stays 0",
+]
+demo = "Phone viewport: scroll the guide, open an evidence excerpt, switch Balanced → Travel and watch the order change with '0 Ember calls'; then full-suite summary."

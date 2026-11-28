@@ -1,0 +1,65 @@
+# Epics of initiative-answergraph-ember, in build order.
+# `target` is the calendar day (PT) the epic must be merged by; unknown keys are ignored by tickets.py.
+# Scope freeze: end of Mon Nov 30. Tue Dec 1 is polish, seeding, measurement and recording only.
+
+[[epic]]
+id = 1
+slug = "epic-foundation"
+title = "Spend-safe foundation"
+description = "The app, CI, TDD/GIF tooling, append-only event store and the only Ember client (trace + spend guard) exist, and one real Ember call is in the trace."
+covers = ["R1", "R2", "R3", "R4", "R25"]
+target = "Sat Nov 28"
+
+[[epic]]
+id = 2
+slug = "epic-evidence"
+title = "Curated sources become verified typed facts"
+description = "Curated camera sources are retrieved safely and Ember-extracted into excerpt-validated, unit-normalized typed facts with evidence states in a shared per-product pool."
+covers = ["R6", "R7", "R8", "R9", "R10", "R11", "R26"]
+after = [{ epic = 1, needs = "event store + Ember client with fake transport" }]
+target = "Sun Nov 29 (midday)"
+
+[[epic]]
+id = 3
+slug = "epic-guides"
+title = "A shopper builds a personalized living guide"
+description = "Intent → clarification → live assembly → a deterministic, versioned, personalized guide page with buy links; near-duplicates route to the canonical guide."
+covers = ["R12", "R13", "R14", "R15", "R16", "R22"]
+after = [{ epic = 1, needs = "app scaffold (3.1 and 3.2 start in parallel with epic 2)" }, { epic = 2, needs = "fact pool + evidence states" }]
+target = "Sun Nov 29 (night)"
+
+[[epic]]
+id = 4
+slug = "epic-verified-edits"
+title = "Challenges are verified and propagate to every guide"
+description = "A challenge gets an Ember verdict, the deterministic policy decides, and an accepted correction re-renders every dependent guide (one correction, two outcomes) with history kept."
+covers = ["R17", "R18", "R19", "R27"]
+after = [{ epic = 3, needs = "renderer, dependency index, guide page evidence list" }]
+target = "Mon Nov 30 (midday)"
+
+[[epic]]
+id = 5
+slug = "epic-points"
+title = "Contributors earn log-derived points"
+description = "Verified contributions earn points by usefulness, derived from the log, visible on a profile and a leaderboard, ticking live on accept."
+covers = ["R20", "R21"]
+after = [{ epic = 4, needs = "decision_made events" }]
+target = "Mon Nov 30 (afternoon)"
+
+[[epic]]
+id = 6
+slug = "epic-home-and-hardening"
+title = "Finished-product home, Ask, and hardening"
+description = "The Variant B home streams real changes, Ask this guide answers only from cited facts, every error/empty state is visible and every control works, polished to the finished-product bar."
+covers = ["R23", "R24", "R25", "R26", "R28"]
+after = [{ epic = 3, needs = "guide page for Ask" }, { epic = 4, needs = "verdict and version events to stream" }]
+target = "Mon Nov 30 EOD (freeze) + Tue Dec 1 polish"
+
+[[epic]]
+id = 7
+slug = "epic-submission"
+title = "Seeded, measured, and submitted"
+description = "Real guides are seeded inside the $7 envelope, efficiency is measured from the trace, the acceptance suite is green, and the README, trace, video and dashboard screenshot are submitted."
+covers = ["R5", "R29", "R30"]
+after = [{ epic = 6, needs = "scope freeze" }]
+target = "Tue Dec 1 – Wed Dec 2 (submit early afternoon PT)"
