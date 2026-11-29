@@ -1,21 +1,35 @@
-//! AD-6 `rank(pool, constraints, ranking@1)`: hard filters first, then fixed-scale soft scores.
+//! AD-6 `rank(selected assertions, constraints, ranking@1)`: hard filters first, then
+//! fixed-scale soft scores.
 //!
 //! Deterministic and offline: no provider, clock or I/O. `ranking@1` makes these choices,
 //! each minimal and visible in the output rather than inferred from prose:
 //!
-//! - **Candidate set.** Every subject with at least one claim in the pool; offers alone never
-//!   create a candidate. `data_cutoff` is the caller's event high-watermark and `evaluated_at`
-//!   is the caller's clock, so a historical guide re-ranks at its recorded time.
+//! - **Candidate set.** Every subject with a policy-selected assertion in the request; offers
+//!   alone never create a candidate. `data_cutoff` is the caller's event high-watermark and
+//!   `evaluated_at` is the caller's clock, so a historical guide re-ranks at its recorded time.
+//! - **Selected values.** The value comes from the claim the assertion selects: its `claim_id`
+//!   for `Sourced`/`Corroborated`, or the explicit `last_accepted` claim for `Disputed`.
+//!   Observation time never selects a claim, so a policy-selected older observation (for
+//!   example after a compensation) is not overridden by a newer unselected one. A disputed
+//!   scope without a last accepted claim is unknown. The claim must exist in `claims` and match
+//!   the assertion's subject, predicate and qualifiers, or the scope is unknown.
+//! - **Comparison scopes.** `scopes` holds one qualifier scope per predicate, and only claims
+//!   in exactly that scope are compared: `ranking@1` defaults to the documented body weight
+//!   (`includes_battery: true`, `includes_lens: false`) and to the unqualified scope for every
+//!   other predicate. A guide whose sources declare a measurement standard pins it with
+//!   [`RankingRequest::with_scope`]; a different standard, a with/without-battery weight or a
+//!   lens-included weight is a different scope and stays unknown, never a convenient fallback.
+//!   A scope using a qualifier key the predicate does not allow is unknown too, and a predicate
+//!   missing from `scopes` is never defaulted at lookup time.
+//! - **Time bounds.** A claim observed after `evaluated_at`, or whose validity starts after it,
+//!   is unknown; an offer observed after it is not eligible. Exactly at `evaluated_at` counts.
+//!   Claims past their predicate freshness horizon are unknown, except product-lifetime specs.
 //! - **Hard filters, in order.** A stated budget ceiling requires a new-condition USD offer
-//!   inside the 48-hour price horizon; no such offer (missing, expired, other currency or
-//!   condition) is `price unknown`, and a cheaper eligible offer above the ceiling is
+//!   inside the 48-hour price horizon; no such offer (missing, expired, future, other currency
+//!   or condition) is `price unknown`, and a cheaper eligible offer above the ceiling is
 //!   `over budget`. A stated weight limit then requires a current weight, else `weight unknown`
 //!   or `over weight limit`. Money is compared in exact cents, so a $999.99 ceiling never
 //!   admits a $1,000.00 offer. An unknown hard attribute always excludes.
-//! - **Effective values.** The newest accepted (`Sourced`/`Corroborated`) claim in the
-//!   unqualified scope. Disputed claims never supply a value: a disputed scope ranks on its
-//!   last accepted value, and one with no accepted value is unknown. Claims past their
-//!   predicate freshness horizon are unknown too, except product-lifetime specs.
 //! - **Soft scores.** Four criteria on fixed reference scales: portability = weight
 //!   (300 g scores 10000, 1200 g scores 0), low light = IBIS stops (0 to 8), image quality =
 //!   sensor megapixels (12 to 50), video quality = 4K fps (24 to 120). Each is an integer
@@ -33,16 +47,14 @@
 //!
 //! shortcut: one criterion per predicate (IBIS for low light, megapixels for image quality);
 //! add measured low-light and dynamic-range predicates before claiming more than a proxy.
-//! shortcut: qualified claims (battery-included weight, measurement standard) are not merged
-//! into the unqualified scope; ranking@1 leaves those scopes unknown.
 
 use crate::clarify::{Constraints, PrimaryUse, Priority};
-use crate::fact_schema::{Claim, ClaimIdentity, EvidenceState};
+use crate::fact_schema::{Assertion, Claim, ClaimIdentity, EvidenceState};
 use crate::normalize::{Currency, NormalizeError};
 use crate::offers::{Offer, OfferCondition};
-use crate::vocabulary::{Predicate, Timestamp, VariantId};
+use crate::vocabulary::{Predicate, Qualifiers, Timestamp, VariantId};
 use serde::Serialize;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub const RANKING_VERSION: &str = "ranking@1";
 pub const POLICY_VERSION: &str = "policy@1";
@@ -119,11 +131,12 @@ impl OfferPrice {
     }
 }
 
-/// One observed claim and its evidence state; the pool is the claim history ranking reads.
+/// An AD-3 selected assertion plus the claim the policy last accepted for its scope.
 #[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct PoolClaim {
-    pub claim: Claim,
-    pub state: EvidenceState,
+pub struct PoolAssertion {
+    pub assertion: Assertion,
+    /// Set by the policy when the assertion is `Disputed`; ranking never guesses it.
+    pub last_accepted: Option<ClaimIdentity>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -135,8 +148,59 @@ pub struct RankingRequest {
     pub data_cutoff: u64,
     /// Explicit clock for offer and claim freshness.
     pub evaluated_at: Timestamp,
-    pub claims: Vec<PoolClaim>,
+    /// The comparison scope per predicate; a predicate missing here is unknown, not defaulted.
+    pub scopes: BTreeMap<Predicate, Qualifiers>,
+    /// The claim store; values are read only through the selected claim id.
+    pub claims: Vec<Claim>,
+    /// The policy-selected assertions, one per (subject, predicate, qualifiers) scope.
+    pub assertions: Vec<PoolAssertion>,
     pub offers: Vec<OfferPrice>,
+}
+
+impl RankingRequest {
+    pub fn new(
+        constraints: Constraints,
+        max_weight_g: Option<u32>,
+        data_cutoff: u64,
+        evaluated_at: Timestamp,
+        claims: Vec<Claim>,
+        assertions: Vec<PoolAssertion>,
+        offers: Vec<OfferPrice>,
+    ) -> Self {
+        Self {
+            constraints,
+            max_weight_g,
+            data_cutoff,
+            evaluated_at,
+            scopes: ranking_scopes(),
+            claims,
+            assertions,
+            offers,
+        }
+    }
+
+    /// Pin the comparison scope for one predicate, for example the standard its sources declare.
+    pub fn with_scope(mut self, predicate: Predicate, qualifiers: Qualifiers) -> Self {
+        self.scopes.insert(predicate, qualifiers);
+        self
+    }
+}
+
+/// `ranking@1` scopes: the documented body weight, unqualified for everything else.
+fn ranking_scopes() -> BTreeMap<Predicate, Qualifiers> {
+    BTreeMap::from([
+        (
+            Predicate::Weight,
+            Qualifiers {
+                includes_battery: Some(true),
+                includes_lens: Some(false),
+                measurement_standard: None,
+            },
+        ),
+        (Predicate::IbisStops, Qualifiers::default()),
+        (Predicate::SensorMegapixels, Qualifiers::default()),
+        (Predicate::MaxVideoFps4k, Qualifiers::default()),
+    ])
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -149,7 +213,7 @@ pub struct CriterionWeight {
 pub struct CriterionScore {
     pub criterion: Criterion,
     pub weight_percent: u8,
-    /// False when the value is missing, stale or unaccepted; it then contributes nothing.
+    /// False when the value is missing, stale, future or unaccepted; it then contributes nothing.
     pub known: bool,
     /// Integer 0..=10000 on the criterion's fixed scale, present only when known.
     pub normalized: Option<u32>,
@@ -213,6 +277,8 @@ pub struct RankingOutcome {
     pub policy: &'static str,
     pub data_cutoff: u64,
     pub evaluated_at: Timestamp,
+    /// The comparison scopes this outcome actually used.
+    pub scopes: BTreeMap<Predicate, Qualifiers>,
     pub weights: Vec<CriterionWeight>,
     pub min_coverage_percent: u8,
     /// Eligible candidates in rank order.
@@ -226,9 +292,9 @@ pub struct RankingOutcome {
 pub fn rank(request: &RankingRequest) -> RankingOutcome {
     let weights = weights_for(&request.constraints);
     let subjects: BTreeSet<VariantId> = request
-        .claims
+        .assertions
         .iter()
-        .map(|entry| entry.claim.subject_id.clone())
+        .map(|entry| entry.assertion.subject_id.clone())
         .collect();
 
     let mut candidates = Vec::new();
@@ -286,6 +352,7 @@ pub fn rank(request: &RankingRequest) -> RankingOutcome {
         policy: POLICY_VERSION,
         data_cutoff: request.data_cutoff,
         evaluated_at: request.evaluated_at,
+        scopes: request.scopes.clone(),
         weights,
         min_coverage_percent: MIN_COVERAGE_PERCENT,
         candidates,
@@ -295,50 +362,49 @@ pub fn rank(request: &RankingRequest) -> RankingOutcome {
     }
 }
 
-/// The newest accepted claim's value, or `None` when the scope is unknown.
+/// The value the policy selected for this scope, or `None` when the scope is unknown.
 fn effective_value(
     request: &RankingRequest,
     subject: &VariantId,
     predicate: Predicate,
 ) -> Option<f64> {
-    let mut best: Option<(Timestamp, ClaimIdentity, f64)> = None;
-    for entry in &request.claims {
-        let claim = &entry.claim;
-        if &claim.subject_id != subject || claim.predicate != predicate {
-            continue;
-        }
-        if !matches!(
-            entry.state,
-            EvidenceState::Sourced | EvidenceState::Corroborated
-        ) {
-            continue;
-        }
-        // Qualifiers are part of claim identity; ranking@1 never merges them into this scope.
-        if !claim.qualifiers.keys().is_empty() {
-            continue;
-        }
-        if claim
+    let scope = request.scopes.get(&predicate)?;
+    // A scope using qualifier keys this predicate does not allow cannot be compared.
+    scope.validate_for(predicate).ok()?;
+    let mut matching = request.assertions.iter().filter(|entry| {
+        &entry.assertion.subject_id == subject
+            && entry.assertion.predicate == predicate
+            && &entry.assertion.qualifiers == scope
+    });
+    let selected = matching.next()?;
+    // AD-3 selects one assertion per scope; a second one is malformed, so it is unknown
+    // rather than resolved by input order.
+    if matching.next().is_some() {
+        return None;
+    }
+    let claim_id = match selected.assertion.state {
+        EvidenceState::Sourced | EvidenceState::Corroborated => &selected.assertion.claim_id,
+        EvidenceState::Disputed => selected.last_accepted.as_ref()?,
+    };
+    let claim = request
+        .claims
+        .iter()
+        .find(|claim| &claim.identity() == claim_id)?;
+    // An inconsistent input never lends its value to a scope it does not describe.
+    if &claim.subject_id != subject
+        || claim.predicate != predicate
+        || &claim.qualifiers != scope
+        || claim.observed_at() > request.evaluated_at
+        || claim.validity.from > request.evaluated_at
+        || claim
             .validity
             .to
             .is_some_and(|to| request.evaluated_at > to)
-        {
-            continue;
-        }
-        if predicate.is_expired(claim.observed_at(), request.evaluated_at) {
-            continue;
-        }
-        let Some(value) = claim.value.as_number() else {
-            continue;
-        };
-        let key = (claim.observed_at(), claim.identity());
-        let newer = best
-            .as_ref()
-            .is_none_or(|(observed_at, identity, _)| key > (*observed_at, identity.clone()));
-        if newer {
-            best = Some((key.0, key.1, value));
-        }
+        || predicate.is_expired(claim.observed_at(), request.evaluated_at)
+    {
+        return None;
     }
-    best.map(|(_, _, value)| value)
+    claim.value.as_number()
 }
 
 fn exclusion_reason(
@@ -372,6 +438,7 @@ fn cheapest_offer(request: &RankingRequest, subject: &VariantId) -> Option<u64> 
         .iter()
         .filter(|offer| &offer.subject_id == subject)
         .filter(|offer| offer.currency == Currency::Usd && offer.condition == OfferCondition::New)
+        .filter(|offer| offer.observed_at <= request.evaluated_at)
         .filter(|offer| !Offer::freshness().is_expired(offer.observed_at, request.evaluated_at))
         .map(|offer| offer.price_cents)
         .min()
