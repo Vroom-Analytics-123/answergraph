@@ -39,14 +39,13 @@ async function check(t: TestContext, body: string, options: { kind?: string; exc
   writeFileSync(`${root}/scripts/scenario.test.ts`, source(options.rust ? passing : body) + (options.extraFailure ? "test('unrelated failure', () => { throw new SyntaxError('unrelated build failure'); });\n" : ''));
   if (options.rust) writeFileSync(`${root}/crates/core/src/lib.rs`, rustTest + (options.rustAssertion ? '\nfn missing_public_api() -> u32 { 8 }\n' : ''));
   const red = commit('test(9.1): declared behavior [red]');
+  // The manifest travels with the red commit: its checkout runs the command it declares.
+  const command = options.rust ? ['node', 'scripts/run-suite.ts', 'cargo'] : ['node', 'scripts/run-node.ts', 'scripts/scenario.test.ts'];
+  writeFileSync(`${root}/.tdd/9.1.json`, JSON.stringify({ base, red, command, cases: [options.rust
+    ? { suite: 'cargo', file: 'crates/core/src/lib.rs', name: 'declared_behavior', failure: { kind: options.rustAssertion ? 'assertion' : 'missing-api', code: 'E0425', api: options.wrongApi ? 'different_public_api' : 'missing_public_api' } }
+    : { suite: 'node', file: 'scripts/scenario.test.ts', name: 'declared behavior', failure: { kind: options.kind ?? 'assertion', api: 'scripts/missing.ts' } }], exception: options.exception }));
   writeFileSync(`${root}/scripts/scenario.test.ts`, source(options.headFails ? assertion : passing));
   if (options.rust) writeFileSync(`${root}/crates/core/src/lib.rs`, `${rustTest}\nfn missing_public_api() -> u32 { 7 }\n`);
-  writeFileSync(`${root}/.tdd/9.1.json`, JSON.stringify({ base, red,
-    command: options.rust ? ['node', 'scripts/run-suite.ts', 'cargo'] : ['node', 'scripts/run-node.ts', 'scripts/scenario.test.ts'],
-    cases: [options.rust
-      ? { suite: 'cargo', file: 'crates/core/src/lib.rs', name: 'declared_behavior', failure: { kind: options.rustAssertion ? 'assertion' : 'missing-api', code: 'E0425', api: options.wrongApi ? 'different_public_api' : 'missing_public_api' } }
-      : { suite: 'node', file: 'scripts/scenario.test.ts', name: 'declared behavior', failure: { kind: options.kind ?? 'assertion', api: 'scripts/missing.ts' } }],
-    exception: options.exception }));
   const sha = commit('feat(9.1): working behavior');
   // A fixture runner is a new test session, not a recursive node:test child.
   const { NODE_TEST_CONTEXT: _context, ...env } = process.env;

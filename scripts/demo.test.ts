@@ -2,13 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 test('renders every executed test case for a backend-story report', async () => {
-  const { parseStoryArgs, renderReportPanel } = await import('./demo.ts');
-  assert.deepEqual(parseStoryArgs(['1.2']), { story: '1.2', check: false, panel: null });
-  assert.deepEqual(parseStoryArgs(['1.2', '--check', '--panel', 'case-6']), { story: '1.2', check: true, panel: 'case-6' });
+  const { parseStoryArgs, renderPanel } = await import('./demo.ts');
+  assert.deepEqual(parseStoryArgs(['1.2']), { story: '1.2', check: false, capture: false, panel: null, path: '/', env: [] });
+  assert.deepEqual(parseStoryArgs(['1.2', '--panel', 'rust-workspace']), { story: '1.2', check: false, capture: false, panel: 'rust-workspace', path: '/', env: [] });
+  assert.deepEqual(parseStoryArgs(['1.2', '--check', '--capture', '--path', '/trace', '--env', 'OPERATOR_FAKE_TOKEN=fixture']), { story: '1.2', check: true, capture: true, panel: null, path: '/trace', env: ['OPERATOR_FAKE_TOKEN=fixture'] });
   assert.throws(() => parseStoryArgs(['event_store']), /story/i);
-  assert.deepEqual(parseStoryArgs(['1.2', '--capture', '--panel', 'case-6']), { story: '1.2', capture: true, panel: 'case-6' });
+  assert.throws(() => parseStoryArgs(['1.2', '--panel']), /panel/i);
   const tests = Array.from({ length: 7 }, (_, index) => ({ file: 'crates/core/tests/event_store.rs', name: `event_store: case ${index}`, status: index === 6 ? 'failed' : 'passed', variant: `crates/core/tests/event_store.rs::case_${index}` }));
-  const panel = renderReportPanel({ suite: 'cargo', title: 'Event store contract', sha: 'abcdef0123456789', command: 'cargo test', report: { exitCode: 1, tests } });
+  const panel = renderPanel('1.2', { suite: 'cargo', sha: 'abcdef0123456789', command: 'cargo test', dirty: false, exitCode: 1, durationMs: 1, tests }, 'Event store contract');
   assert.equal(panel.slug, 'event-store-contract');
   assert.equal(panel.html.match(/<li>/g)?.length, 7);
   assert.match(panel.html, /case 6/);
@@ -18,8 +19,8 @@ test('renders every executed test case for a backend-story report', async () => 
 });
 
 test('labels the report as offline evidence with zero provider spend', async () => {
-  const { renderReportPanel } = await import('./demo.ts');
-  const panel = renderReportPanel({ suite: 'cargo', title: 'Event store', sha: 'abc', command: 'a & b', report: { exitCode: 0, tests: [] } });
+  const { renderPanel } = await import('./demo.ts');
+  const panel = renderPanel('1.2', { suite: 'cargo', sha: 'abc', command: 'a & b', dirty: false, exitCode: 0, durationMs: 1, tests: [] }, 'Event store');
   assert.match(panel.html, /a &amp; b/);
   assert.match(panel.html, /0 real calls · \$0\.00/);
   assert.doesNotMatch(panel.html, /<script/i);
