@@ -23,6 +23,10 @@ impl Drop for Server {
 }
 
 async fn start(operator_token: Option<&str>) -> (Server, Arc<Ledger>) {
+    start_mode(operator_token, trace::Mode::Fake).await
+}
+
+async fn start_mode(operator_token: Option<&str>, mode: trace::Mode) -> (Server, Arc<Ledger>) {
     let root = tempfile::tempdir().unwrap();
     let trace = root.path().join("trace");
     std::fs::create_dir_all(&trace).unwrap();
@@ -36,7 +40,7 @@ async fn start(operator_token: Option<&str>) -> (Server, Arc<Ledger>) {
     let ledger = Arc::new(Ledger::open(root.path().join("trace.db")).unwrap());
     let application = app(Config {
         web,
-        mode: trace::Mode::Fake,
+        mode,
         ledger: Arc::clone(&ledger),
         operator_token: operator_token.map(str::to_owned),
         trace_dir: trace.clone(),
@@ -261,4 +265,15 @@ async fn an_operator_sees_rows_totals_against_both_caps_and_a_fake_mode_banner()
 
 fn pricing() -> answergraph_providers::ember_cost::Pricing {
     answergraph_providers::ember_cost::Pricing::new("0.10", "0.004", "0.50").unwrap()
+}
+
+#[tokio::test]
+async fn production_operator_summary_has_no_test_counter() {
+    let (server, _) = start_mode(Some("fixture-operator-token"), trace::Mode::Production).await;
+    let cookie = sign_in(&server, "fixture-operator-token").await;
+    let (status, body) = get(&server, "/api/trace", Some(&cookie)).await;
+    assert_eq!(status, 200);
+    let view: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(view["mode"], "live");
+    assert!(view.get("test_counter").is_none());
 }
