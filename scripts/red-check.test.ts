@@ -287,6 +287,8 @@ test('recognizes a direct package replay and rejects anything else', () => {
   assert.deepEqual(packageReplay(['cargo', 'test', '-p', 'answergraph-providers', '--lib']), { package: 'answergraph-providers', args: ['--lib'] });
   assert.equal(packageReplay(['node', 'scripts/run-suite.ts', 'cargo']), null);
   assert.throws(() => packageReplay(['cargo', 'test', '-p', '../evil']), /package name/);
+  assert.throws(() => packageReplay(['cargo', 'test', '-p', 'red-package', 'bd9135c']), /flags/);
+  assert.deepEqual(packageReplay(['cargo', 'test', '-p', 'red-package', '--', 'declared_assertion']), { package: 'red-package', args: ['--', 'declared_assertion'] });
 });
 
 test('accepts a narrow missing-API package red and records a clean attributable replay', async (t) => {
