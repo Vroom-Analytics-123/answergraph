@@ -12,3 +12,5 @@ proptest = "1"
 axum = "0.8"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal"] }
 tower-http = { version = "0.6", features = ["fs"] }
+sha2 = "0.10"
+subtle = "2"

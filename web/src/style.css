@@ -21,3 +21,31 @@ footer { border-top: 1px solid #d6dcd3; padding-top: 20px; display: flex; justif
   .note { font-size: 14px; }
   footer { flex-direction: column; gap: 6px; }
 }
+
+/* Operator console (/trace). Same shell language as the home page, denser for records. */
+main.trace section { justify-content: flex-start; padding: 64px 0 40px; gap: 4px; }
+main.trace h1 { font-size: clamp(34px, 5vw, 56px); margin: 14px 0 18px; }
+main.trace h2 { font-size: 13px; font-weight: 650; letter-spacing: 0.02em; margin: 0 0 4px; color: #596962; }
+main.trace .totals { display: flex; gap: 48px; flex-wrap: wrap; margin: 6px 0 8px; }
+main.trace .totals p { margin: 0; font-family: Georgia, serif; font-size: clamp(22px, 3vw, 30px); letter-spacing: -0.02em; }
+main.trace .banner { margin: 18px 0 8px; padding: 10px 14px; border: 1px solid #d6dcd3; border-radius: 6px; background: #fff; font-size: 13px; color: #172e29; }
+main.trace .banner.fake { border-color: #c9a227; background: #fdf7e3; }
+main.trace .alert { margin: 18px 0 8px; padding: 12px 14px; border: 1px solid #e2b4b4; border-radius: 6px; background: #fdf1f1; color: #7a2626; font-size: 14px; }
+main.trace .sign-in { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 18px; max-width: 360px; }
+main.trace .sign-in label { font-size: 12px; font-weight: 650; color: #596962; }
+main.trace .sign-in input { width: 100%; padding: 9px 11px; border: 1px solid #c8d0c6; border-radius: 5px; font: inherit; background: #fff; color: #172e29; }
+main.trace table { width: 100%; border-collapse: collapse; margin: 18px 0 6px; font-size: 13px; font-variant-numeric: tabular-nums; }
+main.trace th { text-align: left; font-size: 10px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: #596962; border-bottom: 1px solid #172e29; padding: 8px 10px 8px 0; }
+main.trace td { padding: 10px 10px 10px 0; border-bottom: 1px solid #d6dcd3; vertical-align: top; }
+main.trace .table-hint { display: none; }
+main.trace .actions { display: flex; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
+main.trace button { padding: 9px 16px; border: 1px solid #172e29; border-radius: 5px; background: #172e29; color: #f5f5ef; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+main.trace button.secondary { background: transparent; color: #172e29; }
+main.trace button:disabled { opacity: 0.5; cursor: default; }
+main.trace button:focus-visible, main.trace input:focus-visible, main.trace a:focus-visible { outline: 2px solid #43816a; outline-offset: 2px; }
+@media (max-width: 600px) {
+  main.trace section { padding: 36px 0 24px; }
+  main.trace .totals { gap: 20px; }
+  main.trace .table-hint { display: block; margin: 16px 0 0; font-size: 12px; color: #596962; }
+  main.trace table { display: block; overflow-x: auto; white-space: nowrap; }
+}

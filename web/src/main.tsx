@@ -1,8 +1,18 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { TracePage } from './TracePage.tsx';
 import './style.css';
 
-createRoot(document.getElementById('root')!).render(
+const root = document.getElementById('root')!;
+
+if (window.location.pathname === '/trace') {
+  createRoot(root).render(
+    <StrictMode>
+      <TracePage />
+    </StrictMode>,
+  );
+} else {
+  createRoot(root).render(
   <StrictMode>
     <main>
       <header><span className="mark" aria-hidden="true">a<span>g</span></span><span>Evidence before answers.</span></header>
@@ -15,4 +25,5 @@ createRoot(document.getElementById('root')!).render(
       <footer><span>Story 1.1</span><span>No provider calls. No sample claims.</span></footer>
     </main>
   </StrictMode>,
-);
+  );
+}

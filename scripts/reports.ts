@@ -13,7 +13,12 @@ export function currentReports(green = true, suites = ['cargo', 'node', 'e2e']):
   const sha = git('rev-parse', 'HEAD');
   if (git('status', '--porcelain')) throw new Error('Commit the candidate before collecting exact-SHA evidence.');
   return suites.map(suite => {
-    const report = readJson(`.reports/current/${suite}.json`) as SuiteReport;
+    let report: SuiteReport;
+    try {
+      report = readJson(`.reports/current/${suite}.json`) as SuiteReport;
+    } catch {
+      throw new Error(`No ${suite} report at ${sha}; run the ${suite} suite at this head.`);
+    }
     if (report.suite !== suite || report.sha !== sha || report.dirty || !Array.isArray(report.tests)) throw new Error(`Stale or dirty ${suite} report; rerun the head suite at ${sha}.`);
     if (green && (report.exitCode !== 0 || report.tests.some(test => test.status === 'failed') || report.diagnostics?.length)) throw new Error(`A green head suite is required: ${suite} failed.`);
     return report;

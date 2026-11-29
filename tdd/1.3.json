@@ -1,0 +1,145 @@
+{
+  "base": "673611e7cfea4f4579517d077e4feed3786100d0",
+  "diff_base": "6a9574b849bb6491374f94b7ebd7b9dcd5fafc54",
+  "command": [
+    "cargo",
+    "test",
+    "-p",
+    "answergraph-providers"
+  ],
+  "cases": [
+    {
+      "suite": "cargo",
+      "file": "crates/providers/tests/ember_cost.rs",
+      "name": "standard_tier_prices_input_cached_input_and_output_separately",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_providers::spend_guard"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/providers/tests/ember_cost.rs",
+      "name": "the_long_context_tier_starts_above_200k_input_and_applies_to_the_whole_request",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_providers::spend_guard"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/providers/tests/spend_guard.rs",
+      "name": "concurrent_operators_of_one_ledger_use_disjoint_shares_and_remaining_budget",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_providers::spend_guard",
+        "diagnostics": [
+          { "code": "E0433", "api": "answergraph_providers::spend_guard" }
+        ]
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/providers/tests/spend_guard.rs",
+      "name": "prior_spend_is_reported_separately_and_never_available_to_new_calls",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_providers::spend_guard"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/providers/tests/ember_client.rs",
+      "name": "a_failure_is_traced_before_it_is_returned",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_providers::ember_client",
+        "diagnostics": [
+          { "code": "E0432", "api": "answergraph_providers::spend_guard" },
+          { "code": "E0433", "api": "answergraph_providers::spend_guard" },
+          { "code": "E0433", "api": "answergraph_providers::ember_client" }
+        ]
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/providers/tests/ember_client.rs",
+      "name": "fake_transport_never_opens_the_default_trace_database",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_providers::ember_client"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/providers/tests/ember_client.rs",
+      "name": "a_timeout_is_retried_once_with_its_own_reservation",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_providers::ember_client"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/providers/tests/ember_client.rs",
+      "name": "the_circuit_opens_after_repeated_failures_and_its_reset_is_bounded_on_the_injected_clock",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_providers::ember_client"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/providers/tests/ember_client.rs",
+      "name": "a_call_without_live_approval_fails_before_reaching_the_transport",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_providers::ember_client"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/providers/tests/ember_client.rs",
+      "name": "the_export_keeps_usage_and_linkage_while_excluding_credentials_and_private_text",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_providers::ember_client"
+      }
+    }
+  ],
+  "provenance": {
+    "red": "bd9135c",
+    "note": "Replayed directly against the original clean red commit as its providers package: every declared case failed because answergraph_providers::spend_guard and answergraph_providers::ember_client did not exist (E0432/E0433). 53ef1b0 is preserved unchanged but is not replayable: its parent already implements those APIs. Case names are those of the red revision; a later refactor renamed one and the manifest follows the red. Declared case entries stand for the file and module a test file needed: when a file fails to build, each E0432 in it is that file's own missing import, and a declared case records which module the file imported. The client file imports both modules; its spend_guard import is the same compile-red of the same file, disclosed here rather than declared as a separate case, since a case must also pass at head by name."
+  },
+  "revision_cases": [
+    "crates/providers/tests/no_other_models.rs production_request_code_can_only_select_muse_ember",
+    "crates/providers/tests/no_other_models.rs the_scanner_would_catch_a_fallback_model"
+  ],
+  "red": "bd9135c",
+  "api_cases": {
+    "disclosure": "Two operator-trace API cases were written in bd9135c against an app signature that did not exist yet; the merge a36e1a1 repaired them, so no [red] revision ever compiled them. They are delivered by the API/UI commit and are not claimed as replayable red evidence.",
+    "cases": [
+      "crates/api/tests/trace_api.rs a_page_request_without_a_session_cannot_read_trace_data",
+      "crates/api/tests/trace_api.rs an_operator_sees_rows_totals_against_both_caps_and_a_fake_mode_banner"
+    ]
+  },
+  "review_regressions": {
+    "cases": [
+      "crates/providers/tests/fail_closed.rs a_claim_is_owned_durably_from_the_moment_it_is_taken",
+      "crates/providers/tests/fail_closed.rs a_refused_call_is_terminal_and_replays",
+      "crates/providers/tests/fail_closed.rs unimplemented_and_partial_schema_constraints_fail_closed",
+      "crates/providers/tests/fail_closed.rs a_schema_valued_additional_properties_constrains_undeclared_keys"
+    ],
+    "note": "Written against the reviewed head before the fix and observed failing for the stated reasons; they cannot be replayed from an earlier commit because the reviewed head is not the [red] revision."
+  }
+}
