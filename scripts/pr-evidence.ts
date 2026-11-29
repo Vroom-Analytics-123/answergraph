@@ -34,6 +34,16 @@ export const STORY_NOTES: Record<string, { spend: string; skipped: string }> = {
       '- CI status and human GIF inspection are not inferred from local results; attach the run/artifact links and the inspection note before opening the PR.',
     ].join('\n'),
   },
+  '2.2': {
+    spend: '0 real calls, $0.00. Story 2.2 is the deterministic fact schema, camera vocabulary and normalizer; it has no provider client and never calls Ember.',
+    skipped: [
+      '- The fact schema is structural: Fact::validate enforces the per-predicate value type, unit and qualifier scope after parsing, so 2.4 must validate every proposal.',
+      '- Timestamp parsing accepts UTC date/date-time only, and variant ids are ASCII-only; both are documented shortcuts.',
+      '- Offer::new validates records, but a deserialized or field-constructed Offer must call validate() before use; the 2.4 payload decoder owns that path.',
+      '- CIPA battery life is Measured/Months(6); story 2.5 decides whether manufacturer CIPA figures need a Spec authority rule.',
+      '- CI status and human GIF inspection are not inferred from local results; attach the run/artifact links and the inspection note before opening the PR.',
+    ].join('\n'),
+  },
 };
 
 export function renderEvidence(input: { story: string; sha: string; changedFiles: string[]; reports: SuiteReport[]; red?: { sha: string; output: string }; exception?: { kind: string; reason: string } }): string {
