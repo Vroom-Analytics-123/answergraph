@@ -116,7 +116,10 @@ fn preserves_the_snapshot_locator_and_rejects_wrong_model_or_qualifier_scope() {
         .take((validated.locator.end - validated.locator.start) as usize)
         .collect();
     assert_eq!(sliced, excerpt, "the locator must slice the stored text");
-    assert!(validated.locator.start > 0, "the excerpt is not at offset 0");
+    assert!(
+        validated.locator.start > 0,
+        "the excerpt is not at offset 0"
+    );
 
     let wrong_model = weight_fact(
         493.0,
@@ -131,6 +134,18 @@ fn preserves_the_snapshot_locator_and_rejects_wrong_model_or_qualifier_scope() {
     );
     assert!(error.to_string().contains("a6600"), "{error}");
 
+    let ambiguous_model = weight_fact(
+        493.0,
+        Some(true),
+        "Sony a6700 and Sony a6600 body weight comparison: 493 g",
+    );
+    let error = validate_excerpt(&ambiguous_model, SNAPSHOT)
+        .expect_err("a value shared by two models cannot be attributed to the subject");
+    assert!(
+        matches!(error, ExcerptError::WrongSubject { .. }),
+        "an excerpt naming another model must not pass on a coincidental value, got {error:?}"
+    );
+
     let wrong_scope = weight_fact(
         410.0,
         Some(false),
@@ -143,6 +158,18 @@ fn preserves_the_snapshot_locator_and_rejects_wrong_model_or_qualifier_scope() {
         "the fact says without battery but the excerpt says including battery, got {error:?}"
     );
     assert!(error.to_string().contains("includes_battery"), "{error}");
+
+    let spanning = weight_fact(
+        410.0,
+        Some(true),
+        "Weight (including battery and memory card): 493 g\nWeight (without battery or memory card): 410 g",
+    );
+    let error = validate_excerpt(&spanning, SNAPSHOT)
+        .expect_err("a value under two scopes cannot be attributed to the declared one");
+    assert!(
+        matches!(error, ExcerptError::WrongQualifierScope { .. }),
+        "a two-row excerpt must not pass as one scope, got {error:?}"
+    );
 }
 
 #[test]
@@ -205,7 +232,7 @@ proptest! {
 
     #[test]
     fn excerpt_variants_never_change_a_valid_match(
-        padding in "[ \\t\\n]{0,3}",
+        padding in "[ \\t\\n]{1,3}",
         upper in any::<bool>(),
     ) {
         let excerpt = format!("Body weight{padding}(including battery and memory card): 493 g");

@@ -8,7 +8,10 @@ Body weight in imperial units: 17.4 oz
 Weight (without battery or memory card): 410 g
 Shipping weight (packaging included): 449 g
 Sony a6600 body weight (including battery and memory card): 493 g
+Sony a6700 and Sony a6600 body weight comparison: 493 g
 Body weight (including battery and memory card): 410 g
+Weight (including battery and memory card): 493 g
+Weight (without battery or memory card): 410 g
 “Body weight”   (INCLUDING BATTERY AND MEMORY CARD):
     493 g
 Weather-sealed: Yes
