@@ -1,0 +1,166 @@
+{
+  "base": "daf9d3e1455cacceed566ad7e891564e5cdf7d66",
+  "red": "68b49a44a75f2a9c00d5cb504ce6110986828632",
+  "command": [
+    "node",
+    "scripts/run-suite.ts",
+    "cargo",
+    "event_store::",
+    "replay::"
+  ],
+  "cases": [
+    {
+      "suite": "cargo",
+      "file": "crates/core/tests/event_store.rs",
+      "name": "assigns_strictly_increasing_seq_across_appends",
+      "failure": {
+        "kind": "missing-api",
+        "api": "EventStore"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/core/tests/event_store.rs",
+      "name": "a_retried_append_with_the_same_idem_key_returns_the_original_events_and_writes_no_rows",
+      "failure": {
+        "kind": "missing-api",
+        "api": "EventStore"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/core/tests/event_store.rs",
+      "name": "reusing_an_idem_key_for_a_different_command_payload_conflicts_without_changing_events_or_projections",
+      "failure": {
+        "kind": "missing-api",
+        "api": "EventStore"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/core/tests/event_store.rs",
+      "name": "update_and_delete_on_events_raise",
+      "failure": {
+        "kind": "missing-api",
+        "api": "EventStore"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/core/tests/event_store.rs",
+      "name": "a_multi_event_append_that_fails_validation_on_event_2_writes_nothing",
+      "failure": {
+        "kind": "missing-api",
+        "api": "EventStore"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/core/tests/event_store.rs",
+      "name": "rejects_a_payload_that_violates_its_types_schema_and_stores_schema_version_on_valid_ones",
+      "failure": {
+        "kind": "missing-api",
+        "api": "EventStore"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/core/tests/event_store.rs",
+      "name": "read_all_returns_events_in_seq_order_with_the_injected_clocks_timestamps",
+      "failure": {
+        "kind": "missing-api",
+        "api": "EventStore"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/core/tests/event_store.rs",
+      "name": "serializes_concurrent_appends_into_one_monotonic_sequence",
+      "failure": {
+        "kind": "missing-api",
+        "api": "EventStore"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/core/tests/event_store.rs",
+      "name": "actor_is_a_pseudonymous_id_and_a_payload_containing_an_email_field_is_rejected",
+      "failure": {
+        "kind": "missing-api",
+        "api": "EventStore"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/core/tests/event_store.rs",
+      "name": "two_writers_with_the_same_expected_revision_cannot_both_commit_conflicting_corrections",
+      "failure": {
+        "kind": "missing-api",
+        "api": "EventStore"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/core/tests/event_store.rs",
+      "name": "failure_after_projection_updates_rolls_back_both_events_and_projections",
+      "failure": {
+        "kind": "missing-api",
+        "api": "EventStore"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/core/tests/event_store.rs",
+      "name": "a_compensating_event_restores_the_selected_assertion_without_deleting_the_old_observation",
+      "failure": {
+        "kind": "missing-api",
+        "api": "EventStore"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/core/tests/event_store.rs",
+      "name": "replayed_projections_ignore_per_connection_sql_settings",
+      "failure": {
+        "kind": "missing-api",
+        "api": "EventStore"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/core/tests/event_store.rs",
+      "name": "replay_at_a_recorded_watermark_yields_the_same_projection_hash_with_zero_provider_calls",
+      "failure": {
+        "kind": "missing-api",
+        "api": "EventStore"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/core/tests/replay.rs",
+      "name": "replay_applies_the_same_fold_that_produced_the_recorded_hash_and_the_jsonl_writes_back",
+      "failure": {
+        "kind": "missing-api",
+        "api": "EventStore"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/core/tests/replay.rs",
+      "name": "append_only_history_cannot_be_rewritten",
+      "failure": {
+        "kind": "missing-api",
+        "api": "EventStore"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/core/tests/replay.rs",
+      "name": "replay_hash_depends_on_event_order_not_on_time_or_insertion_accidents",
+      "failure": {
+        "kind": "missing-api",
+        "api": "EventStore"
+      }
+    }
+  ]
+}

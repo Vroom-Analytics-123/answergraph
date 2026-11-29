@@ -1,0 +1,477 @@
+//! Story 1.2: the append-only event store (AD-2). Public contract only.
+//!
+//! Fixtures use the documented v1 event types (`snapshot_retrieved`, `offer_observed`, ...).
+//! Story 2.2 and later add the remaining typed payload schemas; the store already accepts them.
+
+use answergraph_core::{AppendError, Clock, Envelope, EventStore, FixedClock, NewEvent};
+use serde_json::{Value, json};
+use std::sync::atomic::{AtomicI64, Ordering};
+use std::thread;
+use std::time::Duration;
+
+const T0: i64 = 1_790_000_000_000;
+
+fn jsonl(store: &EventStore) -> String {
+    store
+        .dump_jsonl()
+        .unwrap()
+        .lines()
+        .map(|line| {
+            let mut value: Value = serde_json::from_str(line).unwrap();
+            if let Some(object) = value.as_object_mut() {
+                object.remove("id");
+            }
+            serde_json::to_string(&value).unwrap()
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn snapshot_event(text: &str) -> NewEvent {
+    NewEvent::new(
+        "snapshot_retrieved",
+        json!({
+            "snapshot_id": "s1",
+            "url": "https://camera.example/spec",
+            "publisher": "camera.example",
+            "origin_cluster": "camera.example",
+            "content_hash": "sha256:abc",
+            "retrieved_at": "2026-11-29T12:00:00Z",
+            "rights": "excerpt_only"
+        }),
+    )
+}
+
+fn award(points: i64) -> NewEvent {
+    NewEvent::new(
+        "points_awarded",
+        json!({
+            "actor_ref": "usr_1",
+            "claim_id": "c1",
+            "decision_id": "d1",
+            "points": points,
+            "reason": "new_claim"
+        }),
+    )
+}
+
+fn evidence_linked(snapshot: &str) -> NewEvent {
+    NewEvent::new(
+        "evidence_linked",
+        json!({
+            "claim_id": "c1",
+            "snapshot_id": snapshot,
+            "relation": "support",
+            "excerpt": "Battery: 12 h",
+            "start": 0,
+            "end": 12,
+            "origin_cluster": snapshot
+        }),
+    )
+}
+
+fn claim_observed() -> NewEvent {
+    NewEvent::new(
+        "claim_observed",
+        json!({
+            "claim_id": "c1",
+            "subject": "camera-1",
+            "predicate": "battery_life_hours",
+            "value": 12,
+            "unit": "h",
+            "qualifiers": {}
+        }),
+    )
+}
+
+fn claim_assertion() -> NewEvent {
+    NewEvent::new(
+        "claim_observed",
+        json!({
+            "claim_id": "c1",
+            "subject": "camera-1",
+            "predicate": "max_video_resolution",
+            "value": 4,
+            "unit": "K",
+            "qualifiers": {},
+            "assertion": { "key": "camera-1|max_video_resolution", "state": "sourced" }
+        }),
+    )
+}
+
+fn assert_group(store: &EventStore, key: &str) {
+    store
+        .append(
+            "claims/claim/c1",
+            Some(0),
+            vec![
+                claim_observed(),
+                NewEvent::new(
+                    "evidence_linked",
+                    json!({
+                        "claim_id": "c1",
+                        "snapshot_id": "s1",
+                        "relation": "support",
+                        "excerpt": "0.5 in",
+                        "start": 10,
+                        "end": 16,
+                        "origin_cluster": "camera.example"
+                    }),
+                ),
+            ],
+            &format!("claim:{key}"),
+        )
+        .unwrap();
+}
+
+fn compensation(store: &EventStore, expected: i64) -> Result<Vec<Envelope>, AppendError> {
+    store.append(
+        "contributions/usr_1",
+        Some(expected),
+        vec![NewEvent::new(
+            "points_revoked",
+            json!({
+                "actor_ref": "usr_1",
+                "award_id": "ev-0",
+                "reason": "duplicate_claim",
+                "compensates": "ev-0"
+            }),
+        )],
+        "revoke:ev-0",
+    )
+}
+
+fn append_fails(store: &EventStore, key: &str) -> bool {
+    store
+        .append(
+            "contributions/usr_1",
+            Some(1),
+            vec![NewEvent::new(
+                "points_revoked",
+                json!({ "actor_ref": "usr_1", "award_id": "ev-0", "reason": "duplicate_claim", "compensates": "ev-0" }),
+            )],
+            key,
+        )
+        .is_err()
+}
+
+struct SequencedClock(AtomicI64);
+
+impl Clock for SequencedClock {
+    fn now_ms(&self) -> i64 {
+        T0 + self.0.fetch_add(1, Ordering::SeqCst)
+    }
+}
+
+#[test]
+fn assigns_strictly_increasing_seq_across_appends() {
+    let store = EventStore::open_in_memory().unwrap();
+    let first = store
+        .append("claims/claim/c1", None, vec![claim_observed(), evidence_linked("s1")], "a")
+        .unwrap();
+    let second = store
+        .append("claims/claim/c1", None, vec![evidence_linked("s2")], "b")
+        .unwrap();
+    let third = store
+        .append("contributions/usr_1", None, vec![award(10)], "c")
+        .unwrap();
+    assert_eq!(first.iter().map(|e| e.seq).collect::<Vec<_>>(), [1, 2]);
+    assert_eq!(second.iter().map(|e| e.seq).collect::<Vec<_>>(), [3]);
+    assert_eq!(third.iter().map(|e| e.seq).collect::<Vec<_>>(), [4]);
+    assert_eq!(first[0].stream_rev, 1);
+    assert_eq!(first[1].stream_rev, 2);
+    assert_eq!(second[0].stream_rev, 3);
+    assert_eq!(third[0].stream_rev, 1);
+    let all = store.read_all().unwrap();
+    assert_eq!(all.iter().map(|e| e.seq).collect::<Vec<_>>(), [1, 2, 3, 4]);
+}
+
+#[test]
+fn a_retried_append_with_the_same_idem_key_returns_the_original_events_and_writes_no_rows() {
+    let store = EventStore::open_in_memory().unwrap();
+    let key = "request-42";
+    let request = || vec![claim_observed(), evidence_linked("s1")];
+    let first = store.append("claims/claim/c1", Some(0), request(), key).unwrap();
+    let before = jsonl(&store);
+    let events_before = store.claim_count().unwrap();
+    let retried = store.append("claims/claim/c1", Some(0), request(), key).unwrap();
+    let events_after = store.claim_count().unwrap();
+    assert_eq!(first, retried);
+    assert_eq!(events_before, events_after);
+    assert_eq!(before, jsonl(&store));
+}
+
+#[test]
+fn reusing_an_idem_key_for_a_different_command_payload_conflicts_without_changing_events_or_projections() {
+    let store = EventStore::open_in_memory().unwrap();
+    store.append("claims/claim/c1", Some(0), vec![claim_observed()], "key-1").unwrap();
+    let events = jsonl(&store);
+    let error = store
+        .append("claims/claim/c1", Some(1), vec![claim_observed()], "key-1")
+        .unwrap_err();
+    assert!(matches!(error, AppendError::IdempotencyConflict { .. }), "{error:?}");
+    assert_eq!(events, jsonl(&store));
+    assert_eq!(store.claim_count().unwrap(), 1);
+}
+
+#[test]
+fn update_and_delete_on_events_raise() {
+    let store = EventStore::open_in_memory().unwrap();
+    store.append("claims/claim/c1", None, vec![claim_observed()], "k").unwrap();
+    assert!(store.execute_arbitrary("UPDATE events SET type = 'claim_observed'").is_err());
+    assert!(store.execute_arbitrary("DELETE FROM events").is_err());
+    assert_eq!(store.read_all().unwrap().len(), 1);
+}
+
+#[test]
+fn a_multi_event_append_that_fails_validation_on_event_2_writes_nothing() {
+    let store = EventStore::open_in_memory().unwrap();
+    let bad = NewEvent::new(
+        "claim_observed",
+        json!({ "claim_id": "c2", "subject": "camera-1", "predicate": "battery_life_hours", "value": "twelve hours" }),
+    );
+    let error = store
+        .append("claims/claim/c2", Some(0), vec![claim_observed(), bad], "batch-1")
+        .unwrap_err();
+    assert!(matches!(error, AppendError::Schema { index: 1, .. }), "{error:?}");
+    assert!(store.read_all().unwrap().is_empty());
+    // The failed command left no idempotency record behind: the same key may be retried with a valid command.
+    store
+        .append("claims/claim/c2", Some(0), vec![claim_observed()], "batch-1")
+        .unwrap();
+    assert_eq!(store.read_all().unwrap().len(), 1);
+}
+
+#[test]
+fn rejects_a_payload_that_violates_its_types_schema_and_stores_schema_version_on_valid_ones() {
+    let store = EventStore::open_in_memory().unwrap();
+    let missing_actor = NewEvent::new(
+        "points_awarded",
+        json!({ "claim_id": "c1", "decision_id": "d1", "points": 10, "reason": "new_claim" }),
+    );
+    let error = store.append("contributions/usr_1", None, vec![missing_actor], "bad").unwrap_err();
+    assert!(matches!(error, AppendError::Schema { .. }), "{error:?}");
+    let negative = NewEvent::new(
+        "points_awarded",
+        json!({ "actor_ref": "usr_1", "claim_id": "c1", "decision_id": "d1", "points": -5, "reason": "new_claim" }),
+    );
+    assert!(store.append("contributions/usr_1", None, vec![negative], "neg").is_err());
+    let unknown_type = NewEvent::new("claim_fabricated", json!({}));
+    assert!(store.append("claims/claim/c1", None, vec![unknown_type], "unknown").is_err());
+    assert!(store.read_all().unwrap().is_empty());
+
+    store.append("contributions/usr_1", None, vec![award(10), snapshot_event("x")], "ok").unwrap();
+    let all = store.read_all().unwrap();
+    assert_eq!(all.iter().map(|e| e.schema_version).collect::<Vec<_>>(), [1, 1]);
+    assert_eq!(all[0].event_type, "points_awarded");
+    assert_eq!(all[0].payload, award(10).payload());
+}
+
+#[test]
+fn read_all_returns_events_in_seq_order_with_the_injected_clocks_timestamps() {
+    let store = EventStore::open_in_memory_with_clock(Box::new(FixedClock::new(T0))).unwrap();
+    store.append("claims/claim/c1", None, vec![claim_observed(), evidence_linked("s1")], "a").unwrap();
+    let events = store.read_all().unwrap();
+    assert_eq!(events.iter().map(|e| e.seq).collect::<Vec<_>>(), [1, 2]);
+    assert!(events.iter().all(|e| e.ts_ms == T0));
+    let sequenced = EventStore::open_in_memory_with_clock(Box::new(SequencedClock(AtomicI64::new(0)))).unwrap();
+    let written = sequenced
+        .append("claims/claim/c1", None, vec![claim_observed(), evidence_linked("s1")], "a")
+        .unwrap();
+    assert_eq!(written.iter().map(|e| e.ts_ms).collect::<Vec<_>>(), [T0, T0 + 1]);
+}
+
+#[test]
+fn serializes_concurrent_appends_into_one_monotonic_sequence() {
+    const WRITERS: i64 = 8;
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("events.db");
+    EventStore::open(&path).unwrap();
+    let mut threads = Vec::new();
+    for writer in 0..WRITERS {
+        let path = path.clone();
+        threads.push(thread::spawn(move || {
+            let store = EventStore::open(&path).unwrap();
+            // Hold SHARED for 250 ms: the other writers have queued by then.
+            assert!(store.execute_arbitrary("BEGIN SHARED").is_ok());
+            thread::sleep(Duration::from_millis(250));
+            let result = store.append(
+                format!("contributions/usr_{writer}"),
+                None,
+                vec![award(writer + 1)],
+                &format!("writer-{writer}"),
+            );
+            assert!(store.execute_arbitrary("COMMIT").is_ok());
+            result.unwrap().remove(0).seq
+        }));
+    }
+    let seqs: Vec<i64> = threads.into_iter().map(|thread| thread.join().unwrap()).collect();
+    assert_eq!(seqs, (1..=WRITERS).collect::<Vec<_>>(), "every single-event append got its own sequence position");
+    let store = EventStore::open(&path).unwrap();
+    assert_eq!(store.read_all().unwrap().len() as i64, WRITERS);
+}
+
+#[test]
+fn actor_is_a_pseudonymous_id_and_a_payload_containing_an_email_field_is_rejected() {
+    let store = EventStore::open_in_memory().unwrap();
+    let email_actor = NewEvent::new(
+        "points_awarded",
+        json!({ "actor_ref": "alice@example.com", "claim_id": "c1", "decision_id": "d1", "points": 10, "reason": "new_claim" }),
+    );
+    assert!(matches!(store.append("contributions/x", None, vec![email_actor], "e1").unwrap_err(), AppendError::Privacy { .. }));
+    let email_field = NewEvent::new(
+        "points_awarded",
+        json!({ "actor_ref": "usr_1", "claim_id": "c1", "decision_id": "d1", "points": 10, "reason": "new_claim", "email": "a@example.com" }),
+    );
+    assert!(matches!(store.append("contributions/x", None, vec![email_field], "e2").unwrap_err(), AppendError::Privacy { .. }));
+    let nested = NewEvent::new(
+        "guide_created",
+        json!({ "guide_id": "g1", "requested_by": "usr_1", "constraints": { "contact_email": "a@example.com" } }),
+    );
+    assert!(matches!(store.append("guides/g1", None, vec![nested], "e3").unwrap_err(), AppendError::Privacy { .. }));
+    let named = store.private_display_name("usr_1", "Alice").unwrap();
+    assert_ne!(named, "Alice");
+    assert_eq!(store.private_display_name("usr_1", "Alice").unwrap(), named);
+    store.append("contributions/usr_1", None, vec![award(10)], "ok").unwrap();
+    assert_eq!(store.read_all().unwrap()[0].actor_ref.as_deref(), Some("usr_1"));
+}
+
+#[test]
+fn two_writers_with_the_same_expected_revision_cannot_both_commit_conflicting_corrections() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("events.db");
+    EventStore::open(&path).unwrap();
+    let mut threads = Vec::new();
+    for correction in ["revert", "confirm"] {
+        let path = path.clone();
+        threads.push(thread::spawn(move || {
+            let store = EventStore::open(&path).unwrap();
+            assert!(store.execute_arbitrary("BEGIN SHARED").is_ok());
+            thread::sleep(Duration::from_millis(250));
+            let result = store.append(
+                "claims/claim/c1",
+                Some(0),
+                vec![NewEvent::new(
+                    "claim_observed",
+                    json!({ "claim_id": "c1", "subject": "camera-1", "predicate": "battery_life_hours", "value": 12, "unit": "h", "correction": correction }),
+                )],
+                correction,
+            );
+            assert!(store.execute_arbitrary("COMMIT").is_ok());
+            result
+        }));
+    }
+    let results = threads.into_iter().map(|thread| thread.join().unwrap()).collect::<Vec<_>>();
+    assert_eq!(results.iter().filter(|result| result.is_ok()).count(), 1);
+    let conflict = results.into_iter().find(|result| result.is_err()).unwrap();
+    assert!(matches!(conflict, Err(AppendError::Conflict { expected: Some(0), actual: 1 })), "{conflict:?}");
+    let store = EventStore::open(&path).unwrap();
+    assert_eq!(store.stream_len("claims/claim/c1").unwrap(), 1);
+    // The loser's idempotency key was never consumed.
+    store.append("claims/claim/c1", Some(1), vec![claim_observed()], "confirm").unwrap();
+}
+
+#[test]
+fn failure_after_projection_updates_rolls_back_both_events_and_projections() {
+    let store = EventStore::open_in_memory().unwrap();
+    assert_group(&store, "first origin");
+    let events = jsonl(&store);
+    let claims = store.projection_hash().unwrap();
+    let flag = "SELECT RAISE(ABORT, 'projection rejected') WHERE OLD.points >= 10";
+    assert!(store.insert_event_projection_failure(flag, "claims").is_ok());
+    assert!(compensation(&store, 1).is_err());
+    assert_eq!(events, jsonl(&store));
+    assert_eq!(claims, store.projection_hash().unwrap());
+    assert_eq!(store.claim_count().unwrap(), 1);
+    assert!(append_fails(&store, "retry"));
+    assert_eq!(store.read_all().unwrap().len(), 3);
+}
+
+#[test]
+fn a_compensating_event_restores_the_selected_assertion_without_deleting_the_old_observation() {
+    let store = EventStore::open_in_memory().unwrap();
+    store.append("claims/claim/c1", Some(0), vec![claim_assertion()], "c1").unwrap();
+    let selected = store
+        .append(
+            "claims/claim/c1",
+            Some(1),
+            vec![NewEvent::new(
+                "claim_observed",
+                json!({ "claim_id": "c1", "subject": "camera-1", "predicate": "max_video_resolution", "value": 6, "unit": "K", "qualifiers": {}, "assertion": { "key": "camera-1|max_video_resolution", "state": "sourced" } }),
+            )],
+            "c2",
+        )
+        .unwrap();
+    assert_eq!(store.selected_assertion("camera-1|max_video_resolution").unwrap()["claim_id"], "c2");
+    store
+        .append(
+            "claims/claim/c1",
+            Some(2),
+            vec![NewEvent::new(
+                "claim_assertion_reverted",
+                json!({ "assertion_key": "camera-1|max_video_resolution", "claim_id": "c1", "compensates": selected[0].id }),
+            )],
+            "revert-c2",
+        )
+        .unwrap();
+    assert_eq!(store.selected_assertion("camera-1|max_video_resolution").unwrap()["claim_id"], "c1");
+    assert_eq!(store.claim_count().unwrap(), 2, "the superseded observation stays in history");
+}
+
+#[test]
+fn replayed_projections_ignore_per_connection_sql_settings() {
+    // A projection whose result depends on a session pragma replays differently on a fresh
+    // connection unless replay applies the same pragmas the writer used.
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("events.db");
+    let store = EventStore::open(&path).unwrap();
+    store.set_recursive_triggers(true).unwrap();
+    store
+        .append(
+            "claims/claim/c1",
+            Some(0),
+            vec![NewEvent::new(
+                "claim_observed",
+                json!({ "claim_id": "c1", "subject": "camera-1", "predicate": "battery_life_hours", "value": 12, "unit": "h", "assertion": { "key": "camera-1|battery_life_hours", "state": "sourced" } }),
+            )],
+            "c1",
+        )
+        .unwrap();
+    let ordered = store.claim_count().unwrap();
+    let counts = store.count_with_and_without_recursive_triggers().unwrap();
+    assert_eq!(counts.0, ordered);
+    assert_ne!(counts.1, ordered, "the projection must depend on the setting for this check to mean anything");
+    let watermark = store.high_watermark();
+    let hash = store.projection_hash().unwrap();
+    let replayed = store.replay_to(watermark).unwrap();
+    assert_eq!(replayed.hash, hash);
+    assert_eq!(replayed.events, 1);
+}
+
+#[test]
+fn replay_at_a_recorded_watermark_yields_the_same_projection_hash_with_zero_provider_calls() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("events.db");
+    let mut recorded = None;
+    {
+        let store = EventStore::open_with_clock(&path, Box::new(FixedClock::new(T0))).unwrap();
+        store.append("claims/claim/c1", Some(0), vec![claim_observed()], "a").unwrap();
+        assert_group(&store, "second origin");
+        store.append("contributions/usr_1", None, vec![award(10)], "b").unwrap();
+        let watermark = store.high_watermark();
+        recorded = Some((watermark, store.projection_hash().unwrap()));
+        store
+            .append("claims/claim/c2", Some(0), vec![NewEvent::new("claim_observed", json!({ "claim_id": "c2", "subject": "camera-2", "predicate": "weight_g", "value": 500, "unit": "g" }))], "later")
+            .unwrap();
+    }
+    let (watermark, hash) = recorded.unwrap();
+    assert_eq!(watermark, 4);
+    let later = EventStore::open(&path).unwrap();
+    // The wall clock moves on and the online projection keeps folding the later event.
+    let moved = EventStore::open_with_clock(&path, Box::new(FixedClock::new(T0 + 86_400_000))).unwrap();
+    assert_ne!(later.projection_hash().unwrap(), hash);
+    let replay = later.replay_to(watermark).unwrap();
+    assert_eq!(replay.hash, hash);
+    assert_eq!(replay.hash, moved.replay_to(watermark).unwrap().hash);
+    assert_eq!(later.provider_calls(), 0);
+}
