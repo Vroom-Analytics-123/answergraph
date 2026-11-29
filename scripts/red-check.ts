@@ -24,7 +24,7 @@ function supplementaryTarget(checkout: string, file: string, red: string): Suppl
   const command = ['test', '--manifest-path', manifestPath, '--test', testName, '--no-run', '--locked', '--message-format=json'];
   const result = spawnSync('cargo', command, { cwd: checkout, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, timeout: 120_000, env: { ...process.env, EMBER_MODE: 'fake', ALLOW_LIVE_EMBER: '0' } });
   if (result.error || result.status === null) throw new Error(`Supplementary target run failed: ${result.error?.message ?? result.signal}`);
-  const sha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: checkout, encoding: 'utf8' }).trim();
+  const sha = execFileSync("git", ["rev-parse", "HEAD"], { cwd: checkout, encoding: "utf8" }).trim();
   const dirty = Boolean(execFileSync('git', ['status', '--porcelain'], { cwd: checkout, encoding: 'utf8' }).trim());
   if (sha !== red || dirty) throw new Error('Supplementary target run is not attributable to the clean red SHA.');
   const diagnostics = parseDiagnostics(result.stdout ?? '', checkout, packageDir);
@@ -103,11 +103,11 @@ function replayPackage(story: string, checkout: string, red: string, replay: { p
   // The complete stream, JSON diagnostics included, and the attributable command, are retained.
   writeFileSync(`.reports/${story}/replay.jsonl`, stdout);
   writeFileSync(`.reports/${story}/replay.txt`, output.split('\n').filter(line => !line.startsWith('{')).join('\n'));
-  const sha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: checkout, encoding: 'utf8' }).trim();
+  const sha = execFileSync("git", ["rev-parse", "HEAD"], { cwd: checkout, encoding: "utf8" }).trim();
   const dirty = Boolean(execFileSync('git', ['status', '--porcelain'], { cwd: checkout, encoding: 'utf8' }).trim());
   if (sha !== red || dirty) {
     const changes = dirty ? execFileSync('git', ['status', '--porcelain'], { cwd: checkout, encoding: 'utf8' }).trim() : '';
-    throw new Error(`Package replay is not attributable to the clean red SHA ${red}: HEAD ${sha}${changes ? `, changed: ${changes.split('\n').join('; ')}` : ''}.`);
+    throw new Error(`Package replay is not attributable to the clean red SHA ${red}: HEAD ${sha}${changes ? `, changed: ${changes.split('\n').join('; ')}` : ''}, expected ${red} at ${checkout}.`);
   }
   if (result.status === 0) throw new Error(`Package ${replay.package} already passes at red ${red}.`);
   const status = new Map([...output.matchAll(/^test (.+) \.\.\. (ok|FAILED|ignored)/gm)].map(match => [match[1], match[2]]));
