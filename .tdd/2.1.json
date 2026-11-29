@@ -71,21 +71,11 @@
     {
       "suite": "cargo",
       "file": "crates/sources/tests/retriever.rs",
-      "name": "policy",
-      "failure": {
-        "kind": "missing-api",
-        "code": "E0432",
-        "api": "answergraph_sources::registry"
-      }
-    },
-    {
-      "suite": "cargo",
-      "file": "crates/sources/tests/retriever.rs",
       "name": "rejects_a_host_not_in_the_registry_allowlist",
       "failure": {
         "kind": "missing-api",
         "code": "E0432",
-        "api": "answergraph_sources::retriever"
+        "api": "answergraph_sources::registry"
       }
     },
     {
