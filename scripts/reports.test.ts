@@ -24,3 +24,34 @@ test('Playwright report distinguishes expected, skipped and unexpected outcomes'
   ] }] });
   assert.deepEqual(tests.map(({ name, status }) => [name, status]), [['home', 'passed'], ['live', 'skipped'], ['broken', 'failed']]);
 });
+
+test('cargo name filters follow the documented manifest command shape', async () => {
+  const { cargoFilters } = await import('./reports.ts');
+  assert.deepEqual(cargoFilters(['node', 'scripts/run-suite.ts', 'cargo', 'event_store::', 'replay::']), ['event_store::', 'replay::']);
+  assert.deepEqual(cargoFilters(['node', 'scripts/run-suite.ts', 'cargo']), [], 'a bare cargo run is not filtered');
+  assert.deepEqual(cargoFilters(['node', 'scripts/run-suite.ts', 'cargo', '--', '--test-threads=1']), [], 'flags are not name filters');
+  assert.deepEqual(cargoFilters(['node', 'scripts/run-suite.ts', 'test']), []);
+  assert.deepEqual(cargoFilters(['node', 'scripts/run-node.ts', 'scripts/x.test.ts']), []);
+});
+
+test('the declared runner command decides the report path it writes', async () => {
+  const { runnerInvocation } = await import('./reports.ts');
+  // The documented Cargo recipe (no `--`) and the node recipe from the red-check fixture.
+  assert.deepEqual(runnerInvocation(['node', 'scripts/run-suite.ts', 'cargo', 'event_store::']), { suite: 'cargo', report: 'cargo-filtered.json', mode: 'names' });
+  assert.deepEqual(runnerInvocation(['node', 'scripts/run-node.ts', 'scripts/scenario.test.ts']), { suite: 'node', report: 'node-filtered.json', mode: 'files' });
+  assert.throws(() => runnerInvocation(['node', 'scripts/run-suite.ts', 'node', 'scripts/scenario.test.ts']), /no node mode/);
+  // Full runs write the unfiltered name.
+  assert.deepEqual(runnerInvocation(['node', 'scripts/run-node.ts']), { suite: 'node', report: 'node.json', mode: 'full' });
+  assert.deepEqual(runnerInvocation(['node', 'scripts/run-suite.ts', 'cargo']), { suite: 'cargo', report: 'cargo.json', mode: 'full' });
+  assert.throws(() => runnerInvocation(['cargo', 'test']), /node/);
+});
+
+test('story selection defaults to the branch, never a hardcoded story', async () => {
+  const { storyFor } = await import('./reports.ts');
+  assert.equal(storyFor({ source: 'branch', branch: 'story/1.2', event: 'pull_request' }), '1.2');
+  assert.equal(storyFor({ source: 'branch', branch: 'story/2.2', event: 'push' }), '2.2');
+  assert.equal(storyFor({ source: 'branch', branch: 'main', event: 'push' }), null, 'main is a merge target: no single story');
+  assert.equal(storyFor({ source: 'branch', branch: 'fix/typo', event: 'pull_request' }), null);
+  assert.equal(storyFor({ source: 'input', value: '3.1' }), '3.1');
+  assert.throws(() => storyFor({ source: 'input', value: 'scaffold' }), /story/i);
+});

@@ -24,5 +24,5 @@ success &&= tests.length > 0;
 const dirty = Boolean(before || execFileSync('git', ['status', '--porcelain'], { encoding: 'utf8' }).trim() || execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim() !== sha);
 const report = { suite: 'node', sha, dirty, command: ['node', 'scripts/run-node.ts', ...files].join(' '), exitCode: success ? 0 : 1, durationMs: performance.now() - started, tests };
 mkdirSync('.reports/current', { recursive: true });
-writeFileSync('.reports/current/node.json', JSON.stringify(report, null, 2));
+writeFileSync(`.reports/current/node${files.length ? '-filtered' : ''}.json`, JSON.stringify(report, null, 2));
 process.exitCode = report.exitCode;

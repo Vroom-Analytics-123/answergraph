@@ -9,10 +9,10 @@ export const git = (...args: string[]) => execFileSync('git', args, { encoding: 
 export const readJson = (file: string) => JSON.parse(readFileSync(file, 'utf8'));
 export const counts = (tests: TestCase[]) => ['passed', 'failed', 'skipped', 'todo'].map(status => `${tests.filter(test => test.status === status).length} ${status}`).join(', ');
 
-export function currentReports(green = true): SuiteReport[] {
+export function currentReports(green = true, suites = ['cargo', 'node', 'e2e']): SuiteReport[] {
   const sha = git('rev-parse', 'HEAD');
   if (git('status', '--porcelain')) throw new Error('Commit the candidate before collecting exact-SHA evidence.');
-  return ['cargo', 'node', 'e2e'].map(suite => {
+  return suites.map(suite => {
     const report = readJson(`.reports/current/${suite}.json`) as SuiteReport;
     if (report.suite !== suite || report.sha !== sha || report.dirty || !Array.isArray(report.tests)) throw new Error(`Stale or dirty ${suite} report; rerun the head suite at ${sha}.`);
     if (green && (report.exitCode !== 0 || report.tests.some(test => test.status === 'failed') || report.diagnostics?.length)) throw new Error(`A green head suite is required: ${suite} failed.`);
@@ -53,4 +53,37 @@ export function parsePlaywright(report: any): TestCase[] {
   }
   visit(report.suites ?? []);
   return tests;
+}
+
+/** The story a CI run checks: `story/<ref>` on every branch; `main` is a merge target with no single story. */
+export function storyFor(input: { source: 'branch'; branch: string; event: string } | { source: 'input'; value: string }): string | null {
+  if (input.source === 'input') {
+    if (!/^\d+\.\d+$/.test(input.value)) throw new Error(`STORY must be a story ref like 1.2, got ${input.value}`);
+    return input.value;
+  }
+  return /^story\/(\d+\.\d+)$/.exec(input.branch)?.[1] ?? null;
+}
+
+/** Cargo name filters in a manifest command: arguments after the runner, minus the bare `cargo` mode
+ * and `--`/`--flags`. A filtered run writes `cargo-filtered.json` (cargo drops a bare trailing mode). */
+export function cargoFilters(command: string[]): string[] {
+  if (command[1] !== 'scripts/run-suite.ts' || command[2] !== 'cargo') return [];
+  return command.slice(3).filter(part => part !== '--' && !part.startsWith('-'));
+}
+
+/** The argument-derived semantics of the declared runner command: which report it writes and why. */
+export function runnerInvocation(command: string[]): { suite: 'cargo' | 'node' | 'e2e'; report: string; mode: 'full' | 'names' | 'files' } {
+  const [runtime, ...rest] = command;
+  if (runtime !== 'node') throw new Error(`Declared runner must be node, got ${runtime}`);
+  if (rest[0] === 'scripts/run-suite.ts') {
+    // run-suite.ts supports exactly `test|cargo|e2e`; `node` is not a mode.
+    if (!['test', 'cargo', 'e2e'].includes(rest[1])) throw new Error(`run-suite.ts has no ${rest[1]} mode; use scripts/run-node.ts for Node tests`);
+    // Cargo name filters narrow the run and the runner writes cargo-filtered.json; `cargo` alone is full.
+    return cargoFilters(command).length ? { suite: 'cargo', report: 'cargo-filtered.json', mode: 'names' } : { suite: 'cargo', report: 'cargo.json', mode: 'full' };
+  }
+  if (rest[0] === 'scripts/run-node.ts') {
+    // Files are test files to run, so the runner writes node-filtered.json.
+    return rest.length > 1 ? { suite: 'node', report: 'node-filtered.json', mode: 'files' } : { suite: 'node', report: 'node.json', mode: 'full' };
+  }
+  throw new Error(`Unknown declared runner ${rest[0]}`);
 }

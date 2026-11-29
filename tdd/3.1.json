@@ -1,0 +1,121 @@
+{
+  "base": "673611e7cfea4f4579517d077e4feed3786100d0",
+  "red": "b7cc347d1d7a07b7e4b6eed6a314477ae72e19f2",
+  "command": [
+    "node",
+    "scripts/run-suite.ts",
+    "cargo"
+  ],
+  "cases": [
+    {
+      "suite": "cargo",
+      "file": "crates/core/tests/clarify.rs",
+      "name": "hiking_camera_intent_pre_answers_category_budget_and_use",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_core::clarify"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/core/tests/clarify.rs",
+      "name": "camera_questions_are_at_most_three_with_fixed_options",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_core::clarify"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/core/tests/clarify.rs",
+      "name": "skipping_every_question_yields_documented_defaults",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_core::clarify"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/core/tests/clarify.rs",
+      "name": "identical_inputs_yield_deep_equal_constraints",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_core::clarify"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/core/tests/clarify.rs",
+      "name": "an_answer_wins_over_a_skip_for_the_same_question",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_core::clarify"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/core/tests/clarify.rs",
+      "name": "best_blender_is_an_unsupported_category",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_core::clarify"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/core/tests/clarify.rs",
+      "name": "makes_zero_ember_client_calls",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_core::clarify"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/core/tests/clarify.rs",
+      "name": "budget_parsing_uses_commas_k_suffix_and_the_ceiling",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_core::clarify"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/core/tests/clarify.rs",
+      "name": "primary_use_detection_distinguishes_video_photos_and_hybrid",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_core::clarify"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/core/tests/clarify.rs",
+      "name": "answers_are_normalized_against_the_fixed_options",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_core::clarify"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/core/tests/clarify.rs",
+      "name": "answers_must_be_declared_options_and_may_not_repeat",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_core::clarify"
+      }
+    }
+  ]
+}
