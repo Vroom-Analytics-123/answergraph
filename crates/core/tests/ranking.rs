@@ -61,7 +61,14 @@ fn claim(
 }
 
 fn accepted(subject: &str, predicate: Predicate, value: f64, unit: Unit) -> PoolClaim {
-    claim(subject, predicate, value, unit, EvidenceState::Corroborated, FRESH)
+    claim(
+        subject,
+        predicate,
+        value,
+        unit,
+        EvidenceState::Corroborated,
+        FRESH,
+    )
 }
 
 /// All four scored criteria for one camera, observed fresh before the evaluation time.
@@ -69,7 +76,12 @@ fn camera(subject: &str, weight_g: f64, ibis: f64, megapixels: f64, fps_4k: f64)
     vec![
         accepted(subject, Predicate::Weight, weight_g, Unit::Gram),
         accepted(subject, Predicate::IbisStops, ibis, Unit::Stop),
-        accepted(subject, Predicate::SensorMegapixels, megapixels, Unit::Megapixel),
+        accepted(
+            subject,
+            Predicate::SensorMegapixels,
+            megapixels,
+            Unit::Megapixel,
+        ),
         accepted(subject, Predicate::MaxVideoFps4k, fps_4k, Unit::Fps),
     ]
 }
@@ -137,7 +149,7 @@ fn candidate<'a>(outcome: &'a RankingOutcome, subject: &str) -> &'a CandidateRes
         .unwrap_or_else(|| panic!("{subject} should be an evaluated candidate"))
 }
 
-fn score_of<'a>(candidate: &'a CandidateResult, criterion: Criterion) -> &'a CriterionScore {
+fn score_of(candidate: &CandidateResult, criterion: Criterion) -> &CriterionScore {
     candidate
         .criteria
         .iter()
@@ -152,7 +164,12 @@ fn max_weight_limit_excludes_a_heavier_camera_with_its_reason() {
     claims.extend(camera("limit-cam", 500.0, 5.0, 26.0, 60.0));
     claims.extend(camera("heavy-cam", 550.0, 5.0, 26.0, 60.0));
 
-    let outcome = rank(&request(claims, vec![], constraints(None, None, None), Some(500)));
+    let outcome = rank(&request(
+        claims,
+        vec![],
+        constraints(None, None, None),
+        Some(500),
+    ));
 
     let mut evaluated = ids(&outcome);
     evaluated.sort_unstable();
@@ -203,7 +220,10 @@ fn budget_keeps_exact_cents_and_never_rounds_the_ceiling_up() {
     ));
 
     assert_eq!(ids(&outcome), vec!["cents-cam"]);
-    assert_eq!(exclusion(&outcome, "round-cam"), ExclusionReason::OverBudget);
+    assert_eq!(
+        exclusion(&outcome, "round-cam"),
+        ExclusionReason::OverBudget
+    );
 }
 
 #[test]
@@ -295,7 +315,10 @@ fn offer_freshness_boundary_includes_exactly_48_hours_and_excludes_one_milliseco
     ));
 
     assert_eq!(ids(&outcome), vec!["fresh-cam"]);
-    assert_eq!(exclusion(&outcome, "stale-cam"), ExclusionReason::PriceUnknown);
+    assert_eq!(
+        exclusion(&outcome, "stale-cam"),
+        ExclusionReason::PriceUnknown
+    );
 }
 
 #[test]
@@ -344,7 +367,10 @@ fn equal_scores_tie_break_on_subject_id_not_input_order() {
         constraints(None, None, None),
         None,
     ));
-    assert_eq!(candidate(&forward, "acme-one").score, candidate(&forward, "acme-two").score);
+    assert_eq!(
+        candidate(&forward, "acme-one").score,
+        candidate(&forward, "acme-two").score
+    );
     assert_eq!(ids(&forward), vec!["acme-one", "acme-two"]);
     assert_eq!(
         forward.best.as_ref().unwrap().subject_id.as_str(),
@@ -353,7 +379,12 @@ fn equal_scores_tie_break_on_subject_id_not_input_order() {
 
     // Reversing the input order cannot change the tie-break.
     claims.reverse();
-    let reversed = rank(&request(claims, vec![], constraints(None, None, None), None));
+    let reversed = rank(&request(
+        claims,
+        vec![],
+        constraints(None, None, None),
+        None,
+    ));
     assert_eq!(reversed, forward);
 }
 
@@ -444,7 +475,10 @@ fn output_records_versions_weights_cutoff_coverage_and_best_among_evaluated() {
         100
     );
     assert_eq!(ids(&outcome), vec!["alpha-video", "beta-photo"]);
-    assert_eq!(exclusion(&outcome, "heavy-cam"), ExclusionReason::OverWeightLimit);
+    assert_eq!(
+        exclusion(&outcome, "heavy-cam"),
+        ExclusionReason::OverWeightLimit
+    );
 
     for subject in ["alpha-video", "beta-photo"] {
         let candidate = candidate(&outcome, subject);
@@ -454,9 +488,7 @@ fn output_records_versions_weights_cutoff_coverage_and_best_among_evaluated() {
         let weighted: u32 = candidate
             .criteria
             .iter()
-            .map(|score| {
-                u32::from(score.weight_percent) * score.normalized.unwrap() / 100
-            })
+            .map(|score| u32::from(score.weight_percent) * score.normalized.unwrap() / 100)
             .sum();
         assert_eq!(candidate.score, weighted);
     }
@@ -491,7 +523,12 @@ fn output_records_versions_weights_cutoff_coverage_and_best_among_evaluated() {
     assert_eq!(image_weight, 40);
 
     // An empty pool has no best pick.
-    let empty = rank(&request(vec![], vec![], constraints(None, None, None), None));
+    let empty = rank(&request(
+        vec![],
+        vec![],
+        constraints(None, None, None),
+        None,
+    ));
     assert!(empty.best.is_none());
     assert!(empty.candidates.is_empty());
     assert!(empty.explanation.contains("No candidate"));
