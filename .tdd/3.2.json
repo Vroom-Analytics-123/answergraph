@@ -1,0 +1,23 @@
+{
+  "base": "03e4d841ef8408c5639227c25bb3d55f1369a260",
+  "red": "3fbb615001495e215b80dee66f61472994b95094",
+  "command": ["node", "scripts/run-suite.ts", "cargo"],
+  "notes": "The ranking contract is a new public core module, so red is a single E0432 unresolved import for `answergraph_core::ranking` in crates/core/tests/ranking.rs; the full workspace run reported it and no other diagnostics. Every declared case shares that diagnostic, and red-check matches diagnostics by file, code and message rather than by case name.",
+  "cases": [
+    { "suite": "cargo", "file": "crates/core/tests/ranking.rs", "name": "max_weight_limit_excludes_a_heavier_camera_with_its_reason", "failure": { "kind": "missing-api", "code": "E0432", "api": "answergraph_core::ranking" } },
+    { "suite": "cargo", "file": "crates/core/tests/ranking.rs", "name": "budget_keeps_exact_cents_and_never_rounds_the_ceiling_up", "failure": { "kind": "missing-api", "code": "E0432", "api": "answergraph_core::ranking" } },
+    { "suite": "cargo", "file": "crates/core/tests/ranking.rs", "name": "only_a_fresh_new_usd_offer_prices_a_candidate", "failure": { "kind": "missing-api", "code": "E0432", "api": "answergraph_core::ranking" } },
+    { "suite": "cargo", "file": "crates/core/tests/ranking.rs", "name": "offer_freshness_boundary_includes_exactly_48_hours_and_excludes_one_millisecond_more", "failure": { "kind": "missing-api", "code": "E0432", "api": "answergraph_core::ranking" } },
+    { "suite": "cargo", "file": "crates/core/tests/ranking.rs", "name": "priority_changes_the_top_pick_on_the_same_pool", "failure": { "kind": "missing-api", "code": "E0432", "api": "answergraph_core::ranking" } },
+    { "suite": "cargo", "file": "crates/core/tests/ranking.rs", "name": "equal_scores_tie_break_on_subject_id_not_input_order", "failure": { "kind": "missing-api", "code": "E0432", "api": "answergraph_core::ranking" } },
+    { "suite": "cargo", "file": "crates/core/tests/ranking.rs", "name": "a_disputed_fact_ranks_on_its_last_accepted_value", "failure": { "kind": "missing-api", "code": "E0432", "api": "answergraph_core::ranking" } },
+    { "suite": "cargo", "file": "crates/core/tests/ranking.rs", "name": "output_records_versions_weights_cutoff_coverage_and_best_among_evaluated", "failure": { "kind": "missing-api", "code": "E0432", "api": "answergraph_core::ranking" } },
+    { "suite": "cargo", "file": "crates/core/tests/ranking.rs", "name": "re_ranking_after_a_preference_change_makes_zero_ember_calls", "failure": { "kind": "missing-api", "code": "E0432", "api": "answergraph_core::ranking" } },
+    { "suite": "cargo", "file": "crates/core/tests/ranking.rs", "name": "unknown_hard_attributes_exclude_and_missing_soft_values_never_improve_scores", "failure": { "kind": "missing-api", "code": "E0432", "api": "answergraph_core::ranking" } },
+    { "suite": "cargo", "file": "crates/core/tests/ranking.rs", "name": "minimum_coverage_boundary_separates_a_top_pick_from_incomplete_data", "failure": { "kind": "missing-api", "code": "E0432", "api": "answergraph_core::ranking" } },
+    { "suite": "cargo", "file": "crates/core/tests/ranking.rs", "name": "stale_measured_claims_are_unknown_at_the_predicate_horizon", "failure": { "kind": "missing-api", "code": "E0432", "api": "answergraph_core::ranking" } },
+    { "suite": "cargo", "file": "crates/core/tests/ranking.rs", "name": "commercial_metadata_cannot_change_ranking", "failure": { "kind": "missing-api", "code": "E0432", "api": "answergraph_core::ranking" } },
+    { "suite": "cargo", "file": "crates/core/tests/ranking.rs", "name": "candidate_order_does_not_change_scores_or_tie_breaks", "failure": { "kind": "missing-api", "code": "E0432", "api": "answergraph_core::ranking" } },
+    { "suite": "cargo", "file": "crates/core/tests/ranking.rs", "name": "an_unrelated_candidate_does_not_change_scores_or_tie_breaks", "failure": { "kind": "missing-api", "code": "E0432", "api": "answergraph_core::ranking" } }
+  ]
+}
