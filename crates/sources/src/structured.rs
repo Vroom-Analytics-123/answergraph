@@ -18,8 +18,11 @@ pub struct StructuredFact {
     pub value: Scalar,
     pub unit: Unit,
     pub qualifiers: Qualifiers,
-    /// The stored text the fact was read from: the table row, or a JSON-LD member.
+    /// The stored text the fact was read from: the table row, or empty when the markup stated
+    /// no words (a JSON-LD `true`), so the worker finds the page's own sentence instead.
     pub excerpt: String,
+    /// The markup element's name (`Product`, `SpecificationTable`), the fact's source in words.
+    pub source: &'static str,
 }
 
 /// Every fact the document states as JSON-LD or in a spec table.
@@ -29,9 +32,10 @@ pub fn structured_facts(text: &str) -> Vec<StructuredFact> {
     facts
 }
 
-/// The visible text of a stored document: script and style bodies are data, not evidence, so
-/// they are replaced by a space and everything else is kept in place. The excerpt validator reads
-/// this same text, so a locator still slices what the reader saw.
+/// The readable text a fact's excerpt is located in: each script or style element is replaced by
+/// a placeholder of the same length, so an offset into this text is the same offset into the
+/// stored document, and a locator still slices what the reader saw. A later story that parses
+/// JSON-LD can still read the element from the original text by that offset.
 pub fn readable_text(text: &str) -> String {
     let lower = text.to_ascii_lowercase();
     let mut visible = String::with_capacity(text.len());
@@ -47,14 +51,20 @@ pub fn readable_text(text: &str) -> String {
             index += character.len_utf8();
             continue;
         };
-        let open_end = lower[index..].find('>').map_or(lower.len(), |end| index + end + 1);
+        let open_end = lower[index..]
+            .find('>')
+            .map_or(lower.len(), |end| index + end + 1);
         let close = format!("</{tag}");
         let hidden_end = lower[open_end..]
             .find(&close)
-            .and_then(|start| lower[open_end + start..].find('>').map(|end| open_end + start + end + 1))
+            .and_then(|start| {
+                lower[open_end + start..]
+                    .find('>')
+                    .map(|end| open_end + start + end + 1)
+            })
             .unwrap_or(lower.len());
-        // Keep a boundary between elements, so two adjacent hosts never become one token.
-        visible.push(' ');
+        // The same number of bytes as the element: the placeholder keeps every later offset.
+        visible.extend(text[index..hidden_end].chars().map(|_| ' '));
         index = hidden_end;
     }
     visible
@@ -73,42 +83,49 @@ fn json_ld(text: &str) -> Vec<StructuredFact> {
         let Ok(subject_id) = VariantId::new(slug(&label)) else {
             continue;
         };
-        let scene = member(&block, "excerpt")
-            .or_else(|| member(&block, "description"))
-            .unwrap_or_else(|| format!("{} specification", label.trim()));
-        let Some(weight) = object(&block, "weight") else {
-            continue;
-        };
-        let (Some(stated), Some(code)) = (member(&weight, "value"), member(&weight, "unitCode"))
-        else {
-            continue;
-        };
-        let Some(value) = stated.parse::<f64>().ok() else {
-            continue;
-        };
-        // A weight or a mass code the reader does not know is reported as read, so the gate can
-        // reject it; dropping it here would hide a contradictory specification from every check.
-        let unit = mass_unit(&code).unwrap_or(Unit::None);
-        facts.push(StructuredFact {
-            subject_id,
-            subject_label: label.clone(),
-            predicate: Predicate::Weight,
-            value: Scalar::Number(value),
-            unit,
-            qualifiers: Qualifiers {
-                includes_battery: None,
-                includes_lens: None,
-                measurement_standard: None,
-            },
-            // A JSON-LD weight is not stated in the page's readable words, so the excerpt records
-            // the structured read itself; the unit is named the way the page wrote it.
-            excerpt: format!(
-                "{} — {} weight: {value} {}",
-                label.trim(),
-                scene.trim(),
-                code.trim()
-            ),
-        });
+        // A JSON-LD `value` is sometimes the quantity itself and sometimes an identifier for it:
+        // only a numeric weight is a fact, and an unknown code stays visible as a unit error.
+        let weight = object(&block, "weight");
+        // A numeric weight is reported even when its code is not a mass unit, so the gate can
+        // reject it instead of the reader hiding a contradictory specification.
+        if let Some((value, code)) = weight.as_deref().and_then(|weight| {
+            let value = member(weight, "value")?.parse::<f64>().ok()?;
+            let code = member(weight, "unitCode")?;
+            Some((value, code))
+        }) {
+            facts.push(StructuredFact {
+                subject_id: subject_id.clone(),
+                subject_label: label.clone(),
+                predicate: Predicate::Weight,
+                value: Scalar::Number(value),
+                // A code the reader does not know as a mass is reported as a non-mass unit, so the
+                // gate names it a unit error rather than a malformed fact.
+                unit: mass_unit(&code).unwrap_or(Unit::Millimeter),
+                qualifiers: Qualifiers {
+                    includes_battery: None,
+                    includes_lens: None,
+                    measurement_standard: None,
+                },
+                // JSON-LD states the weight as data, not in the page's words; the worker finds
+                // the page's own sentence instead of inventing one.
+                excerpt: String::new(),
+                source: "Product",
+            });
+        }
+        // A state member (`"weatherSealed": true`) is a claim; its excerpt is the page's own
+        // sentence about the subject, found when the fact is validated.
+        if member(&block, "weatherSealed").is_some_and(|state| state.trim() == "true") {
+            facts.push(StructuredFact {
+                subject_id,
+                subject_label: label,
+                predicate: Predicate::WeatherSealed,
+                value: Scalar::Bool(true),
+                unit: Unit::None,
+                qualifiers: Qualifiers::default(),
+                excerpt: String::new(),
+                source: "Product",
+            });
+        }
     }
     facts
 }
@@ -128,18 +145,23 @@ fn mass_unit(code: &str) -> Option<Unit> {
 /// Two-row spec tables: a label cell and a value cell in one `<tr>`.
 fn spec_tables(text: &str) -> Vec<StructuredFact> {
     let mut facts = Vec::new();
-    for row in blocks(text, "tr", |_| true) {
-        let Some((label, value)) = cells(&row) else {
+    for (open, row) in blocks_at(text, "tr", |_| true) {
+        let Some(cells) = row_cells(&row) else {
             continue;
         };
-        let Some(predicate) = label_predicate(&label) else {
+        let (label, value) = (&cells.label, &cells.value);
+        let Some(predicate) = label_predicate(label) else {
             continue;
         };
-        let flat = label.split_whitespace().collect::<Vec<_>>().join(" ");
-        let Some((number, unit)) = reading(&value, predicate) else {
+        if value.trim().is_empty() || value.trim() == "—" || value.trim() == "-" {
+            // A row with no reading is a gap; the template leaves such cells empty.
+            continue;
+        }
+        let flat = normalize_label(label);
+        let Some((number, unit)) = reading(value, predicate) else {
             continue;
         };
-        let Some(subject) = subject_before(text, &row) else {
+        let Some(subject) = subject_before(text, open) else {
             continue;
         };
         facts.push(StructuredFact {
@@ -149,7 +171,10 @@ fn spec_tables(text: &str) -> Vec<StructuredFact> {
             value: number,
             unit,
             qualifiers: scalar_qualifiers(&flat, predicate),
-            excerpt: format!("{flat}: {value}"),
+            // The excerpt is the stored row itself: the readable text keeps a table's tags, so the
+            // row is the one slice of it that carries the label and the value.
+            excerpt: cells.row.clone(),
+            source: "SpecificationTable",
         });
     }
     facts
@@ -161,11 +186,15 @@ fn label_predicate(label: &str) -> Option<Predicate> {
     let named = |terms: &[&str]| terms.iter().any(|term| label.contains(term));
     Some(match label.as_str() {
         _ if named(&["weight"]) => Predicate::Weight,
-        // A viewfinder's size is not the main screen's.
-        _ if named(&["viewfinder", "evf", "eyepiece"]) => return None,
+        // A viewfinder's size is not the main screen's; the main display is the screen.
+        _ if named(&["viewfinder", "evf", "eyepiece"]) && !named(&["screen", "display"]) => {
+            return None;
+        }
         _ if named(&["screen", "display", "monitor", "lcd"]) => Predicate::ScreenSize,
         _ if named(&["sensor resolution", "megapixel"]) => Predicate::SensorMegapixels,
-        _ if named(&["burst", "continuous shooting", "continuous drive"]) => Predicate::ContinuousFps,
+        _ if named(&["burst", "continuous shooting", "continuous drive"]) => {
+            Predicate::ContinuousFps
+        }
         _ if named(&["ibis", "stabilisation", "stabilization"]) => Predicate::IbisStops,
         _ if named(&["weather", "sealing", "sealed"]) => Predicate::WeatherSealed,
         _ if named(&["mount"]) => Predicate::LensMount,
@@ -184,7 +213,9 @@ fn reading(value: &str, predicate: Predicate) -> Option<(Scalar, Unit)> {
                 .split(|character: char| !character.is_alphanumeric())
                 .filter(|token| !token.is_empty())
                 .collect();
-            let denied = tokens.iter().any(|token| matches!(*token, "no" | "not" | "none"));
+            let denied = tokens
+                .iter()
+                .any(|token| matches!(*token, "no" | "not" | "none"));
             let affirmed = tokens
                 .iter()
                 .any(|token| matches!(*token, "yes" | "sealed" | "resistant" | "protection"));
@@ -204,7 +235,8 @@ fn reading(value: &str, predicate: Predicate) -> Option<(Scalar, Unit)> {
         }
         _ => {
             let (number, unit) = split_measurement(value)?;
-            Some((Scalar::Number(number), unit?))
+            // A value the catalogue cannot place is still reported, so the gate rejects it.
+            Some((Scalar::Number(number), unit.unwrap_or(Unit::None)))
         }
     }
 }
@@ -256,8 +288,12 @@ fn scalar_qualifiers(label: &str, predicate: Predicate) -> Qualifiers {
             .collect();
         let has = |phrase: &[&str]| tokens.windows(phrase.len()).any(|window| window == phrase);
         qualifiers.includes_battery = match (
-            has(&["including", "battery"]) || has(&["with", "battery"]) || has(&["battery", "included"]),
-            has(&["without", "battery"]) || has(&["excluding", "battery"]) || has(&["no", "battery"]),
+            has(&["including", "battery"])
+                || has(&["with", "battery"])
+                || has(&["battery", "included"]),
+            has(&["without", "battery"])
+                || has(&["excluding", "battery"])
+                || has(&["no", "battery"]),
         ) {
             (true, false) => Some(true),
             (false, true) => Some(false),
@@ -277,36 +313,49 @@ fn scalar_qualifiers(label: &str, predicate: Predicate) -> Qualifiers {
 
 /// The subject a spec table belongs to: the nearest row before it that names a model, or the
 /// document's own title line (`… ZX-100 — specification sheet`).
-fn subject_before(text: &str, row: &str) -> Option<VariantId> {
-    let start = row.as_ptr() as usize - text.as_ptr() as usize;
-    text[..start]
-        .split(|character: char| matches!(character, '\n' | '\r' | '>' | '<'))
-        .rev()
-        .find_map(named_camera)
+fn subject_before(text: &str, start: usize) -> Option<VariantId> {
+    // Whole lines only: the current line still carries its HTML, whose colons are not label text.
+    text[..start].lines().rev().find_map(named_camera)
 }
 
-/// A line whose first identity token carries a digit (`Synthetic Camera ZX-100`) is a model name;
-/// a row such as `Sony a6600 …` names another model and is not this document's subject.
+/// A title line that opens with a model name (`Synthetic Camera ZX-100`) is a subject; a row such
+/// as `Sony a6600 …` or `Weight (without battery…): 410 g` is not its document's title.
 fn named_camera(line: &str) -> Option<VariantId> {
     let line = line.trim();
-    if line.is_empty() || line.contains(':') {
+    if line.contains(':') || line.contains('<') {
         return None;
     }
-    let model = line
-        .split(|character: char| !character.is_alphanumeric())
-        .filter(|token| !token.is_empty())
-        .find(|token| {
-            let lower = token.to_ascii_lowercase();
-            let letters = lower.chars().filter(char::is_ascii_alphabetic).count();
-            lower.chars().any(|character| character.is_ascii_digit()) && letters >= 1
+    // A title names its model before any punctuation other than a hyphen or space
+    // (`Synthetic Camera ZX-100 — specification sheet`); a spec row's number follows a colon.
+    let identity = line
+        .find(|character: char| {
+            !(character.is_alphanumeric() || character == '-' || character == ' ')
         })
-        .filter(|token| !token.starts_with(|character: char| character.is_ascii_digit()))?;
-    // The model token opens its line's identity: `Weight (without battery…): 410 g` has none.
-    let trimmed = line.trim_start_matches(|character: char| !character.is_alphanumeric());
-    if !trimmed.to_ascii_lowercase().starts_with(&model.to_ascii_lowercase()) {
+        .map_or(line, |end| &line[..end]);
+    let names_a_model = line
+        .chars()
+        .next()
+        .is_some_and(|first| first.is_ascii_alphabetic())
+        && identity
+            .split(|character: char| !character.is_alphanumeric())
+            .any(|token| {
+                !token.is_empty() && token.chars().all(|character| character.is_ascii_digit())
+            });
+    if !names_a_model {
         return None;
     }
-    VariantId::new(slug(line)).ok()
+    // The title's designation names the product; the words after it describe the document.
+    let designation = line
+        .split(|character: char| {
+            !(character.is_alphanumeric() || character == '-' || character == ' ')
+        })
+        .next()
+        .unwrap_or_default();
+    let words: Vec<&str> = designation.split_whitespace().collect();
+    let model = words
+        .iter()
+        .position(|word| word.chars().any(|character| character.is_ascii_digit()))?;
+    VariantId::new(slug(&words[..=model].join(" "))).ok()
 }
 
 /// ASCII slug: letters, digits and single hyphens, so a synthetic label becomes a valid id.
@@ -322,31 +371,39 @@ pub fn slug(text: &str) -> String {
     out.trim_end_matches('-').to_owned()
 }
 
-/// The two cells of a two-cell row, with their tags removed.
-fn cells(row: &str) -> Option<(String, String)> {
-    let cells = blocks(row, "td", |_| true);
-    let cells = if cells.len() == 2 {
-        cells
-    } else {
-        let headers = blocks(row, "th", |_| true);
-        match (headers.len(), cells.len()) {
-            (1, 1) => vec![headers[0].clone(), cells[0].clone()],
-            _ => return None,
-        }
+/// A two-cell row: the label and value cells' text, and the stored row itself.
+struct RowCells {
+    label: String,
+    value: String,
+    row: String,
+}
+
+/// The label and value of a two-cell row, whichever of `<th>`/`<td>` states the label.
+fn row_cells(row: &str) -> Option<RowCells> {
+    let values = blocks(row, "td", |_| true);
+    let headers = blocks(row, "th", |_| true);
+    let (label, value) = match (headers.len(), values.len()) {
+        (0, 2) => (values[0].clone(), values[1].clone()),
+        (1, 1) => (headers[0].clone(), values[0].clone()),
+        _ => return None,
     };
-    let text = |cell: &str| {
-        cell.split('<')
-            .map(|part| part.split_once('>').map_or(part, |(_, rest)| rest))
-            .collect::<String>()
-            .split_whitespace()
-            .collect::<Vec<_>>()
-            .join(" ")
-    };
-    Some((text(&cells[0]), text(&cells[1])))
+    Some(RowCells {
+        label,
+        value,
+        row: row.trim().to_owned(),
+    })
 }
 
 /// The inner text of every `<tag attributes>…</tag>`, in order.
 fn blocks(text: &str, tag: &str, attributes: impl Fn(&str) -> bool) -> Vec<String> {
+    blocks_at(text, tag, attributes)
+        .into_iter()
+        .map(|(_, inner)| inner)
+        .collect()
+}
+
+/// Like `blocks`, with each element's byte offset in `text`, so a caller can read what precedes it.
+fn blocks_at(text: &str, tag: &str, attributes: impl Fn(&str) -> bool) -> Vec<(usize, String)> {
     let lower = text.to_ascii_lowercase();
     let mut found = Vec::new();
     let mut index = 0;
@@ -369,7 +426,7 @@ fn blocks(text: &str, tag: &str, attributes: impl Fn(&str) -> bool) -> Vec<Strin
             break;
         };
         if attributes(&lower[open..open_end]) {
-            found.push(text[open_end + 1..close_at].to_owned());
+            found.push((open, text[open_end + 1..close_at].to_owned()));
         }
         index = close_at + close.len();
     }
@@ -443,4 +500,23 @@ fn object(text: &str, key: &str) -> Option<String> {
         }
     }
     None
+}
+
+/// A row's label as the readable text states it: tags removed, whitespace collapsed. The excerpt
+/// has to occur in that same text, so `<th>Sensor resolution</th>` becomes `Sensor resolution`.
+fn normalize_label(cell: &str) -> String {
+    let mut out = String::with_capacity(cell.len());
+    let mut in_tag = false;
+    for character in cell.chars() {
+        match (in_tag, character) {
+            (false, '<') => {
+                in_tag = true;
+                out.push(' ');
+            }
+            (true, '>') => in_tag = false,
+            (true, _) => {}
+            (false, other) => out.push(other),
+        }
+    }
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
 }

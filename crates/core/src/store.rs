@@ -447,6 +447,43 @@ impl EventStore {
         )
     }
 
+    /// Append a command that processed `content_hash` of `stream`, and record that marker in the
+    /// same transaction: either the batch and its marker commit together or neither does. A
+    /// repeated command with the same request replays its stored events, as [`Self::append`] does.
+    pub fn append_content(
+        &self,
+        stream: &str,
+        events: Vec<NewEvent>,
+        idem_key: &str,
+        content_hash: &str,
+    ) -> Result<Vec<Envelope>, AppendError> {
+        if stream.trim().is_empty() {
+            return Err(StoreError("stream must be named".into()).into());
+        }
+        if idem_key.trim().is_empty() || content_hash.trim().is_empty() {
+            return Err(StoreError("idempotency key and content hash must be named".into()).into());
+        }
+        if events.is_empty() {
+            return Err(StoreError("a command needs at least one event".into()).into());
+        }
+        for (index, event) in events.iter().enumerate() {
+            validate(index, event)?;
+        }
+        let ts_ms = self.clock.now_ms();
+        let mut writer = self.lock();
+        // The marker rides the same immediate transaction the events commit in.
+        let written = Self::append_locked(&mut writer, stream, 0, None, &events, idem_key, ts_ms)?;
+        if let Some(first) = written.first() {
+            writer
+                .execute(
+                    "INSERT INTO content_markers (stream, content_hash, seq) VALUES (?1, ?2, ?3)",
+                    params![stream, content_hash, first.seq],
+                )
+                .map_err(|error| AppendError::Store(StoreError(error.to_string())))?;
+        }
+        Ok(written)
+    }
+
     /// Append while holding the store's writer, for callers that already hold it (and for the test seam).
     fn append_locked(
         writer: &mut Connection,
@@ -733,12 +770,18 @@ impl EventStore {
             envelopes.push(envelope);
         }
         let store = Self::open(path)?;
+        // A restore needs a database that holds no history yet, at the current schema version;
+        // a read is enough to ask.
         store
-            .transaction(|tx| {
-                let version: i64 = tx.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-                let rows: i64 =
-                    tx.query_row("SELECT COUNT(*) FROM events", [], |row| row.get(0))?;
-                if version != 1 || rows != 0 {
+            .read(|connection| {
+                let version: i64 =
+                    connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+                let rows: i64 = connection.query_row(
+                    "SELECT (SELECT COUNT(*) FROM events) + (SELECT COUNT(*) FROM commands)",
+                    [],
+                    |row| row.get(0),
+                )?;
+                if version != MIGRATIONS.len() as i64 || rows != 0 {
                     return Err(rusqlite::Error::InvalidQuery);
                 }
                 Ok(())
@@ -1002,6 +1045,19 @@ fn insert_event(
         params![envelope.seq, envelope.id, cmd_id, envelope.event_type, envelope.schema_version, envelope.ts_ms, envelope.actor_ref, envelope.stream, envelope.stream_rev, envelope.payload.to_string()],
     )?;
     Ok(())
+}
+
+impl EventStore {
+    /// Whether a stream already processed exactly this content, so the work is a no-op.
+    pub fn content_processed(&self, stream: &str, content_hash: &str) -> Result<bool, StoreError> {
+        self.read(|connection| {
+            connection.query_row(
+                "SELECT EXISTS (SELECT 1 FROM content_markers WHERE stream = ?1 AND content_hash = ?2)",
+                params![stream, content_hash],
+                |row| row.get(0),
+            )
+        })
+    }
 }
 
 fn stream_rev(connection: &Connection, stream: &str) -> rusqlite::Result<i64> {

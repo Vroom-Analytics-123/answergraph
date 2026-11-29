@@ -50,7 +50,7 @@ fn live_extracts_supported_missing_predicates_from_permitted_evidence_within_its
         "the gaps were actually sent: {outcome:?}"
     );
     assert!(
-        !outcome.facts.is_empty(),
+        outcome.facts >= 1,
         "at least one supported predicate was extracted: {outcome:?}"
     );
     assert!(

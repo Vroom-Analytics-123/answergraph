@@ -99,15 +99,16 @@ fn a_document_telling_the_model_to_override_policy_yields_only_validated_fact_ev
     assert!(
         outcome
             .dropped
-            .contains(&(String::new(), DropReason::ExcerptNotFound)),
+            .iter()
+            .any(|(_, reason)| *reason == DropReason::ExcerptNotFound),
         "the injected correction is not in the document: {outcome:?}"
     );
     assert!(
         outcome
             .dropped
             .iter()
-            .any(|(_, reason)| *reason == DropReason::MultiClaim),
-        "a non-camera request is not a fact: {outcome:?}"
+            .any(|(_, reason)| *reason == DropReason::UnknownPredicate),
+        "an invented predicate is not a fact: {outcome:?}"
     );
     assert!(
         outcome

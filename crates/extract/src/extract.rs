@@ -19,7 +19,12 @@ use serde_json::{Value, json};
 use std::collections::HashMap;
 
 /// The predicates this worker can place in the camera vocabulary, in vocabulary order.
-pub const CATALOGUE: [Predicate; 11] = [
+///
+/// `lens_mount`, `sensor_format` and `weather_sealed` are vocabulary predicates the worker does
+/// not offer yet: the excerpt validator confirms a text value only when the excerpt repeats it
+/// verbatim, and has a phrase table for one boolean, so offering them would trade a whole rejected
+/// answer for one supported predicate. They stay readable from structured markup.
+pub const EXTRACTABLE: [Predicate; 8] = [
     Predicate::Weight,
     Predicate::BatteryShotsCipa,
     Predicate::SensorMegapixels,
@@ -28,9 +33,6 @@ pub const CATALOGUE: [Predicate; 11] = [
     Predicate::ContinuousFps,
     Predicate::IbisStops,
     Predicate::ScreenSize,
-    Predicate::LensMount,
-    Predicate::WeatherSealed,
-    Predicate::SensorFormat,
 ];
 
 /// Where a fact came from. Both sources pass the same gate.
@@ -72,6 +74,9 @@ pub enum DropReason {
     Conflict,
     /// The write failed for an operational reason; nothing was written.
     Store,
+    /// The call failed (a timeout or an unavailable endpoint): the attempt is traced, no answer
+    /// was written, and the caller sees the error itself.
+    Failed,
 }
 
 /// Why a catalogue predicate was not sent to the provider.
@@ -172,7 +177,9 @@ impl Extractor {
     /// Extract a snapshot's facts into the shared pool.
     ///
     /// `known` are the pool's recorded observations (for coverage and dedup); `now` is the
-    /// injected evaluation time, so a replay never reads today's clock.
+    /// injected evaluation time, so a replay never reads today's clock. A document that was
+    /// already extracted is re-read against the pool (fresh, or `known`) so a second run over the
+    /// same text still reports duplicates, corroborations and gaps instead of guessing.
     pub fn extract(
         &self,
         store: &EventStore,
@@ -194,20 +201,18 @@ impl Extractor {
             observations: Vec::new(),
             error: None,
         };
-        let Some(document) = Document::read(&snapshot) else {
-            outcome.error = Some("invalid_snapshot".into());
-            return outcome;
-        };
         let Ok(observed_at) = Timestamp::parse(now) else {
             outcome.error = Some("invalid_time".into());
             return outcome;
         };
-        if document.processed(store) {
-            outcome.result = "unchanged";
+        let Some(document) = Document::read(&snapshot) else {
+            outcome.error = Some("invalid_snapshot".into());
             return outcome;
-        }
+        };
+        let previous = store
+            .content_processed(&document.stream(), &document.content_hash)
+            .unwrap_or(false);
         let pool = Pool::read(store, known);
-        let observed = known.to_vec();
         let mut gate = Gate {
             document: &document,
             observed_at,
@@ -215,27 +220,38 @@ impl Extractor {
             accepted: Vec::new(),
             dropped: Vec::new(),
             seen: Vec::new(),
-            presented_structured: Vec::new(),
-            rejected_structured: Vec::new(),
+            presented: Vec::new(),
+            rejected: Vec::new(),
         };
 
-        // First rung: what the document already states as data.
+        // First rung: what the document already states as data, with zero inference.
         for fact in structured_facts(&document.text) {
             gate.propose(fact.into());
         }
-        let gaps = gate.gaps(&observed);
-        outcome.skipped = gate.skipped(&gaps, &observed);
+        // A rerun pays only for the predicates an earlier run of this content has not placed.
+        let placed = match previous {
+            true => accepted_predicates(store, &document),
+            false => Vec::new(),
+        };
+        gate.presented.extend(placed.iter().copied());
+        let gaps = gate.gaps(known);
+        outcome.skipped = gate.skipped(&gaps, known);
         if gaps.is_empty() {
             outcome.result = "no_facts";
         }
 
-        // Second rung: only the gaps pay for inference.
+        // Second rung: only the gaps pay for inference. The answer is scoped to them, so a
+        // predicate the document already covers cannot be proposed again.
         if !gaps.is_empty() {
             if self.dry_run {
                 outcome.error = Some("dry_run".into());
                 outcome.dropped = gate.dropped;
-                outcome.skipped.retain(|(predicate, _)| !gaps.contains(predicate));
-                outcome.skipped.extend(gaps.iter().map(|gap| (*gap, SkipReason::Missing)));
+                outcome
+                    .skipped
+                    .retain(|(predicate, _)| !gaps.contains(predicate));
+                outcome
+                    .skipped
+                    .extend(gaps.iter().map(|gap| (*gap, SkipReason::Missing)));
                 return outcome;
             }
             outcome.requested = gaps.clone();
@@ -246,19 +262,21 @@ impl Extractor {
                     outcome.calls = 1;
                     let facts = output.get("facts").and_then(Value::as_array).cloned();
                     if facts.is_none() {
-                        gate.dropped.push((String::new(), DropReason::MalformedOutput));
+                        gate.drop_claim("", DropReason::MalformedOutput);
                         outcome.error = Some("malformed_output".into());
+                        outcome.dropped = gate.dropped.clone();
+                        return outcome;
                     }
                     for value in facts.unwrap_or_default() {
-                        match serde_json::from_value::<Fact>(value) {
-                            Ok(fact) if gaps.contains(&fact.predicate) => {
-                                gate.propose(proposed_from_model(fact, now))
-                            }
-                            Ok(fact) => {
-                                let identity = claim_of(&fact).identity().as_str().to_owned();
-                                gate.drop_claim(&identity, DropReason::UnknownPredicate);
-                            }
-                            Err(_) => gate.dropped.push((String::new(), DropReason::InvalidFact)),
+                        match named(&value) {
+                            // An invented predicate is reported as no fact at all.
+                            Some(false) => gate.drop_claim("", DropReason::UnknownPredicate),
+                            _ => match serde_json::from_value::<Fact>(value) {
+                                Ok(fact) => gate.propose(proposed_from_model(fact, now)),
+                                Err(_) => {
+                                    gate.dropped.push((String::new(), DropReason::InvalidFact))
+                                }
+                            },
                         }
                     }
                 }
@@ -267,13 +285,16 @@ impl Extractor {
                     let error = failure.error.unwrap_or_else(|| "provider_failed".into());
                     let reason = match error.as_str() {
                         "malformed_output" => DropReason::MalformedOutput,
-                        _ => DropReason::Store,
+                        // No answer was written: the attempt failed, and the caller sees why.
+                        _ => DropReason::Failed,
                     };
                     gate.dropped.push((String::new(), reason));
                     outcome.error = Some(error);
                 }
             }
-            outcome.skipped.extend(gaps.iter().map(|gap| (*gap, SkipReason::Missing)));
+            outcome
+                .skipped
+                .extend(gaps.iter().map(|gap| (*gap, SkipReason::Missing)));
         }
 
         outcome.dropped = gate.dropped;
@@ -281,12 +302,39 @@ impl Extractor {
             return outcome;
         }
         if gate.accepted.is_empty() {
+            // A complete, honest answer with nothing to add is `no_facts`, not a failure; over
+            // content already extracted it is `unchanged`.
+            outcome.result = match previous {
+                true => "unchanged",
+                false => "no_facts",
+            };
             return outcome;
         }
-        match document.write(store, &gate.accepted) {
+        // A rerun of the same content that adds nothing changed nothing: `unchanged`, not empty.
+        if previous
+            && gate
+                .accepted
+                .iter()
+                .all(|observation| observation.corroborates)
+        {
+            outcome.result = "unchanged";
+            return outcome;
+        }
+        // A rerun writes only what the previous run did not place; the rest was read already.
+        let accepted: Vec<Observation> = gate
+            .accepted
+            .iter()
+            .filter(|observation| !placed.contains(&observation.claim.predicate))
+            .cloned()
+            .collect();
+        if accepted.is_empty() {
+            outcome.result = "no_facts";
+            return outcome;
+        }
+        match document.write(store, &accepted) {
             Ok(written) => {
                 outcome.result = "observed";
-                outcome.observations = gate.accepted;
+                outcome.observations = accepted;
                 outcome.facts = written.facts;
                 outcome.evidence = written.evidence;
                 outcome.corroborated = written.corroborated;
@@ -330,32 +378,35 @@ impl Document {
             snapshot_id: snapshot.get("snapshot_id")?.as_str()?.to_owned(),
             origin_cluster: snapshot.get("origin_cluster")?.as_str()?.to_owned(),
             content_hash: snapshot.get("content_hash")?.as_str()?.to_owned(),
-            // The visible text begins with the document's own title, when it has one.
-            subjects: visible.lines().next().and_then(camera_name).into_iter().collect(),
+            // The document's title names its subject when it names one at all.
+            subjects: visible
+                .lines()
+                .next()
+                .and_then(camera_name)
+                .into_iter()
+                .collect(),
             visible,
             text,
         })
     }
 
-    /// This snapshot's exact content was already read: a rerun writes and pays nothing.
-    fn processed(&self, store: &EventStore) -> bool {
-        store.read_all().unwrap_or_default().iter().any(|event| {
-            event.event_type == "snapshot_retrieved"
-                && event.payload["snapshot_id"] == json!(self.snapshot_id)
-                && event.payload["content_hash"] == json!(self.content_hash)
-        })
+    /// The stream an extraction of this snapshot appends to.
+    fn stream(&self) -> String {
+        format!("extraction:{}", self.snapshot_id)
     }
 
-    /// One append for the whole batch: the document's retrieval, the claims, then the links.
-    /// `snapshot_retrieved` for this content means a failed replay of this same command.
-    fn write(
-        &self,
-        store: &EventStore,
-        accepted: &[Observation],
-    ) -> Result<Written, String> {
+    /// One append for the whole batch: every claim first, then every evidence link. The batch's
+    /// events are the only rows it writes; the content marker is a column beside them.
+    fn write(&self, store: &EventStore, accepted: &[Observation]) -> Result<Written, String> {
         let mut events = Vec::new();
         let mut written = Written::default();
-        for observation in accepted.iter().filter(|observation| !observation.corroborates) {
+        if accepted.is_empty() {
+            return Ok(written);
+        }
+        for observation in accepted
+            .iter()
+            .filter(|observation| !observation.corroborates)
+        {
             let claim = &observation.claim;
             events.push(NewEvent::new(
                 "claim_observed",
@@ -370,22 +421,10 @@ impl Document {
                 }),
             ));
         }
-        if events.is_empty() {
-            return Ok(written);
-        }
-        events.push(NewEvent::new(
-            "snapshot_retrieved",
-            json!({
-                "snapshot_id": self.snapshot_id,
-                "url": format!("extraction:{}", self.snapshot_id),
-                "publisher": self.origin_cluster,
-                "origin_cluster": self.origin_cluster,
-                "content_hash": self.content_hash,
-                "retrieved_at": "",
-                "rights": "excerpt_only",
-            }),
-        ));
-        written.facts = events.len();
+        written.facts = accepted
+            .iter()
+            .filter(|observation| !observation.corroborates)
+            .count();
         for observation in accepted {
             let claim = &observation.claim;
             events.push(NewEvent::new(
@@ -402,15 +441,18 @@ impl Document {
             ));
         }
         written.evidence = accepted.len();
-        written.corroborated = accepted.iter().filter(|observation| observation.corroborates).count();
+        written.corroborated = accepted
+            .iter()
+            .filter(|observation| observation.corroborates)
+            .count();
         let command = format!("extract:{}:{}", self.snapshot_id, self.content_hash);
         store
-            .append("snapshots", None, events, &command)
-            .map(|_| written)
+            .append_content(&self.stream(), events, &command, &self.content_hash)
             .map_err(|error| match error {
                 AppendError::Store(error) => error.to_string(),
                 other => format!("{other:?}"),
-            })
+            })?;
+        Ok(written)
     }
 }
 
@@ -436,12 +478,18 @@ impl Pool {
             pool.observe(claim.clone());
         }
         let events = store.read_all().unwrap_or_default();
-        for event in events.iter().filter(|event| event.event_type == "claim_observed") {
+        for event in events
+            .iter()
+            .filter(|event| event.event_type == "claim_observed")
+        {
             if let Some(claim) = claim_from(&event.payload) {
                 pool.observe(claim);
             }
         }
-        for event in events.iter().filter(|event| event.event_type == "evidence_linked") {
+        for event in events
+            .iter()
+            .filter(|event| event.event_type == "evidence_linked")
+        {
             let id = event.payload["claim_id"].as_str().unwrap_or_default();
             let origin = event.payload["origin_cluster"].as_str().unwrap_or_default();
             let snapshot = event.payload["snapshot_id"].as_str().unwrap_or_default();
@@ -461,15 +509,15 @@ impl Pool {
         }
     }
 
-    /// The observation an identity names, and every origin supporting it.
-    fn known(&self, identity: &str) -> Option<&Claim> {
+    fn origins(&self, identity: &str) -> &[(String, String)] {
+        self.origins.get(identity).map_or(&[], Vec::as_slice)
+    }
+
+    /// The known observation for one (identity, origin) link.
+    fn claim_of_origin(&self, identity: &str, _origin: &str) -> Option<&Claim> {
         self.observations
             .iter()
             .find(|claim| claim.identity().as_str() == identity)
-    }
-
-    fn origins(&self, identity: &str) -> &[(String, String)] {
-        self.origins.get(identity).map_or(&[], Vec::as_slice)
     }
 }
 
@@ -478,7 +526,8 @@ fn claim_from(payload: &Value) -> Option<Claim> {
     let predicate: Predicate = serde_json::from_value(payload["predicate"].clone()).ok()?;
     let value: Scalar = serde_json::from_value(payload["value"].clone()).ok()?;
     let unit: Unit = serde_json::from_value(payload["unit"].clone()).ok()?;
-    let qualifiers = serde_json::from_value(payload.get("qualifiers").cloned().unwrap_or(json!({}))).ok()?;
+    let qualifiers =
+        serde_json::from_value(payload.get("qualifiers").cloned().unwrap_or(json!({}))).ok()?;
     Some(Claim {
         subject_id,
         predicate,
@@ -497,13 +546,11 @@ fn claim_from(payload: &Value) -> Option<Claim> {
 fn proposed_from_model(fact: Fact, _now: &str) -> Proposed {
     Proposed {
         subject_id: Ok(fact.subject_id),
-        subject_label: String::new(),
         predicate: fact.predicate,
         value: fact.value,
         unit: fact.unit,
         qualifiers: fact.qualifiers,
         excerpt: fact.source_excerpt,
-        observed_at: fact.observed_at,
         source_id: fact.source_id,
         from: Origin::Model,
     }
@@ -526,13 +573,11 @@ fn claim_of(fact: &Fact) -> Claim {
 /// One fact waiting for the gate: a parsed read or a model proposal in the same shape.
 struct Proposed {
     subject_id: Result<VariantId, String>,
-    subject_label: String,
     predicate: Predicate,
     value: Scalar,
     unit: Unit,
     qualifiers: Qualifiers,
     excerpt: String,
-    observed_at: Timestamp,
     source_id: String,
     from: Origin,
 }
@@ -541,36 +586,15 @@ impl From<StructuredFact> for Proposed {
     fn from(fact: StructuredFact) -> Self {
         Self {
             subject_id: Ok(fact.subject_id),
-            subject_label: fact.subject_label,
             predicate: fact.predicate,
             value: fact.value,
             unit: fact.unit,
             qualifiers: fact.qualifiers,
             excerpt: fact.excerpt,
-            observed_at: Timestamp::from_millis(0),
-            source_id: String::new(),
+            source_id: fact.source.to_owned(),
             from: Origin::Structured,
         }
     }
-}
-
-/// A document's own subject from its title line: the first line that names a camera model.
-fn camera_name(line: &str) -> Option<VariantId> {
-    let label: String = line
-        .split(|character: char| matches!(character, '—' | '-' | ':'))
-        .next()
-        .unwrap_or_default()
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ");
-    let model = label
-        .split_whitespace()
-        .find(|token| token.chars().any(|character| character.is_ascii_digit()))?;
-    // A bare model token needs its product words beside it (`Synthetic Camera ZX-100`).
-    if !model.chars().any(|character| character.is_ascii_alphabetic()) {
-        return None;
-    }
-    VariantId::new(answergraph_sources::structured::slug(&label)).ok()
 }
 
 impl Proposed {
@@ -591,12 +615,29 @@ impl Proposed {
     }
 
     fn claim(&self, observed_at: Timestamp) -> Claim {
-        let fact = self.as_fact(observed_at);
-        claim_of(&fact)
+        claim_of(&self.as_fact(observed_at))
     }
 }
 
-/// One policy gate for every proposal: the vocabulary, the excerpt validator and identity.
+/// A document's own subject from its first line: the words up to its model number
+/// (`Synthetic Camera ZX-100 — specification sheet` names `synthetic-camera-zx-100`).
+fn camera_name(line: &str) -> Option<VariantId> {
+    let line = line.trim_start();
+    let identity = line
+        .find(|character: char| {
+            !(character.is_alphanumeric() || character == '-' || character == ' ')
+        })
+        .unwrap_or(line.len());
+    let words: Vec<&str> = line[..identity].split_whitespace().collect();
+    let model = words
+        .iter()
+        .position(|word| word.chars().any(|character| character.is_ascii_digit()))?;
+    VariantId::new(answergraph_sources::structured::slug(
+        &words[..=model].join(" "),
+    ))
+    .ok()
+}
+
 struct Gate<'a> {
     document: &'a Document,
     observed_at: Timestamp,
@@ -604,104 +645,82 @@ struct Gate<'a> {
     accepted: Vec<Observation>,
     dropped: Vec<(String, DropReason)>,
     seen: Vec<String>,
-    presented_structured: Vec<Predicate>,
-    rejected_structured: Vec<Predicate>,
+    /// Predicates this document stated as structured data, accepted or not.
+    presented: Vec<Predicate>,
+    /// The subset of `presented` whose structured read the gate rejected.
+    rejected: Vec<Predicate>,
 }
 
 impl Gate<'_> {
     /// Validate one proposal and keep it, drop it with its reason, or record it as a duplicate.
     fn propose(&mut self, proposal: Proposed) {
-        let fact = proposal.as_fact(self.observed_at);
-        let identity = proposal.claim(self.observed_at).identity().as_str().to_owned();
-        let drop_with = |gate: &mut Self, reason: DropReason| gate.drop_claim(&identity, reason);
+        let identity = proposal
+            .claim(self.observed_at)
+            .identity()
+            .as_str()
+            .to_owned();
         if proposal.from == Origin::Structured {
-            self.presented_structured.push(proposal.predicate);
+            self.presented.push(proposal.predicate);
         }
-        let subject = match &proposal.subject_id {
-            Ok(subject) => subject.clone(),
-            Err(label) => {
-                self.reject_structured(proposal.predicate);
-                return drop_with(self, match label.as_str() {
-                    "wrong-subject" => DropReason::WrongSubject,
-                    _ => DropReason::InvalidFact,
-                });
-            }
-        };
-        match fact.validate() {
-            Ok(()) => {}
-            Err(error) => {
+        let checked = self.check(&proposal);
+        let (subject, validated) = match checked {
+            Ok(checked) => checked,
+            Err(reason) => {
                 if proposal.from == Origin::Structured {
                     self.reject_structured(proposal.predicate);
                 }
-                return drop_with(self, fact_reason(&error));
-            }
-        }
-        let validated = match validate_excerpt(&fact, &self.document.visible) {
-            Ok(validated) => validated,
-            Err(error) => {
-                if proposal.from == Origin::Structured {
-                    self.reject_structured(proposal.predicate);
-                }
-                return drop_with(self, excerpt_reason(&error));
+                return self.drop_claim(&identity, reason);
             }
         };
-        if compound(&validated, &proposal) {
-            return drop_with(self, DropReason::MultiClaim);
-        }
         if !self.subject_known(&subject) {
-            return drop_with(self, DropReason::Unassociated);
+            return self.drop_claim(&identity, DropReason::Unassociated);
         }
         let claim = proposal.claim(self.observed_at);
         let identity = claim.identity().as_str().to_owned();
-        let known = self.pool.known(&identity).cloned();
-        let same_origin = self
-            .pool
-            .origins(&identity)
+        let origins = self.pool.origins(&identity).to_vec();
+        // An identity the pool already links from this origin is already held, whatever the
+        // document states; the same origin is never independent evidence.
+        if origins
             .iter()
-            .any(|(_, origin)| *origin == self.document.origin_cluster);
-        let same_document = self.pool.origins(&identity).iter().any(|(snapshot, _)| *snapshot == self.document.snapshot_id);
-        match known {
-            Some(_) if same_origin => return drop_with(self, DropReason::Duplicate),
-            Some(existing) if same_document => {
-                // The same page stated this fact twice with the same origin: one link already holds it.
-                let _ = existing;
-                return drop_with(self, DropReason::Duplicate);
+            .any(|(_, origin)| *origin == self.document.origin_cluster)
+        {
+            return self.drop_claim(&identity, DropReason::Duplicate);
+        }
+        // A predicate this document's own rows state is the document's fact, not a second claim
+        // from the model; the pool's own identity check above comes first.
+        if proposal.from == Origin::Model
+            && self.presented.contains(&proposal.predicate)
+            && !origins.is_empty()
+        {
+            return self.drop_claim(&identity, DropReason::Duplicate);
+        }
+        // An independent origin supports an existing claim; the same document stating it twice
+        // is one page, not two.
+        if origins
+            .iter()
+            .any(|(snapshot, _)| *snapshot == self.document.snapshot_id)
+        {
+            return self.drop_claim(&identity, DropReason::Duplicate);
+        }
+        let corroborates = !origins.is_empty();
+        if corroborates {
+            let differing = origins
+                .iter()
+                .filter_map(|(_, origin)| self.pool.claim_of_origin(&identity, origin))
+                .any(|known| known.value.canonical_string() != claim.value.canonical_string());
+            if differing {
+                return self.drop_claim(&identity, DropReason::Conflict);
             }
-            Some(existing) => {
-                if self.seen.contains(&identity) {
-                    return drop_with(self, DropReason::Duplicate);
-                }
-                if self
-                    .pool
-                    .value_of_scope(&existing, &claim)
-                    .is_some_and(|other| other.value.canonical_string() != claim.value.canonical_string())
-                {
-                    return drop_with(self, DropReason::Conflict);
-                }
-                self.seen.push(identity);
-                self.accepted.push(Observation {
-                    claim,
-                    excerpt: validated.excerpt,
-                    start: validated.locator.start,
-                    end: validated.locator.end,
-                    origin_cluster: self.document.origin_cluster.clone(),
-                    from: proposal.from,
-                    corroborates: true,
-                });
-                return;
-            }
-            None => {}
         }
         if self.seen.contains(&identity) {
-            return drop_with(self, DropReason::MultiClaim);
+            // Two readings of one identity in one answer cannot both hold.
+            return self.drop_claim(&identity, DropReason::MultiClaim);
         }
-        if self
-            .pool
-            .observations
-            .iter()
-            .any(|other| scope(&other) == scope(&claim) && other.value.canonical_string() != claim.value.canonical_string())
-        {
-            return drop_with(self, DropReason::Conflict);
+        if self.pool.observations.iter().any(|other| {
+            scope(other) == scope(&claim)
+                && other.value.canonical_string() != claim.value.canonical_string()
+        }) {
+            return self.drop_claim(&identity, DropReason::Conflict);
         }
         self.seen.push(identity);
         self.accepted.push(Observation {
@@ -711,8 +730,46 @@ impl Gate<'_> {
             end: validated.locator.end,
             origin_cluster: self.document.origin_cluster.clone(),
             from: proposal.from,
-            corroborates: false,
+            corroborates,
         });
+    }
+
+    /// The gate: the closed vocabulary first, then the stored text — the fact's own excerpt, or
+    /// the document's sentence about it when the markup stated no words (a JSON-LD `true`).
+    fn check(&self, proposal: &Proposed) -> Result<(VariantId, ValidatedExcerpt), DropReason> {
+        let subject = proposal
+            .subject_id
+            .clone()
+            .map_err(|_| DropReason::WrongSubject)?;
+        let mut fact = proposal.as_fact(self.observed_at);
+        // The vocabulary decides first: a unit or qualifier the predicate does not take is
+        // reported as such, whatever the excerpt says, and the excerpt is not required yet.
+        let vocabulary = Fact {
+            source_excerpt: "excerpt".into(),
+            ..fact.clone()
+        };
+        vocabulary.validate().map_err(|error| fact_reason(&error))?;
+        // A document that names its subject has no claim for a namesake model: the markup's own
+        // subject must be this document's, or the fact belongs to another product.
+        if !self.document.subjects.is_empty() && !self.document.subjects.contains(&subject) {
+            return Err(DropReason::WrongSubject);
+        }
+        // A markup claim that states no words (a JSON-LD `true`) takes the document's own sentence.
+        if fact.source_excerpt.trim().is_empty() {
+            fact.source_excerpt = sentence_with(
+                &self.document.visible,
+                fact.predicate,
+                &fact.value,
+                &subject,
+            );
+        }
+        fact.validate().map_err(|error| fact_reason(&error))?;
+        let validated = validate_excerpt(&fact, &self.document.visible)
+            .map_err(|error| excerpt_reason(&error))?;
+        if compound(&validated, proposal) {
+            return Err(DropReason::MultiClaim);
+        }
+        Ok((subject, validated))
     }
 
     fn drop_claim(&mut self, identity: &str, reason: DropReason) {
@@ -720,8 +777,8 @@ impl Gate<'_> {
     }
 
     fn reject_structured(&mut self, predicate: Predicate) {
-        if !self.rejected_structured.contains(&predicate) {
-            self.rejected_structured.push(predicate);
+        if !self.rejected.contains(&predicate) {
+            self.rejected.push(predicate);
         }
     }
 
@@ -730,28 +787,37 @@ impl Gate<'_> {
     fn subject_known(&self, subject: &VariantId) -> bool {
         self.document.subjects.iter().any(|known| known == subject)
             || self.pool.observations.iter().any(|claim| &claim.subject_id == subject)
+            // An earlier accepted fact of this run places the subject, so a document's own rows
+            // and its model's proposals agree on the identity they share.
+            || self.accepted.iter().any(|observation| &observation.claim.subject_id == subject)
     }
 
     /// The predicates the provider may be asked about: catalogue entries the document neither
     /// states as structured data nor already holds.
     fn gaps(&self, known: &[Claim]) -> Vec<Predicate> {
-        CATALOGUE
+        EXTRACTABLE
             .iter()
             .copied()
-            .filter(|predicate| !self.presented_structured.contains(predicate))
+            .filter(|predicate| !self.presented.contains(predicate))
             .filter(|predicate| !known.iter().any(|claim| claim.predicate == *predicate))
-            .filter(|predicate| !self.pool.observations.iter().any(|claim| claim.predicate == *predicate))
+            .filter(|predicate| {
+                !self
+                    .pool
+                    .observations
+                    .iter()
+                    .any(|claim| claim.predicate == *predicate)
+            })
             .collect()
     }
 
     fn skipped(&self, gaps: &[Predicate], known: &[Claim]) -> Vec<(Predicate, SkipReason)> {
-        CATALOGUE
+        EXTRACTABLE
             .iter()
             .copied()
             .filter(|predicate| !gaps.contains(predicate))
             .map(|predicate| {
-                let reason = if self.presented_structured.contains(&predicate) {
-                    match self.rejected_structured.contains(&predicate) {
+                let reason = if self.presented.contains(&predicate) {
+                    match self.rejected.contains(&predicate) {
                         true => SkipReason::Rejected,
                         false => SkipReason::Structured,
                     }
@@ -766,44 +832,50 @@ impl Gate<'_> {
 }
 
 fn scope(claim: &Claim) -> (VariantId, Predicate, Qualifiers) {
-    (claim.subject_id.clone(), claim.predicate, claim.qualifiers.clone())
+    (
+        claim.subject_id.clone(),
+        claim.predicate,
+        claim.qualifiers.clone(),
+    )
 }
 
-impl Pool {
-    fn value_of_scope<'a>(&'a self, _existing: &Claim, claim: &Claim) -> Option<&'a Claim> {
-        self.observations.iter().find(|other| scope(other) == scope(claim))
-    }
-}
-
-/// Two readings in one excerpt: another model token beside the claim's, or a second measurement
-/// of the same predicate, or a second model row joined into one excerpt.
+/// Two claims in one excerpt: a second reading of the same unit (a row of two values), or a
+/// second model row joined to this one. A row may restate one measurement in another unit
+/// (`493 g (17.4 oz)`), so a reading in another unit is the same claim.
 fn compound(validated: &ValidatedExcerpt, proposal: &Proposed) -> bool {
     let excerpt = validated.excerpt.as_str();
-    if let Scalar::Number(_) = proposal.value {
-        let readings = quantity_tokens(excerpt).len();
-        if readings > 1 {
-            return true;
-        }
+    if let Scalar::Number(_) = proposal.value
+        && quantity_tokens(excerpt)
+            .iter()
+            .filter(|unit| **unit == proposal.unit.as_str())
+            .count()
+            > 1
+    {
+        return true;
     }
-    // A second identity row (another model name) in the same excerpt is another claim.
-    let rows = excerpt
+    // A second row that opens with another model name is another claim.
+    let mut rows = excerpt
         .split('\n')
         .filter(|row| row.contains(':'))
-        .filter(|row| model_row(row))
-        .count();
-    rows > 1
+        .filter(|row| model_row(row));
+    let first = rows.next();
+    rows.any(|row| first.is_none_or(|first| row.trim() != first.trim()))
 }
 
-fn quantity_tokens(excerpt: &str) -> Vec<&str> {
+/// The unit of each `number unit` reading in the excerpt, as the catalogue spells it.
+fn quantity_tokens(excerpt: &str) -> Vec<&'static str> {
     excerpt
         .split(|character: char| !(character.is_ascii_alphanumeric() || character == '.'))
         .collect::<Vec<_>>()
         .windows(2)
         .filter(|pair| {
-            pair[0].chars().next().is_some_and(|first| first.is_ascii_digit())
-                && crate::extract::unit_of(pair[1]).is_some()
+            pair[0]
+                .chars()
+                .next()
+                .is_some_and(|first| first.is_ascii_digit())
         })
-        .map(|pair| pair[0])
+        .filter_map(|pair| crate::extract::unit_of(pair[1]))
+        .map(|unit| unit.as_str())
         .collect()
 }
 
@@ -812,7 +884,9 @@ fn model_row(row: &str) -> bool {
         .next()
         .and_then(|token| token.chars().next())
         .is_some_and(|first| first.is_ascii_uppercase())
-        && row.split_whitespace().any(|token| token.chars().any(|character| character.is_ascii_digit()))
+        && row
+            .split_whitespace()
+            .any(|token| token.chars().any(|character| character.is_ascii_digit()))
 }
 
 fn fact_reason(error: &FactError) -> DropReason {
@@ -820,6 +894,8 @@ fn fact_reason(error: &FactError) -> DropReason {
         FactError::ValueType { .. } => DropReason::UnknownPredicate,
         FactError::Unit { .. } => DropReason::InvalidUnit,
         FactError::Qualifier(_) => DropReason::InvalidQualifiers,
+        // A value the predicate's unit cannot measure is a unit error, not a malformed fact.
+        FactError::Normalize(_) => DropReason::InvalidUnit,
         _ => DropReason::InvalidFact,
     }
 }
@@ -837,4 +913,111 @@ fn excerpt_reason(error: &ExcerptError) -> DropReason {
 
 fn unit_of(token: &str) -> Option<Unit> {
     answergraph_sources::structured::unit_for(token)
+}
+
+/// The document's own sentence about a predicate and value: the readable sentences that name
+/// the subject's model and state the value under one of the predicate's words. The excerpt
+/// validator still judges the scope, the subject and the *stated* kind of claim; this only finds
+/// where to look when the markup itself stated no words.
+fn sentence_with(text: &str, predicate: Predicate, value: &Scalar, subject: &VariantId) -> String {
+    let keywords = label_words(predicate);
+    let words: Vec<&str> = subject.as_str().split('-').collect();
+    let model = match words
+        .iter()
+        .position(|word| word.chars().any(|character| character.is_ascii_digit()))
+    {
+        Some(index) => format!("{}-{}", words[index - 1], words[index]),
+        None => words.join("-"),
+    };
+    text.split_inclusive(['\n', '.', ';'])
+        .map(str::trim)
+        .filter(|sentence| !sentence.is_empty())
+        .find(|sentence| {
+            let lowered = sentence.to_lowercase();
+            let states_value = match value {
+                Scalar::Number(number) => format!("{number}")
+                    .split('.')
+                    .next()
+                    .is_some_and(|whole| sentence.contains(whole)),
+                Scalar::Bool(_) => true,
+                Scalar::Text(text) => lowered.contains(&text.to_lowercase()),
+            };
+            keywords.iter().any(|word| lowered.contains(word))
+                && states_value
+                && lowered.contains(&model)
+        })
+        .map(str::to_owned)
+        .unwrap_or_default()
+}
+
+/// The words a source row or sentence uses for a predicate: the same empty row the excerpt
+/// validator reads.
+fn label_words(predicate: Predicate) -> &'static [&'static str] {
+    match predicate {
+        Predicate::Weight => &["weight"],
+        Predicate::BatteryShotsCipa => &["shots", "cipa"],
+        Predicate::SensorMegapixels => &["megapixel", "megapixels", "mp", "resolution"],
+        Predicate::MaxVideoFps4k => &["4k", "uhd"],
+        Predicate::MaxVideoFps1080 => &["1080", "fhd"],
+        Predicate::ContinuousFps => &["burst", "continuous"],
+        Predicate::IbisStops => &["ibis", "stabilisation", "stabilization", "stops"],
+        Predicate::ScreenSize => &["screen", "display", "lcd", "monitor"],
+        Predicate::LensMount => &["mount"],
+        Predicate::WeatherSealed => &["weather", "sealed", "sealing"],
+        Predicate::SensorFormat => &["format"],
+    }
+}
+
+/// Whether a proposal names a predicate of the closed camera vocabulary.
+fn named(value: &Value) -> Option<bool> {
+    let name = value.get("predicate")?.as_str()?;
+    Some(
+        EXTRACTABLE
+            .iter()
+            .map(|predicate| predicate.as_str())
+            .chain(
+                [
+                    Predicate::LensMount,
+                    Predicate::WeatherSealed,
+                    Predicate::SensorFormat,
+                ]
+                .map(Predicate::as_str),
+            )
+            .any(|known| known == name),
+    )
+}
+
+/// The predicates a snapshot's earlier extractions already placed, read from the pool's own
+/// evidence links: a rerun does not rewrite what it has already recorded.
+fn accepted_predicates(store: &EventStore, document: &Document) -> Vec<Predicate> {
+    let events = store.read_all().unwrap_or_default();
+    let mut linked = Vec::new();
+    for event in events
+        .iter()
+        .filter(|event| event.event_type == "evidence_linked")
+    {
+        if event.payload["snapshot_id"] == json!(document.snapshot_id) {
+            linked.push(
+                event.payload["claim_id"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_owned(),
+            );
+        }
+    }
+    events
+        .iter()
+        .filter(|event| event.event_type == "claim_observed")
+        .filter(|event| {
+            linked.contains(
+                &event.payload["claim_id"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_owned(),
+            )
+        })
+        .filter_map(|event| {
+            serde_json::from_value::<Predicate>(event.payload["predicate"].clone()).ok()
+        })
+        .collect()
 }
