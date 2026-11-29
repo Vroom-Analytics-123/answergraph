@@ -145,3 +145,23 @@ fn rejects_an_offer_without_a_retailer_url_or_valid_price() {
         .is_err()
     );
 }
+
+#[test]
+fn offer_identity_uses_the_same_canonical_price_as_money() {
+    let constructed = offer(
+        "bh",
+        2.675,
+        Currency::Usd,
+        OfferCondition::New,
+        "2026-11-28T12:00:00Z",
+    );
+    let mut field_built = constructed.clone();
+    field_built.price = 2.675;
+    field_built
+        .validate()
+        .expect("2.675 is finite and non-negative");
+
+    assert_ne!(field_built.price, constructed.price);
+    assert_eq!(field_built.money().unwrap(), constructed.money().unwrap());
+    assert_eq!(field_built.identity(), constructed.identity());
+}

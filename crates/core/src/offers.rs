@@ -120,10 +120,14 @@ impl Offer {
 
     /// Identity includes retailer, time and condition so equal prices never merge into a fact.
     pub fn identity(&self) -> String {
+        let money = self.money().unwrap_or(Money {
+            amount: self.price,
+            currency: self.currency,
+        });
         let price = format!(
             "{:.prec$}",
-            self.price,
-            prec = self.currency.decimals() as usize
+            money.amount,
+            prec = money.currency.decimals() as usize
         );
         let observed_at = self.observed_at.millis().to_string();
         stable_hash(&[

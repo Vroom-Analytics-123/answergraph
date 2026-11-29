@@ -132,6 +132,40 @@ fn rounds_to_the_predicates_declared_precision() {
 }
 
 #[test]
+fn rejects_non_finite_results_after_conversion_or_rounding() {
+    assert!(Money::new(1e308, Currency::Usd).is_err());
+    assert!(normalize_quantity(1e308, Unit::Kilogram, Predicate::Weight).is_err());
+    assert!(normalize_quantity(f64::MAX, Unit::Ounce, Predicate::Weight).is_err());
+}
+
+#[test]
+fn rejects_ambiguous_or_malformed_money_grouping() {
+    for text in [
+        "1.234,56 EUR",
+        "1,23 EUR",
+        "1,234,56 EUR",
+        "12,34.56 USD",
+        "1234,567 USD",
+        "1.234.56 USD",
+        "1,234. USD",
+    ] {
+        assert!(Money::parse(text).is_err(), "{text} must be rejected");
+    }
+    assert_eq!(
+        Money::parse("$1,299.99").unwrap(),
+        Money::new(1299.99, Currency::Usd).unwrap()
+    );
+    assert_eq!(
+        Money::parse("1,234,567.89 USD").unwrap(),
+        Money::new(1_234_567.89, Currency::Usd).unwrap()
+    );
+    assert_eq!(
+        Money::parse("1,234 USD").unwrap(),
+        Money::new(1234.0, Currency::Usd).unwrap()
+    );
+}
+
+#[test]
 fn rejects_a_unit_from_another_dimension() {
     assert!(matches!(
         normalize_quantity(4.8, Unit::Inch, Predicate::Weight),
