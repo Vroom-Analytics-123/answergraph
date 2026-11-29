@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { currentReports, git, readJson } from './reports.ts';
+import { currentReports, git, readJson, runnerInvocation } from './reports.ts';
 import type { Diagnostic, SuiteReport, TestCase } from './reports.ts';
 
 const matchesDiagnostic = (declared: any, diagnostic: Diagnostic) => declared.suite === 'cargo' && declared.failure.kind === 'missing-api' && ['E0425', 'E0432', 'E0433', 'E0599'].includes(declared.failure.code) && diagnostic.file === declared.file && diagnostic.code === declared.failure.code && diagnostic.message.includes(`\`${declared.failure.api}\``);
@@ -41,11 +41,10 @@ export function checkRed(story: string) {
     if (result.error || result.status === null) throw new Error(`Red runner infrastructure failure: ${result.error?.message ?? result.signal}`);
     if (result.status === 0) throw new Error('Declared red tests already pass; they did not fail.');
     const redReports: SuiteReport[] = [...new Set<string>(manifest.cases.map((test: any) => test.suite))].map(suite => {
-      // A filtered run names its report <suite>-filtered.json; a full run names it <suite>.json.
-      // Cargo drops a bare trailing `cargo` filter, so only name filters count.
-      const cargoFiltered = command.includes('--') && command.slice(command.indexOf('--') + 1).some((part: string) => !part.startsWith('--'));
-      const filtered = command.length > 2 && (suite === 'node' || cargoFiltered) ? '-filtered' : '';
-      const path = join(checkout, '.reports/current', `${suite}${filtered}.json`);
+      // The report path follows the declared command's own argument semantics, never its length.
+      const { report: name } = runnerInvocation(command);
+      if (name !== `${suite}.json` && name !== `${suite}-filtered.json`) throw new Error(`Declared command writes ${name}, not a ${suite} report.`);
+      const path = join(checkout, '.reports/current', name);
       if (!existsSync(path)) throw new Error(`Red runner produced no ${suite} report: infrastructure or unrelated build failure.`);
       const report = readJson(path);
       if (report.sha !== manifest.red || report.dirty) throw new Error('Red report is not attributable to the clean red SHA.');

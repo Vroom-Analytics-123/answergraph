@@ -25,27 +25,39 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps chromium
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
-      # The story comes from the branch (story/<ref>), so parallel story PRs never share a constant.
+      # The story comes from the branch name, never from a constant. The branch reaches the script
+      # through env (an untrusted fork branch must not be interpolated into shell source).
       - name: Select the story to check
+        env:
+          BRANCH: ${{ github.head_ref || github.ref_name }}
         run: |
-          STORY="$(node scripts/story.ts "${{ github.head_ref || github.ref_name }}")"
-          echo "STORY=$STORY" >> "$GITHUB_ENV"
-          echo "Checking story $STORY"
+          if STORY_NAME="$(node scripts/story.ts "$BRANCH")"; then
+            echo "STORY=$STORY_NAME" >> "$GITHUB_ENV"
+            echo "Checking story $STORY_NAME"
+          else
+            # main (a merge target) or any non-story branch has no single story: suite checks still run,
+            # only the story-scoped red/demo/evidence steps are skipped by their `if` guards.
+            echo "STORY=" >> "$GITHUB_ENV"
+            echo "No single story on '$BRANCH'; running the full offline suite without story-scoped evidence."
+          fi
       - run: pnpm check
       - run: pnpm test
       - run: pnpm e2e
       - run: pnpm red:check "$STORY"
+        if: env.STORY != ''
       - name: Verify committed demo and generate PR evidence
+        if: env.STORY != ''
         run: |
           test -s "docs/demos/$STORY.gif"
           test "$(wc -c < "docs/demos/$STORY.gif")" -lt 8000000
           pnpm pr:evidence "$STORY" > ".reports/$STORY/pr-evidence.md"
       - name: Exercise demo tooling without replacing the committed GIF
+        if: env.STORY != ''
         run: pnpm demo "$STORY" --check
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: story-${{ env.STORY }}-${{ github.event.pull_request.head.sha || github.sha }}
+          name: story-${{ env.STORY || 'suite' }}-${{ github.event.pull_request.head.sha || github.sha }}
           path: |
             .reports/
             test-results/
