@@ -319,8 +319,9 @@ fn budget_parsing_uses_commas_k_suffix_and_the_ceiling() {
         ("camera under $999.99", Some(99_999)),
         ("camera up to 900 usd", Some(90_000)),
         ("camera", None),
-        // Crafted magnitudes are rejected, not panicked on.
-        ("camera $9999999k", None),
+        // A representable magnitude is kept; an unrepresentable one is rejected, not
+        // panicked on and not rescanned into a smaller number.
+        ("camera $9999999k", Some(999_999_900_000)),
         ("camera under 999999999999999999999999999999 usd", None),
     ];
     for (intent, expected) in cases {
