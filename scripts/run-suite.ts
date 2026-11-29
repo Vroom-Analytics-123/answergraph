@@ -1,10 +1,11 @@
 import { spawnSync } from 'node:child_process';
 import { globSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { git, parseCargo, parsePlaywright } from './reports.ts';
+import { cargoFilters, git, parseCargo, parsePlaywright } from './reports.ts';
 import type { Diagnostic, TestCase } from './reports.ts';
 
 const mode = process.argv[2];
-const filters = process.argv.slice(3).filter(part => !part.startsWith('--'));
+// Cargo drops a bare trailing `cargo` mode; only name filters narrow the run.
+const filters = cargoFilters(['node', 'scripts/run-suite.ts', ...process.argv.slice(2)]);
 if (filters.length && mode !== 'cargo') throw new Error('Test filters apply to the cargo runner.');
 if (!['test', 'cargo', 'e2e'].includes(mode)) throw new Error('Usage: node scripts/run-suite.ts test|cargo|e2e');
 mkdirSync('.reports/current', { recursive: true });
