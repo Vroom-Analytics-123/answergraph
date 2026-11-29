@@ -44,6 +44,7 @@ export const STORY_NOTES: Record<string, { spend: string; skipped: string }> = {
       '- HTML text extraction is a small tag/entity stripper, not a full DOM parser. The robots parser supports * and $ but not crawl-delay or sitemaps.',
       '- DNS is validated once per hop and the production transport pins the validated address; the offline tests use a local fixture server and a scripted resolver.',
       '- Review follow-ups are covered: the transport disables environment/system proxies (`.no_proxy`) with an isolated subprocess regression, robots.txt honors specific-group precedence, consecutive user agents and query strings, and a later retrieval of unchanged content appends a new snapshot_retrieved revision instead of reusing the first idempotency key.',
+      '- Robots comments are ignored without ending the current group, so the common `User-agent: *` / comment / `Disallow:` shape still restricts the path. The fixture server detaches per-connection handlers and bounds socket reads/writes; the proxy child has a 30s bound, so a stuck fixture fails the regression instead of hanging the suite.',
       '- CI status and human GIF inspection are not inferred from local results; attach the run/artifact links and the inspection note before opening the PR.',
     ].join('\n'),
   },
