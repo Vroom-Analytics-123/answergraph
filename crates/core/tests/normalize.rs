@@ -104,6 +104,19 @@ fn qualifier_scope_separates_with_and_without_battery_weights() {
 }
 
 #[test]
+fn qualifier_and_variant_scope_never_merge_identical_measurements() {
+    let with_battery = weight_claim("sony-a6700", 493.0, Some(true), Some(false));
+    let without_battery = weight_claim("sony-a6700", 493.0, Some(false), Some(false));
+    let unspecified_battery = weight_claim("sony-a6700", 493.0, None, Some(false));
+    let kit = weight_claim("sony-a6700-kit", 493.0, Some(true), Some(false));
+
+    assert_ne!(with_battery.identity(), without_battery.identity());
+    assert_ne!(with_battery.identity(), unspecified_battery.identity());
+    assert_ne!(without_battery.identity(), unspecified_battery.identity());
+    assert_ne!(with_battery.identity(), kit.identity());
+}
+
+#[test]
 fn equivalent_units_share_an_identity() {
     let grams = weight_claim("sony-a6700", 493.0, Some(true), Some(false));
     let ounces = weight_fact("sony-a6700", 17.4, Unit::Ounce, Some(true), Some(false))
