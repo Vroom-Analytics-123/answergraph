@@ -1,6 +1,6 @@
 {
   "base": "daf9d3e1455cacceed566ad7e891564e5cdf7d66",
-  "red": "68b49a44a75f2a9c00d5cb504ce6110986828632",
+  "red": "f0a4873b6bc80b5a7d350c7d73bb7fb72f94782f",
   "command": [
     "node",
     "scripts/run-suite.ts",
