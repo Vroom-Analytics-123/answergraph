@@ -1,0 +1,69 @@
+{
+  "base": "eac497a02e53ca981536fe8f1fb93746baa19890",
+  "diff_base": "415dda98b16807016010b5f9083da1c571642d3f",
+  "red": "1a3f272d4d59fe2c8df726fe00742f487652042c",
+  "command": ["node", "scripts/run-suite.ts", "cargo"],
+  "notes": "The red commit adds only the excerpt tests and the SYNTHETIC fixture; `answergraph_core::excerpt` does not exist yet, so every declared case fails at the same E0432 unresolved-import diagnostic in crates/core/tests/excerpt.rs. The three proptest cases are declared by their generated test names. `base` stays the pre-merge ancestor for red-check's ancestry check; `diff_base` is the store-integrated origin/main (415dda9) this branch merged, so PR evidence lists only story 2.3 files.",
+  "cases": [
+    {
+      "suite": "cargo",
+      "file": "crates/core/tests/excerpt.rs",
+      "name": "accepts_an_exact_excerpt_from_the_synthetic_spec_snapshot",
+      "failure": { "kind": "missing-api", "code": "E0432", "api": "answergraph_core::excerpt" }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/core/tests/excerpt.rs",
+      "name": "accepts_the_same_excerpt_with_different_whitespace_case_and_curly_quotes",
+      "failure": { "kind": "missing-api", "code": "E0432", "api": "answergraph_core::excerpt" }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/core/tests/excerpt.rs",
+      "name": "rejects_a_fabricated_excerpt_not_in_the_document",
+      "failure": { "kind": "missing-api", "code": "E0432", "api": "answergraph_core::excerpt" }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/core/tests/excerpt.rs",
+      "name": "rejects_a_real_excerpt_that_does_not_contain_the_facts_value",
+      "failure": { "kind": "missing-api", "code": "E0432", "api": "answergraph_core::excerpt" }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/core/tests/excerpt.rs",
+      "name": "accepts_when_the_excerpt_states_the_value_in_another_unit",
+      "failure": { "kind": "missing-api", "code": "E0432", "api": "answergraph_core::excerpt" }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/core/tests/excerpt.rs",
+      "name": "preserves_the_snapshot_locator_and_rejects_wrong_model_or_qualifier_scope",
+      "failure": { "kind": "missing-api", "code": "E0432", "api": "answergraph_core::excerpt" }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/core/tests/excerpt.rs",
+      "name": "validates_text_and_boolean_values_from_their_evidence_phrases",
+      "failure": { "kind": "missing-api", "code": "E0432", "api": "answergraph_core::excerpt" }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/core/tests/excerpt.rs",
+      "name": "equivalent_unit_spellings_always_validate",
+      "failure": { "kind": "missing-api", "code": "E0432", "api": "answergraph_core::excerpt" }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/core/tests/excerpt.rs",
+      "name": "qualifier_scope_mismatches_never_validate",
+      "failure": { "kind": "missing-api", "code": "E0432", "api": "answergraph_core::excerpt" }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/core/tests/excerpt.rs",
+      "name": "excerpt_variants_never_change_a_valid_match",
+      "failure": { "kind": "missing-api", "code": "E0432", "api": "answergraph_core::excerpt" }
+    }
+  ]
+}
