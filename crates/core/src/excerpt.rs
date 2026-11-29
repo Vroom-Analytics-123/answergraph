@@ -31,8 +31,10 @@ pub struct ValidatedExcerpt {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SubjectAttribution {
-    /// The excerpt names the subject's brand or one of its model tokens.
+    /// A model token in the excerpt is the fact's subject model.
     Confirmed,
+    /// The excerpt names the subject's brand but no model token that ties it to the subject.
+    BrandOnly,
     /// The excerpt names no bounded identity token; accepted on provenance, never attributed.
     NotStated,
 }
@@ -47,20 +49,33 @@ struct NormalizedText {
     text: String,
     /// Normalized char index -> char index in the original text.
     offsets: Vec<usize>,
+    /// Byte offsets in `text` of collapsed whitespace that replaced a line break.
+    breaks: Vec<usize>,
 }
 
 fn normalized(text: &str) -> NormalizedText {
     let mut text_out = String::new();
     let mut offsets = Vec::new();
+    let mut breaks = Vec::new();
     let mut pending_space = None;
+    let mut pending_break = false;
     for (index, character) in text.chars().enumerate() {
         if character.is_whitespace() {
-            if !text_out.is_empty() && pending_space.is_none() {
-                pending_space = Some(index);
+            if !text_out.is_empty() {
+                if pending_space.is_none() {
+                    pending_space = Some(index);
+                }
+                if character == '\n' {
+                    pending_break = true;
+                }
             }
             continue;
         }
         if let Some(space) = pending_space.take() {
+            if pending_break {
+                breaks.push(text_out.len());
+            }
+            pending_break = false;
             text_out.push(' ');
             offsets.push(space);
         }
@@ -72,6 +87,7 @@ fn normalized(text: &str) -> NormalizedText {
     NormalizedText {
         text: text_out,
         offsets,
+        breaks,
     }
 }
 
@@ -104,7 +120,7 @@ pub fn validate_excerpt(fact: &Fact, source_text: &str) -> Result<ValidatedExcer
 
     let attribution = check_subject(fact, &proposed.text)?;
     reject_wrong_scope(fact, &proposed.text)?;
-    let matched = match_value(fact, &proposed.text)?;
+    let matched = match_value(fact, &proposed.text, &proposed.breaks)?;
 
     Ok(ValidatedExcerpt {
         locator: SnapshotLocator { start, end },
@@ -191,6 +207,24 @@ fn is_model_digits(text: &str) -> bool {
     !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit())
 }
 
+/// The subject's own model designators: its digit-bearing tokens, or the last token for ids
+/// such as `nikon-zf` whose model carries no digits.
+fn subject_designators(subject_id: &str) -> Vec<String> {
+    let tokens = identity_tokens(subject_id);
+    let models: Vec<String> = tokens
+        .iter()
+        .filter(|token| {
+            token.starts_with(|character: char| character.is_ascii_alphabetic()) && has_digit(token)
+        })
+        .cloned()
+        .collect();
+    if models.is_empty() {
+        tokens.last().cloned().into_iter().collect()
+    } else {
+        models
+    }
+}
+
 /// Two model tokens of the same shape (`a6700`/`a6600`, `r6`/`r5`) name different cameras.
 fn model_conflicts(subject: &str, model: &str) -> bool {
     let (subject_prefix, subject_digits) = split_model(subject);
@@ -205,32 +239,34 @@ fn split_model(model: &str) -> (&str, &str) {
     (&model[..split], &model[split..])
 }
 
-/// Rejects an excerpt that names another brand or a conflicting model of the fact's subject,
-/// and reports whether it names the subject at all. Identity comes from the variant id, so no
-/// per-model catalog is needed; an excerpt that names nothing is accepted but not attributed.
+/// Rejects an excerpt that names another brand or a different model of the fact's subject, and
+/// reports how far the excerpt identifies the subject. Identity comes from the variant id, so no
+/// per-model catalog is needed. A brand alone is `BrandOnly`, never model confirmation.
 fn check_subject(fact: &Fact, excerpt: &str) -> Result<SubjectAttribution, ExcerptError> {
     let subject_id = fact.subject_id.as_str();
     let subject_brand = subject_id
         .split('-')
         .find(|token| !token.is_empty() && !has_digit(token));
     let mentioned = identity_tokens(excerpt);
-    let subject_models = model_tokens(subject_id);
-    let excerpt_models = model_tokens(excerpt);
-
-    let mut foreign: Vec<String> = mentioned
+    let designators = subject_designators(subject_id);
+    let models = model_tokens(excerpt);
+    let brands: Vec<&String> = mentioned
         .iter()
         .filter(|token| CAMERA_BRANDS.contains(&token.as_str()))
-        // A variant id without a brand cannot contradict one, so it attributes by model only.
+        .collect();
+
+    let mut foreign: Vec<String> = brands
+        .iter()
         .filter(|brand| subject_brand.is_some() && Some(brand.as_str()) != subject_brand)
-        .cloned()
+        .map(|brand| (*brand).clone())
         .collect();
     foreign.extend(
-        excerpt_models
+        models
             .iter()
             .filter(|model| {
-                subject_models
+                designators
                     .iter()
-                    .any(|subject| model_conflicts(subject, model))
+                    .any(|designator| model_conflicts(designator, model))
             })
             .cloned(),
     );
@@ -238,14 +274,22 @@ fn check_subject(fact: &Fact, excerpt: &str) -> Result<SubjectAttribution, Excer
         foreign.dedup();
         return Err(ExcerptError::WrongSubject { mentioned: foreign });
     }
-    if mentioned
+
+    let brand_stated = brands
         .iter()
-        .any(|token| Some(token.as_str()) == subject_brand)
-        || subject_models
-            .iter()
-            .any(|model| excerpt_models.contains(model))
-    {
+        .any(|brand| Some(brand.as_str()) == subject_brand);
+    let model_stated = designators
+        .iter()
+        .any(|designator| models.contains(designator) || mentioned.contains(designator));
+    if model_stated {
         return Ok(SubjectAttribution::Confirmed);
+    }
+    // The subject's brand with some other model token: the row belongs to a different camera.
+    if brand_stated && !models.is_empty() {
+        return Err(ExcerptError::WrongSubject { mentioned: models });
+    }
+    if brand_stated {
+        return Ok(SubjectAttribution::BrandOnly);
     }
     Ok(SubjectAttribution::NotStated)
 }
@@ -366,11 +410,23 @@ const PREDICATE_TERMS: &[(Predicate, &[&str])] = &[
 /// The predicate whose label owns the matched number's line, when it is not the fact's own.
 /// Unlabelled lines stay accepted: a spec row may carry the value without repeating its label.
 /// shortcut: rows are split on newlines only; add table-cell separators when a source needs them.
-fn foreign_predicate(fact: Predicate, text: &str, index: usize) -> Option<Predicate> {
-    let start = text[..index].rfind('\n').map_or(0, |line| line + 1);
-    let end = text[index..]
-        .find('\n')
-        .map_or(text.len(), |line| index + line);
+fn foreign_predicate(
+    fact: Predicate,
+    text: &str,
+    breaks: &[usize],
+    index: usize,
+) -> Option<Predicate> {
+    let start = breaks
+        .iter()
+        .copied()
+        .filter(|&offset| offset < index)
+        .max()
+        .map_or(0, |offset| offset + 1);
+    let end = breaks
+        .iter()
+        .copied()
+        .find(|&offset| offset >= index)
+        .unwrap_or(text.len());
     let tokens = words(&text[start..end]);
     let labelled = |predicate: Predicate| {
         PREDICATE_TERMS
@@ -387,7 +443,7 @@ fn foreign_predicate(fact: Predicate, text: &str, index: usize) -> Option<Predic
         .find(|predicate| labelled(*predicate))
 }
 
-fn match_value(fact: &Fact, excerpt: &str) -> Result<String, ExcerptError> {
+fn match_value(fact: &Fact, excerpt: &str, breaks: &[usize]) -> Result<String, ExcerptError> {
     match &fact.value {
         Scalar::Number(value) => {
             let expected = normalize_quantity(*value, fact.unit, fact.predicate)
@@ -401,7 +457,7 @@ fn match_value(fact: &Fact, excerpt: &str) -> Result<String, ExcerptError> {
                 if candidate != expected {
                     continue;
                 }
-                match foreign_predicate(fact.predicate, excerpt, token.start) {
+                match foreign_predicate(fact.predicate, excerpt, breaks, token.start) {
                     None => return Ok(token.text.to_string()),
                     Some(predicate) => foreign = Some(predicate),
                 }
