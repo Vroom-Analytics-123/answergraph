@@ -39,17 +39,19 @@ fn every_bucket_and_cap_reports_spent_reserved_and_remaining() {
     assert_eq!(totals.spent().to_string(), "0.000000");
     assert_eq!(totals.remaining("10.00").unwrap().to_string(), "9.989500");
 
-    let trace = ledger.begin(&reservation, "extraction");
-    ledger.finish(
-        &trace,
-        "ok",
-        Some(Usage {
-            input_tokens: 90_000,
-            cached_input_tokens: 0,
-            output_tokens: 200,
-        }),
-        &pricing(),
-    );
+    let trace = ledger.begin(&reservation, "extraction").unwrap();
+    ledger
+        .finish(
+            &trace,
+            "ok",
+            Some(Usage {
+                input_tokens: 90_000,
+                cached_input_tokens: 0,
+                output_tokens: 200,
+            }),
+            &pricing(),
+        )
+        .unwrap();
     let totals = ledger.totals();
     assert_eq!(
         totals.spent().to_string(),
@@ -96,8 +98,8 @@ fn prior_spend_is_reported_separately_and_never_available_to_new_calls() {
     let reservation = ledger
         .reserve("evaluation", "guide", 100_000, 1_000, &pricing(), &caps())
         .unwrap();
-    let trace = ledger.begin(&reservation, "evaluation");
-    ledger.finish(&trace, "timeout", None, &pricing());
+    let trace = ledger.begin(&reservation, "evaluation").unwrap();
+    ledger.finish(&trace, "timeout", None, &pricing()).unwrap();
     ledger
         .prior_spend("0.85", "dashboard reconciliation of pre-client spend")
         .unwrap();

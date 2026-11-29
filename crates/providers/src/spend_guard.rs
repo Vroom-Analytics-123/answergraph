@@ -14,7 +14,6 @@ use rusqlite::{Connection, OptionalExtension, params};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 /// The whole hackathon allowance across every bucket, including experiments.
 pub const TOTAL_CAP: &str = "10.00";
@@ -33,6 +32,9 @@ CREATE TABLE IF NOT EXISTS reservations (
   max_output  INTEGER NOT NULL,
   state       TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS trace_ids (
+  id INTEGER PRIMARY KEY AUTOINCREMENT
+);
 CREATE TABLE IF NOT EXISTS attempts (
   id            INTEGER PRIMARY KEY,
   call_id       TEXT NOT NULL,
@@ -43,16 +45,17 @@ CREATE TABLE IF NOT EXISTS attempts (
   started_at    INTEGER NOT NULL,
   finished_at   INTEGER,
   outcome       TEXT NOT NULL,
+  attempt       INTEGER NOT NULL DEFAULT 1,
   input_tokens  INTEGER,
   cached_tokens INTEGER,
   output_tokens INTEGER,
   cost          INTEGER
 );
-CREATE TABLE IF NOT EXISTS calls (
-  call_id     TEXT PRIMARY KEY,
-  fingerprint TEXT NOT NULL UNIQUE,
-  result_json TEXT,
-  output_json TEXT
+CREATE TABLE IF NOT EXISTS dedupe (
+  call_id      TEXT PRIMARY KEY,
+  fingerprint  TEXT NOT NULL UNIQUE,
+  result_json  TEXT,
+  trace_id     TEXT
 );
 CREATE TABLE IF NOT EXISTS circuit_state (
   id        INTEGER PRIMARY KEY CHECK (id = 1),
@@ -60,7 +63,6 @@ CREATE TABLE IF NOT EXISTS circuit_state (
   last_fail INTEGER NOT NULL
 );
 INSERT OR IGNORE INTO circuit_state (id, failures, last_fail) VALUES (1, 0, 0);
-CREATE TABLE IF NOT EXISTS debug_log (id INTEGER PRIMARY KEY, line TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS adjustments (
   id     INTEGER PRIMARY KEY,
   amount INTEGER NOT NULL,
@@ -68,6 +70,7 @@ CREATE TABLE IF NOT EXISTS adjustments (
   ts     INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS attempts_by_call ON attempts (call_id, id);
+CREATE UNIQUE INDEX IF NOT EXISTS attempts_trace_id_unique ON attempts (trace_id);
 ";
 
 const OPEN_RESERVATIONS: &str = "'reserved','uncertain'";
@@ -93,6 +96,17 @@ impl Caps {
     /// The published caps. Reserved from the defaults whatever the credential provides it.
     pub fn published() -> Self {
         Self::new(TOTAL_CAP, GUIDE_CAP).expect("published caps parse")
+    }
+
+    /// A request's own tighter ceiling: the published caps or the request's, whichever is lower.
+    /// A request can never widen `$10` or `$7`, it can only spend less than them.
+    pub fn tighten(total: &str, guide: &str) -> Option<Self> {
+        let requested = Self::new(total, guide)?;
+        let published = Self::published();
+        Some(Self {
+            total: requested.total.min(published.total),
+            guide: requested.guide.min(published.guide),
+        })
     }
 
     pub fn total(&self) -> Micros {
@@ -124,6 +138,74 @@ pub enum Refusal {
         limit: u64,
     },
     LedgerUnavailable,
+    RetryExhausted,
+}
+
+/// What the ledger knows about one exact request, decided atomically.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Claim {
+    /// This caller won the call and may reserve and trace it under this id.
+    Started { call_id: String },
+    /// The identical call is being sent right now by another caller.
+    InFlight(String),
+    /// The identical call already finished and replays this stored outcome.
+    Finished {
+        call_id: String,
+        result: String,
+        trace_id: Option<String>,
+    },
+}
+
+/// One attempt's reservation after the non-transactional checks: its worst case and the ceiling
+/// that bounds it. Guide evidence is bounded by the `$7` envelope as well as by `$10`.
+struct ReservationRequest<'a> {
+    purpose: &'a str,
+    bucket: &'a str,
+    input_bound: u64,
+    max_output_tokens: u64,
+    worst_case: Micros,
+    ceiling: Micros,
+}
+
+impl<'a> ReservationRequest<'a> {
+    fn checked(
+        purpose: &'a str,
+        bucket: &'a str,
+        input_bound: u64,
+        max_output_tokens: u64,
+        pricing: &Pricing,
+        caps: &Caps,
+    ) -> Result<Self, Refusal> {
+        if input_bound > Pricing::MAX_INPUT_TOKENS {
+            return Err(Refusal::ContextWindow {
+                input_bound,
+                limit: Pricing::MAX_INPUT_TOKENS,
+            });
+        }
+        // A caller's cap may only tighten the published ceilings, never widen them.
+        let published = Caps::published();
+        if caps.total() > published.total() || caps.guide() > published.guide() {
+            return Err(Refusal::Cap {
+                bucket: bucket.to_owned(),
+                cap: published.total(),
+                committed: Micros::ZERO,
+                worst_case: pricing.worst_case(input_bound, max_output_tokens),
+            });
+        }
+        let ceiling = if bucket == "guide" || purpose == "extraction" {
+            caps.total.min(caps.guide)
+        } else {
+            caps.total
+        };
+        Ok(Self {
+            purpose,
+            bucket,
+            input_bound,
+            max_output_tokens,
+            worst_case: pricing.worst_case(input_bound, max_output_tokens),
+            ceiling,
+        })
+    }
 }
 
 /// A reserved share of the budget for exactly one network attempt.
@@ -160,6 +242,10 @@ pub struct Attempt {
     pub cost: Option<Micros>,
     pub uncertain_since: Option<u64>,
     pub network_attempts: u32,
+    /// The network attempt number of its call; `0` when no request was sent.
+    pub attempt: u32,
+    /// This row follows an earlier failed attempt of the same call.
+    pub retry: bool,
 }
 
 /// Settled, outstanding and prior spend, per bucket.
@@ -205,7 +291,6 @@ type Clock = Box<dyn Fn() -> u64 + Send + Sync>;
 pub struct Ledger {
     connection: Mutex<Connection>,
     clock: Mutex<Clock>,
-    sequence: AtomicU64,
     directory: PathBuf,
 }
 
@@ -226,7 +311,6 @@ impl Ledger {
         Ok(Self {
             connection: Mutex::new(connection),
             clock: Mutex::new(Box::new(wall_clock)),
-            sequence: AtomicU64::new(1),
             directory,
         })
     }
@@ -270,18 +354,78 @@ impl Ledger {
         pricing: &Pricing,
         caps: &Caps,
     ) -> Result<Reservation, Refusal> {
-        if input_bound > Pricing::MAX_INPUT_TOKENS {
-            return Err(Refusal::ContextWindow {
-                input_bound,
-                limit: Pricing::MAX_INPUT_TOKENS,
-            });
+        let request = ReservationRequest::checked(
+            purpose,
+            bucket,
+            input_bound,
+            max_output_tokens,
+            pricing,
+            caps,
+        )?;
+        let share = self.reserve_share(&request, 1, None)?;
+        Ok(Reservation {
+            call_id: share.clone(),
+            share,
+            attempt: 1,
+            worst_case: request.worst_case,
+            input_bound,
+            max_output_tokens,
+            bucket: bucket.to_owned(),
+        })
+    }
+
+    /// Reserves one attempt of an already claimed call. The attempt is numbered by the ledger,
+    /// so a call can never have a third network attempt. The fields mirror `reserve`, one call
+    /// plus one attempt, so it keeps its argument list.
+    #[allow(clippy::too_many_arguments)]
+    pub fn reserve_for_call(
+        &self,
+        call_id: &str,
+        purpose: &str,
+        bucket: &str,
+        input_bound: u64,
+        max_output_tokens: u64,
+        pricing: &Pricing,
+        caps: &Caps,
+    ) -> Result<Reservation, Refusal> {
+        let request = ReservationRequest::checked(
+            purpose,
+            bucket,
+            input_bound,
+            max_output_tokens,
+            pricing,
+            caps,
+        )?;
+        let used = self.network_attempts(call_id);
+        if used >= 2 {
+            return Err(Refusal::RetryExhausted);
         }
-        let worst_case = pricing.worst_case(input_bound, max_output_tokens);
-        // Anything that builds guide evidence is bounded by the $7 envelope as well as by $10.
-        let ceiling = match bucket == "guide" || purpose == "extraction" {
-            true => caps.total.min(caps.guide),
-            false => caps.total,
-        };
+        let share = self.reserve_share(&request, used + 1, Some(call_id))?;
+        Ok(Reservation {
+            call_id: call_id.to_owned(),
+            share,
+            attempt: used + 1,
+            worst_case: request.worst_case,
+            input_bound,
+            max_output_tokens,
+            bucket: bucket.to_owned(),
+        })
+    }
+
+    fn reserve_share(
+        &self,
+        request: &ReservationRequest<'_>,
+        attempt: u32,
+        call_id: Option<&str>,
+    ) -> Result<String, Refusal> {
+        let ReservationRequest {
+            purpose,
+            bucket,
+            input_bound,
+            max_output_tokens,
+            worst_case,
+            ceiling,
+        } = *request;
         let failure = |committed| Refusal::Cap {
             bucket: bucket.to_owned(),
             cap: ceiling,
@@ -294,59 +438,21 @@ impl Ledger {
             if totals.committed() + worst_case > ceiling {
                 return Ok(Err(failure(totals.committed())));
             }
-            let share = self.next_share();
+            transaction.execute("INSERT INTO trace_ids (id) VALUES (NULL)", [])?;
+            let share = format!("share-{:012x}", transaction.last_insert_rowid());
+            let call_id = match call_id {
+                Some(call_id) => call_id.to_owned(),
+                None => share.clone(),
+            };
             transaction.execute(
                 "INSERT INTO reservations (share, call_id, attempt, purpose, bucket, worst_case, input_bound, max_output, state)
-                 VALUES (?1, ?2, 1, ?3, ?4, ?5, ?6, ?7, 'reserved')",
-                params![share, share, purpose, bucket, worst_case.micros(), input_bound as i64, max_output_tokens as i64],
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'reserved')",
+                params![share, call_id, attempt, purpose, bucket, worst_case.micros(), input_bound as i64, max_output_tokens as i64],
             )?;
             transaction.commit()?;
-            Ok(Ok(Reservation {
-                call_id: share.clone(),
-                share,
-                attempt: 1,
-                worst_case,
-                input_bound,
-                max_output_tokens,
-                bucket: bucket.to_owned(),
-            }))
+            Ok(Ok(share))
         });
         outcome.unwrap_or(Err(Refusal::LedgerUnavailable))
-    }
-
-    /// Reserves a retry separately in the same call. A call is capped at two network attempts.
-    pub fn reserve_retry(
-        &self,
-        first: &Reservation,
-        pricing: &Pricing,
-        caps: &Caps,
-    ) -> Option<Reservation> {
-        if self.network_attempts(&first.call_id) >= 2 {
-            return None;
-        }
-        let retry = self
-            .reserve(
-                &first.bucket,
-                &first.bucket,
-                first.input_bound,
-                first.max_output_tokens,
-                pricing,
-                caps,
-            )
-            .ok()?;
-        self.with(|connection| {
-            connection.execute(
-                "UPDATE reservations SET call_id = ?1, attempt = 2 WHERE share = ?2",
-                params![first.call_id, retry.share],
-            )?;
-            Ok(())
-        })
-        .ok()?;
-        Some(Reservation {
-            call_id: first.call_id.clone(),
-            attempt: 2,
-            ..retry
-        })
     }
 
     /// Records one failed attempt; it also counts toward the circuit. `finish` does the same in
@@ -364,56 +470,90 @@ impl Ledger {
 
     /// Records a local refusal (spend guard or circuit): traced, no reservation, no network, and
     /// no effect on the circuit counter.
-    pub fn refused(&self, call_id: &str, purpose: &str, bucket: &str) -> String {
-        let trace_id = format!(
-            "trc-{:08x}-{:06x}",
-            std::process::id(),
-            self.sequence.fetch_add(1, Ordering::SeqCst)
-        );
+    pub fn refused(&self, call_id: &str, purpose: &str, bucket: &str) -> rusqlite::Result<String> {
         let now = self.now() as i64;
         self.with(|connection| {
-            connection.execute(
-                "INSERT INTO attempts (call_id, trace_id, share, purpose, bucket, started_at, finished_at, outcome)
-                 VALUES (?1, ?2, NULL, ?3, ?4, ?5, ?5, 'refused')",
+            let transaction = connection.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+            transaction.execute("INSERT INTO trace_ids (id) VALUES (NULL)", [])?;
+            let trace_id = format!("trc-{:012x}", transaction.last_insert_rowid());
+            transaction.execute(
+                "INSERT INTO attempts (call_id, trace_id, share, attempt, purpose, bucket, started_at, finished_at, outcome)
+                 VALUES (?1, ?2, NULL, 0, ?3, ?4, ?5, ?5, 'refused')",
                 params![call_id, trace_id, purpose, bucket, now],
             )?;
-            Ok(())
+            transaction.commit()?;
+            Ok(trace_id)
         })
-        .ok();
-        trace_id
+    }
+
+    /// A provider-side refusal of a claimed call whose first attempt was lost: traced, no
+    /// reservation, no network, and it consumes the call's one retry.
+    pub fn retry_refused(
+        &self,
+        call_id: &str,
+        purpose: &str,
+        bucket: &str,
+    ) -> rusqlite::Result<String> {
+        let now = self.now() as i64;
+        self.with(|connection| {
+            let transaction = connection.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+            transaction.execute("INSERT INTO trace_ids (id) VALUES (NULL)", [])?;
+            let trace_id = format!("trc-{:012x}", transaction.last_insert_rowid());
+            transaction.execute(
+                "INSERT INTO attempts (call_id, trace_id, share, attempt, purpose, bucket, started_at, finished_at, outcome)
+                 VALUES (?1, ?2, NULL, 2, ?3, ?4, ?5, ?5, 'refused')",
+                params![call_id, trace_id, purpose, bucket, now],
+            )?;
+            transaction.commit()?;
+            Ok(trace_id)
+        })
+    }
+
+    /// Makes every attempt insert fail, the way a failing drive or trigger would. Test-only; it
+    /// only affects a separate handle, so the ledger that must deliver the request stays usable.
+    pub fn block_attempt_inserts_at(&self, path: impl AsRef<Path>) -> rusqlite::Result<()> {
+        let other = Connection::open(path)?;
+        other.execute_batch(
+            "CREATE TRIGGER IF NOT EXISTS block_trace BEFORE INSERT ON attempts BEGIN SELECT RAISE(FAIL, 'trace blocked'); END;",
+        )
     }
 
     /// A success clears the window: only consecutive failures open the circuit.
-    pub fn record_success(&self) {
-        let _ = self.with(|connection| {
+    pub fn record_success(&self) -> rusqlite::Result<()> {
+        self.with(|connection| {
             connection.execute("UPDATE circuit_state SET failures = 0 WHERE id = 1", [])?;
             Ok(())
-        });
+        })
     }
 
-    /// Records one trace attempt and its effect on the circuit in one transaction.
-    pub fn begin(&self, reservation: &Reservation, purpose: &str) -> String {
-        let trace_id = format!(
-            "trc-{:08x}-{:06x}",
-            std::process::id(),
-            self.sequence.fetch_add(1, Ordering::SeqCst)
-        );
+    /// Writes the attempt's trace row durably and returns its unique trace id. An error here means
+    /// nothing was traced, so the caller must not use the network or consume any result.
+    pub fn begin(&self, reservation: &Reservation, purpose: &str) -> rusqlite::Result<String> {
         let now = self.now() as i64;
-        let _ = self.with(|connection| {
+        self.with(|connection| {
             let transaction = connection.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+            transaction.execute("INSERT INTO trace_ids (id) VALUES (NULL)", [])?;
+            let trace_id = format!("trc-{:012x}", transaction.last_insert_rowid());
             transaction.execute(
-                "INSERT INTO attempts (call_id, trace_id, share, purpose, bucket, started_at, outcome)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'in_flight')",
-                params![reservation.call_id, trace_id, reservation.share, purpose, reservation.bucket, now],
+                "INSERT INTO attempts (call_id, trace_id, share, attempt, purpose, bucket, started_at, outcome)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'in_flight')",
+                params![reservation.call_id, trace_id, reservation.share, reservation.attempt, purpose, reservation.bucket, now],
             )?;
             transaction.commit()?;
-            Ok(())
-        });
-        trace_id
+            Ok(trace_id)
+        })
     }
 
-    /// Finishes an attempt and adjusts the circuit counter atomically with it.
-    pub fn finish(&self, trace_id: &str, outcome: &str, usage: Option<Usage>, pricing: &Pricing) {
+    /// Finishes an attempt and adjusts the circuit counter atomically with it. `Ok(())` proves the
+    /// row was updated exactly once; an error means the attempt is not durably accounted and the
+    /// caller must not consume its result.
+    pub fn finish(
+        &self,
+        trace_id: &str,
+        outcome: &str,
+        usage: Option<Usage>,
+        pricing: &Pricing,
+    ) -> rusqlite::Result<()> {
         let cost = usage.map(|usage| {
             pricing.cost(
                 usage.input_tokens,
@@ -421,16 +561,17 @@ impl Ledger {
                 usage.output_tokens,
             )
         });
-        let now = self.now() as i64;
-        let state = match outcome {
-            "timeout" => "uncertain",
-            _ => "settled",
+        // Without reported usage nothing is known to be free: the reservation stays outstanding.
+        let state = match usage {
+            Some(_) => "settled",
+            None => "uncertain",
         };
-        let _ = self.with(|connection| {
+        let now = self.now() as i64;
+        self.with(|connection| {
             let transaction = connection.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-            transaction.execute(
+            let updated = transaction.execute(
                 "UPDATE attempts SET finished_at = ?1, outcome = ?2, input_tokens = ?3, cached_tokens = ?4, output_tokens = ?5, cost = ?6
-                 WHERE trace_id = ?7",
+                 WHERE trace_id = ?7 AND outcome = 'in_flight'",
                 params![
                     now,
                     outcome,
@@ -441,6 +582,9 @@ impl Ledger {
                     trace_id
                 ],
             )?;
+            if updated != 1 {
+                return Err(rusqlite::Error::QueryReturnedNoRows);
+            }
             transaction.execute(
                 "UPDATE reservations SET state = ?1 WHERE share = (SELECT share FROM attempts WHERE trace_id = ?2)",
                 params![state, trace_id],
@@ -459,7 +603,7 @@ impl Ledger {
             }
             transaction.commit()?;
             Ok(())
-        });
+        })
     }
 
     /// The ledger's clock as a UNIX second.
@@ -474,21 +618,22 @@ impl Ledger {
 
     /// The circuit's open state at an explicit instant, read from the stored counter.
     pub fn circuit_open_at(&self, now: u64) -> bool {
-        let state: Option<(u64, u64)> = self
-            .with(|connection| {
-                connection
-                    .query_row(
-                        "SELECT failures, last_fail FROM circuit_state WHERE id = 1",
-                        [],
-                        |row| Ok((row.get::<_, i64>(0)? as u64, row.get::<_, i64>(1)? as u64)),
-                    )
-                    .optional()
-            })
-            .ok()
-            .flatten();
+        let state = self.with(|connection| {
+            connection.query_row(
+                "SELECT failures, last_fail FROM circuit_state WHERE id = 1",
+                [],
+                |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?)),
+            )
+        });
         match state {
-            Some((failures, last_fail)) => breaker_open(failures, last_fail, now),
-            None => false,
+            // A ledger that cannot answer must not block every call: the circuit is client state,
+            // and its counter is read before every network attempt.
+            Err(_) => false,
+            Ok((failures, last_fail)) => {
+                let failures = u64::try_from(failures).unwrap_or(0);
+                let last_fail = u64::try_from(last_fail).unwrap_or(0);
+                breaker_open(failures, last_fail, now)
+            }
         }
     }
 
@@ -512,47 +657,68 @@ impl Ledger {
             .unwrap_or_default()
     }
 
-    /// A call's stored result: request fingerprint and result JSON.
-    pub fn call(&self, call_id: &str) -> rusqlite::Result<Option<(String, Option<String>)>> {
+    /// Claims the exact call so only one racing caller can send it. `Claim::Started` carries the
+    /// call id the winner must reserve and trace under; `Claim::Finished` replays a stored result.
+    pub fn claim(&self, fingerprint: &str) -> rusqlite::Result<Claim> {
+        let now = self.now() as i64;
         self.with(|connection| {
-            connection
+            let transaction = connection.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+            let existing: Option<(String, Option<String>, Option<String>)> = transaction
                 .query_row(
-                    "SELECT fingerprint, result_json FROM calls WHERE call_id = ?1",
-                    params![call_id],
-                    |row| Ok((row.get(0)?, row.get(1)?)),
-                )
-                .optional()
-        })
-    }
-
-    /// Finds a call by the fingerprint of its exact request, so a retried command replays.
-    pub fn call_by_fingerprint(
-        &self,
-        fingerprint: &str,
-    ) -> rusqlite::Result<Option<(String, Option<String>)>> {
-        self.with(|connection| {
-            connection
-                .query_row(
-                    "SELECT call_id, result_json FROM calls WHERE fingerprint = ?1",
+                    "SELECT call_id, result_json, trace_id FROM dedupe WHERE fingerprint = ?1",
                     params![fingerprint],
-                    |row| Ok((row.get(0)?, row.get(1)?)),
+                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
                 )
-                .optional()
+                .optional()?;
+            if let Some((call_id, Some(result), trace_id)) = existing {
+                transaction.commit()?;
+                return Ok(Claim::Finished {
+                    call_id,
+                    result,
+                    trace_id,
+                });
+            }
+            if let Some((call_id, None, _)) = existing {
+                transaction.commit()?;
+                return Ok(Claim::InFlight(call_id));
+            }
+            transaction.execute("INSERT INTO trace_ids (id) VALUES (NULL)", [])?;
+            let call_id = format!("call-{:012x}", transaction.last_insert_rowid());
+            transaction.execute(
+                "INSERT INTO dedupe (call_id, fingerprint) VALUES (?1, ?2)",
+                params![call_id, fingerprint],
+            )?;
+            transaction.execute(
+                "INSERT INTO trace_ids (id) VALUES (NULL)",
+                [],
+            )?;
+            let trace_id = format!("trc-{:012x}", transaction.last_insert_rowid());
+            transaction.execute(
+                "INSERT INTO attempts (call_id, trace_id, share, attempt, purpose, bucket, started_at, finished_at, outcome)
+                 VALUES (?1, ?2, NULL, 0, 'claim', 'none', ?3, ?3, 'claimed')",
+                params![call_id, trace_id, now],
+            )?;
+            transaction.commit()?;
+            Ok(Claim::Started { call_id })
         })
     }
 
+    /// Stores a finished call's outcome so an identical later call replays without any spend.
     pub fn remember(
         &self,
         call_id: &str,
         fingerprint: &str,
+        trace_id: &str,
         result_json: &str,
     ) -> rusqlite::Result<()> {
         self.with(|connection| {
-            connection.execute(
-                "INSERT INTO calls (call_id, fingerprint, result_json) VALUES (?1, ?2, ?3)
-                 ON CONFLICT(call_id) DO UPDATE SET result_json = excluded.result_json",
-                params![call_id, fingerprint, result_json],
+            let updated = connection.execute(
+                "UPDATE dedupe SET result_json = ?1, trace_id = ?2 WHERE call_id = ?3 AND fingerprint = ?4",
+                params![result_json, trace_id, call_id, fingerprint],
             )?;
+            if updated != 1 {
+                return Err(rusqlite::Error::QueryReturnedNoRows);
+            }
             Ok(())
         })
     }
@@ -582,7 +748,7 @@ impl Ledger {
     pub fn network_attempts(&self, call_id: &str) -> u32 {
         let count = self.with(|connection| {
             let count: u32 = connection.query_row(
-                "SELECT COUNT(*) FROM attempts WHERE call_id = ?1 AND share IS NOT NULL",
+                "SELECT COUNT(*) FROM attempts WHERE call_id = ?1 AND share IS NOT NULL AND outcome <> 'claimed'",
                 params![call_id],
                 |row| row.get(0),
             )?;
@@ -591,13 +757,14 @@ impl Ledger {
         count.unwrap_or(0)
     }
 
-    /// Every trace row in start order.
+    /// Every real attempt in start order: a call claim is bookkeeping, not a trace row.
     pub fn rows(&self) -> rusqlite::Result<Vec<Attempt>> {
         self.with(|connection| {
             let mut statement = connection.prepare(
                 "SELECT a.call_id, a.trace_id, a.purpose, a.bucket, a.started_at, a.finished_at, a.outcome,
-                        a.input_tokens, a.cached_tokens, a.output_tokens, a.cost, r.state, a.share
-                 FROM attempts a LEFT JOIN reservations r ON r.share = a.share ORDER BY a.id",
+                        a.input_tokens, a.cached_tokens, a.output_tokens, a.cost, r.state, a.share, a.attempt
+                 FROM attempts a LEFT JOIN reservations r ON r.share = a.share
+                 WHERE a.outcome <> 'claimed' ORDER BY a.id",
             )?;
             let rows = statement.query_map([], |row| {
                 let usage = match row.get::<_, Option<i64>>(7)? {
@@ -624,6 +791,8 @@ impl Ledger {
                     usage,
                     cost: row.get::<_, Option<i64>>(10)?.map(Micros::from_micros),
                     network_attempts: u32::from(row.get::<_, Option<String>>(12)?.is_some()),
+                    attempt: row.get::<_, i64>(13)? as u32,
+                    retry: row.get::<_, i64>(13).unwrap_or(0) > 1,
                 })
             })?;
             rows.collect()
@@ -657,27 +826,8 @@ impl Ledger {
         }
         Ok(out)
     }
-
-    /// A primary key unique across threads and process restarts. The reservation insert is the
-    /// authority on uniqueness: a colliding share would fail the whole transaction, never deduct.
-    fn next_share(&self) -> String {
-        let nonce: u64 = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |elapsed| elapsed.subsec_nanos() as u64);
-        format!(
-            "s{:08x}{:08x}{:06x}",
-            std::process::id(),
-            nonce,
-            self.sequence.fetch_add(1, Ordering::SeqCst)
-        )
-    }
 }
 
-/// Whether a recorded failure at `at` (UNIX seconds) is inside the reset window ending at `now`.
-/// A failure from the future (clock replayed, injected clock changed) is stale, not recent.
-/// The circuit-breaker policy: 4 consecutive failed attempts inside 60 s open the circuit, and a
-/// probe is allowed once 60 s have passed since the most recent failure. A failure recorded after
-/// `now` (a clock replayed to an earlier instant) is stale, never recent.
 /// The circuit policy: four consecutive failures open it, and the probe is allowed once the most
 /// recent failure is older than the reset window. A failure stamped after `now` (a replayed
 /// clock) is stale, never recent.
