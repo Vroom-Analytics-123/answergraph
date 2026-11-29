@@ -106,21 +106,11 @@
         "code": "E0432",
         "api": "answergraph_providers::ember_client"
       }
-    },
-    {
-      "suite": "cargo",
-      "file": "crates/providers/tests/ember_client.rs",
-      "name": "the_client_imports_the_guard_it_tests",
-      "failure": {
-        "kind": "missing-api",
-        "code": "E0432",
-        "api": "answergraph_providers::spend_guard"
-      }
     }
   ],
   "provenance": {
     "red": "bd9135c",
-    "note": "Replayed directly against the original clean red commit as its providers package: every declared case failed because answergraph_providers::spend_guard and answergraph_providers::ember_client did not exist (E0432/E0433). 53ef1b0 is preserved unchanged but is not replayable: its parent already implements those APIs. Case names are those of the red revision; a later refactor renamed one and the manifest follows the red. Declared case entries stand for the file and module a test file needed: when a file fails to build, each E0432 in it is that file's own missing import, and a declared case records which module the file imported. The client file imports both modules, so it declares both."
+    "note": "Replayed directly against the original clean red commit as its providers package: every declared case failed because answergraph_providers::spend_guard and answergraph_providers::ember_client did not exist (E0432/E0433). 53ef1b0 is preserved unchanged but is not replayable: its parent already implements those APIs. Case names are those of the red revision; a later refactor renamed one and the manifest follows the red. Declared case entries stand for the file and module a test file needed: when a file fails to build, each E0432 in it is that file's own missing import, and a declared case records which module the file imported. The client file imports both modules; its spend_guard import is the same compile-red of the same file, disclosed here rather than declared as a separate case, since a case must also pass at head by name."
   },
   "revision_cases": [
     "crates/providers/tests/no_other_models.rs production_request_code_can_only_select_muse_ember",
