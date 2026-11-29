@@ -2,9 +2,9 @@
 //!
 //! Validation is necessary but not truth: it proves the text exists at a locator and states the
 //! value, never that the source entails the claim. Authority and independence still apply (AD-5).
-//! Subject and qualifier checks reject explicit contradictions and unattributable matches; an
-//! unstated model or scope is not guessed in either direction, because the snapshot may simply
-//! not name it.
+//! Subject, qualifier and predicate checks reject explicit contradictions and unattributable
+//! matches; an unstated model, scope or predicate label is not guessed in either direction,
+//! because the snapshot may simply not name it.
 
 use crate::fact_schema::{Fact, FactError};
 use crate::normalize::{NormalizeError, normalize_quantity, parse_amount};
@@ -25,6 +25,16 @@ pub struct ValidatedExcerpt {
     pub excerpt: String,
     /// The token in the excerpt that carried the fact's value (`493 g`, `17.4 oz`, `sony e`).
     pub matched: String,
+    /// Whether the excerpt names the fact's subject; never inferred from the value.
+    pub attribution: SubjectAttribution,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SubjectAttribution {
+    /// The excerpt names the subject's brand or one of its model tokens.
+    Confirmed,
+    /// The excerpt names no bounded identity token; accepted on provenance, never attributed.
+    NotStated,
 }
 
 /// Lowercases, straightens curly quotes and collapses whitespace, so an excerpt compares on its
@@ -92,7 +102,7 @@ pub fn validate_excerpt(fact: &Fact, source_text: &str) -> Result<ValidatedExcer
         .take((end - start) as usize)
         .collect();
 
-    reject_wrong_subject(fact, &proposed.text)?;
+    let attribution = check_subject(fact, &proposed.text)?;
     reject_wrong_scope(fact, &proposed.text)?;
     let matched = match_value(fact, &proposed.text)?;
 
@@ -100,6 +110,7 @@ pub fn validate_excerpt(fact: &Fact, source_text: &str) -> Result<ValidatedExcer
         locator: SnapshotLocator { start, end },
         excerpt,
         matched,
+        attribution,
     })
 }
 
@@ -118,45 +129,125 @@ fn contains_phrase(tokens: &[&str], phrase: &[&str]) -> bool {
     tokens.windows(phrase.len()).any(|window| window == phrase)
 }
 
-/// Camera model tokens as `a####`: `a6700`, `α6700` and `ILCE-6700` are one model.
+/// Camera brands a page can name while carrying another camera's row. Extend with the registry.
+const CAMERA_BRANDS: &[&str] = &[
+    "canon",
+    "dji",
+    "fuji",
+    "fujifilm",
+    "gopro",
+    "hasselblad",
+    "insta360",
+    "leica",
+    "lumix",
+    "nikon",
+    "olympus",
+    "panasonic",
+    "pentax",
+    "ricoh",
+    "samsung",
+    "sigma",
+    "sony",
+];
+
+fn identity_tokens(text: &str) -> Vec<String> {
+    text.split(|character: char| !character.is_alphanumeric())
+        .filter(|token| !token.is_empty())
+        .map(|token| match token.strip_prefix('α') {
+            Some(rest) => format!("a{rest}"),
+            None => token.to_string(),
+        })
+        .collect()
+}
+
+fn has_digit(token: &str) -> bool {
+    token.bytes().any(|byte| byte.is_ascii_digit())
+}
+
+/// Model tokens as they appear, so `a6700`, `α6700` and `ILCE-6700` are one model.
 fn model_tokens(text: &str) -> Vec<String> {
-    let tokens = words(text);
+    let tokens = identity_tokens(text);
     let mut models = Vec::new();
     for (index, token) in tokens.iter().enumerate() {
         if let Some(rest) = token.strip_prefix("ilce") {
             let digits = if rest.is_empty() {
-                tokens.get(index + 1).copied()
+                tokens.get(index + 1).map(String::as_str)
             } else {
                 Some(rest)
             };
             if let Some(digits) = digits.filter(|digits| is_model_digits(digits)) {
                 models.push(format!("a{digits}"));
             }
-        } else if let Some(digits) = token
-            .strip_prefix('a')
-            .or_else(|| token.strip_prefix('α'))
-            .filter(|digits| is_model_digits(digits))
+        } else if token.starts_with(|character: char| character.is_ascii_alphabetic())
+            && has_digit(token)
         {
-            models.push(format!("a{digits}"));
+            models.push(token.clone());
         }
     }
     models
 }
 
 fn is_model_digits(text: &str) -> bool {
-    text.len() == 4 && text.bytes().all(|byte| byte.is_ascii_digit())
+    !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit())
 }
 
-fn reject_wrong_subject(fact: &Fact, excerpt: &str) -> Result<(), ExcerptError> {
-    let subject = model_tokens(fact.subject_id.as_str());
-    if subject.is_empty() {
-        return Ok(());
+/// Two model tokens of the same shape (`a6700`/`a6600`, `r6`/`r5`) name different cameras.
+fn model_conflicts(subject: &str, model: &str) -> bool {
+    let (subject_prefix, subject_digits) = split_model(subject);
+    let (model_prefix, model_digits) = split_model(model);
+    subject_prefix == model_prefix && subject_digits != model_digits
+}
+
+fn split_model(model: &str) -> (&str, &str) {
+    let split = model
+        .find(|character: char| character.is_ascii_digit())
+        .unwrap_or(model.len());
+    (&model[..split], &model[split..])
+}
+
+/// Rejects an excerpt that names another brand or a conflicting model of the fact's subject,
+/// and reports whether it names the subject at all. Identity comes from the variant id, so no
+/// per-model catalog is needed; an excerpt that names nothing is accepted but not attributed.
+fn check_subject(fact: &Fact, excerpt: &str) -> Result<SubjectAttribution, ExcerptError> {
+    let subject_id = fact.subject_id.as_str();
+    let subject_brand = subject_id
+        .split('-')
+        .find(|token| !token.is_empty() && !has_digit(token));
+    let mentioned = identity_tokens(excerpt);
+    let subject_models = model_tokens(subject_id);
+    let excerpt_models = model_tokens(excerpt);
+
+    let mut foreign: Vec<String> = mentioned
+        .iter()
+        .filter(|token| CAMERA_BRANDS.contains(&token.as_str()))
+        // A variant id without a brand cannot contradict one, so it attributes by model only.
+        .filter(|brand| subject_brand.is_some() && Some(brand.as_str()) != subject_brand)
+        .cloned()
+        .collect();
+    foreign.extend(
+        excerpt_models
+            .iter()
+            .filter(|model| {
+                subject_models
+                    .iter()
+                    .any(|subject| model_conflicts(subject, model))
+            })
+            .cloned(),
+    );
+    if !foreign.is_empty() {
+        foreign.dedup();
+        return Err(ExcerptError::WrongSubject { mentioned: foreign });
     }
-    let mentioned = model_tokens(excerpt);
-    if mentioned.is_empty() || mentioned.iter().all(|model| subject.contains(model)) {
-        return Ok(());
+    if mentioned
+        .iter()
+        .any(|token| Some(token.as_str()) == subject_brand)
+        || subject_models
+            .iter()
+            .any(|model| excerpt_models.contains(model))
+    {
+        return Ok(SubjectAttribution::Confirmed);
     }
-    Err(ExcerptError::WrongSubject { mentioned })
+    Ok(SubjectAttribution::NotStated)
 }
 
 #[derive(Clone, Copy)]
@@ -248,23 +339,82 @@ fn contradicts(fact: Option<bool>, excerpt: Scope) -> bool {
     }
 }
 
+/// The label each predicate's row carries. A matched number must not sit under another one.
+const PREDICATE_TERMS: &[(Predicate, &[&str])] = &[
+    (Predicate::Weight, &["weight"]),
+    (Predicate::BatteryShotsCipa, &["shots", "cipa"]),
+    (
+        Predicate::SensorMegapixels,
+        &["megapixel", "megapixels", "mp", "resolution"],
+    ),
+    (Predicate::MaxVideoFps4k, &["4k", "uhd"]),
+    (Predicate::MaxVideoFps1080, &["1080", "fhd"]),
+    (Predicate::ContinuousFps, &["burst", "continuous"]),
+    (
+        Predicate::IbisStops,
+        &["ibis", "stabilisation", "stabilization", "stop", "stops"],
+    ),
+    (
+        Predicate::ScreenSize,
+        &["display", "lcd", "monitor", "screen"],
+    ),
+    (Predicate::LensMount, &["mount"]),
+    (Predicate::WeatherSealed, &["sealed", "sealing", "weather"]),
+    (Predicate::SensorFormat, &["format", "sensor"]),
+];
+
+/// The predicate whose label owns the matched number's line, when it is not the fact's own.
+/// Unlabelled lines stay accepted: a spec row may carry the value without repeating its label.
+/// shortcut: rows are split on newlines only; add table-cell separators when a source needs them.
+fn foreign_predicate(fact: Predicate, text: &str, index: usize) -> Option<Predicate> {
+    let start = text[..index].rfind('\n').map_or(0, |line| line + 1);
+    let end = text[index..]
+        .find('\n')
+        .map_or(text.len(), |line| index + line);
+    let tokens = words(&text[start..end]);
+    let labelled = |predicate: Predicate| {
+        PREDICATE_TERMS
+            .iter()
+            .find(|(candidate, _)| *candidate == predicate)
+            .is_some_and(|(_, terms)| tokens.iter().any(|token| terms.contains(token)))
+    };
+    if labelled(fact) {
+        return None;
+    }
+    PREDICATE_TERMS
+        .iter()
+        .map(|(predicate, _)| *predicate)
+        .find(|predicate| labelled(*predicate))
+}
+
 fn match_value(fact: &Fact, excerpt: &str) -> Result<String, ExcerptError> {
     match &fact.value {
         Scalar::Number(value) => {
             let expected = normalize_quantity(*value, fact.unit, fact.predicate)
                 .map_err(ExcerptError::Normalize)?;
+            let mut foreign = None;
             for token in quantity_tokens(excerpt) {
                 let Ok(candidate) = normalize_quantity(token.value, token.unit, fact.predicate)
                 else {
                     continue;
                 };
-                if candidate == expected {
-                    return Ok(token.text.to_string());
+                if candidate != expected {
+                    continue;
+                }
+                match foreign_predicate(fact.predicate, excerpt, token.start) {
+                    None => return Ok(token.text.to_string()),
+                    Some(predicate) => foreign = Some(predicate),
                 }
             }
-            Err(ExcerptError::ValueMissing {
-                expected: format!("{} {}", expected.value, expected.unit.as_str()),
-            })
+            match foreign {
+                Some(mentioned) => Err(ExcerptError::WrongPredicateContext {
+                    expected: fact.predicate,
+                    mentioned,
+                }),
+                None => Err(ExcerptError::ValueMissing {
+                    expected: format!("{} {}", expected.value, expected.unit.as_str()),
+                }),
+            }
         }
         Scalar::Text(value) => {
             let value = normalize_text(value);
@@ -287,6 +437,8 @@ struct QuantityToken<'a> {
     value: f64,
     unit: Unit,
     text: &'a str,
+    /// Byte offset of the number in the normalized excerpt, so its line can be checked.
+    start: usize,
 }
 
 /// Every `number unit` token in normalized text. Numbers inside words or model ids are skipped.
@@ -329,6 +481,7 @@ fn quantity_tokens(text: &str) -> Vec<QuantityToken<'_>> {
             value,
             unit,
             text: &text[number_start..index],
+            start: number_start,
         });
     }
     tokens
@@ -379,9 +532,19 @@ pub enum ExcerptError {
     Fact(FactError),
     Normalize(NormalizeError),
     ExcerptNotFound,
-    WrongSubject { mentioned: Vec<String> },
-    WrongQualifierScope { qualifier: QualifierKey },
-    ValueMissing { expected: String },
+    WrongSubject {
+        mentioned: Vec<String>,
+    },
+    WrongQualifierScope {
+        qualifier: QualifierKey,
+    },
+    WrongPredicateContext {
+        expected: Predicate,
+        mentioned: Predicate,
+    },
+    ValueMissing {
+        expected: String,
+    },
 }
 
 impl fmt::Display for ExcerptError {
@@ -401,6 +564,15 @@ impl fmt::Display for ExcerptError {
                 formatter,
                 "the excerpt's {} scope contradicts the fact or is ambiguous",
                 qualifier.as_str()
+            ),
+            Self::WrongPredicateContext {
+                expected,
+                mentioned,
+            } => write!(
+                formatter,
+                "the excerpt states the value under {}, not {}",
+                mentioned.as_str(),
+                expected.as_str()
             ),
             Self::ValueMissing { expected } => write!(
                 formatter,

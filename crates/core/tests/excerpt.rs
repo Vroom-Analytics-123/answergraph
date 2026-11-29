@@ -3,7 +3,9 @@
 //! Presence is necessary but not truth: a valid excerpt still needs claim-type authority (AD-5).
 //! These cases read a fixture labeled SYNTHETIC, never a licensed source snapshot (AD-9).
 
-use answergraph_core::excerpt::{ExcerptError, normalize_text, validate_excerpt};
+use answergraph_core::excerpt::{
+    ExcerptError, SubjectAttribution, normalize_text, validate_excerpt,
+};
 use answergraph_core::fact_schema::Fact;
 use answergraph_core::normalize::normalize_quantity;
 use answergraph_core::vocabulary::{Predicate, Qualifiers, Scalar, Timestamp, Unit, VariantId};
@@ -222,7 +224,12 @@ fn canon_fact(predicate: Predicate, value: Scalar, unit: Unit, excerpt: &str) ->
 fn rejects_a_wrong_subject_when_the_fact_is_not_a_sony_alpha_model() {
     let fujifilm = "Fujifilm X-T5 body weight (including battery and memory card): 680 g";
     let error = validate_excerpt(
-        &canon_fact(Predicate::Weight, Scalar::Number(680.0), Unit::Gram, fujifilm),
+        &canon_fact(
+            Predicate::Weight,
+            Scalar::Number(680.0),
+            Unit::Gram,
+            fujifilm,
+        ),
         CANON,
     )
     .err();
@@ -281,9 +288,14 @@ fn rejects_a_matching_value_from_another_predicates_clause() {
         Unit::Fps,
         "4K video: 60 fps",
     );
+    let error = validate_excerpt(&borrowed_burst, both).err();
     assert!(
-        validate_excerpt(&borrowed_burst, both).is_err(),
-        "a 4K video frame rate is not the continuous shooting rate"
+        matches!(error, Some(ExcerptError::WrongPredicateContext { .. })),
+        "a 4K video frame rate is not the continuous shooting rate, got {error:?}"
+    );
+    assert!(
+        error.is_some_and(|error| error.to_string().contains("continuous_fps")),
+        "the rejection must name the fact's predicate"
     );
     let borrowed_video = canon_fact(
         Predicate::MaxVideoFps4k,
@@ -291,10 +303,50 @@ fn rejects_a_matching_value_from_another_predicates_clause() {
         Unit::Fps,
         "Continuous shooting: 12 fps",
     );
+    let error = validate_excerpt(&borrowed_video, both).err();
     assert!(
-        validate_excerpt(&borrowed_video, both).is_err(),
-        "a burst rate is not a 4K video frame rate"
+        matches!(error, Some(ExcerptError::WrongPredicateContext { .. })),
+        "a burst rate is not a 4K video frame rate, got {error:?}"
     );
+    assert!(
+        error.is_some_and(|error| error.to_string().contains("max_video_fps_4k")),
+        "the rejection must name the fact's predicate"
+    );
+}
+
+#[test]
+fn states_subject_attribution_instead_of_silently_accepting_an_unattributed_excerpt() {
+    let bare = "Body weight (including battery and memory card): 680 g";
+    let validated = validate_excerpt(
+        &canon_fact(Predicate::Weight, Scalar::Number(680.0), Unit::Gram, bare),
+        CANON,
+    )
+    .expect("a row that names no model still states the fact's value");
+    assert_eq!(
+        validated.attribution,
+        SubjectAttribution::NotStated,
+        "an excerpt that names no subject identity must not be reported as attributed"
+    );
+
+    let mount = canon_fact(
+        Predicate::LensMount,
+        Scalar::Text("Canon RF".into()),
+        Unit::None,
+        "Lens mount: Canon RF",
+    );
+    let validated = validate_excerpt(&mount, CANON).expect("the mount row names the brand");
+    assert_eq!(validated.attribution, SubjectAttribution::Confirmed);
+
+    let sony = validate_excerpt(
+        &weight_fact(
+            493.0,
+            Some(true),
+            "Body weight (including battery and memory card): 493 g",
+        ),
+        SNAPSHOT,
+    )
+    .expect("the Sony row states the fact's value");
+    assert_eq!(sony.attribution, SubjectAttribution::NotStated);
 }
 
 proptest! {
