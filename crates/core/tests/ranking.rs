@@ -110,8 +110,22 @@ fn camera_claims(
     fps_4k: f64,
 ) -> [Claim; 4] {
     [
-        fact(subject, Predicate::Weight, weight_g, Unit::Gram, weight_scope(), FRESH),
-        fact(subject, Predicate::IbisStops, ibis, Unit::Stop, Qualifiers::default(), FRESH),
+        fact(
+            subject,
+            Predicate::Weight,
+            weight_g,
+            Unit::Gram,
+            weight_scope(),
+            FRESH,
+        ),
+        fact(
+            subject,
+            Predicate::IbisStops,
+            ibis,
+            Unit::Stop,
+            Qualifiers::default(),
+            FRESH,
+        ),
         fact(
             subject,
             Predicate::SensorMegapixels,
@@ -120,7 +134,14 @@ fn camera_claims(
             Qualifiers::default(),
             FRESH,
         ),
-        fact(subject, Predicate::MaxVideoFps4k, fps_4k, Unit::Fps, Qualifiers::default(), FRESH),
+        fact(
+            subject,
+            Predicate::MaxVideoFps4k,
+            fps_4k,
+            Unit::Fps,
+            Qualifiers::default(),
+            FRESH,
+        ),
     ]
 }
 
@@ -218,8 +239,9 @@ impl Pool {
         observed: &str,
         retailer: &str,
     ) -> &mut Self {
-        self.offers
-            .push(offer(subject, price, currency, condition, observed, retailer));
+        self.offers.push(offer(
+            subject, price, currency, condition, observed, retailer,
+        ));
         self
     }
 
@@ -278,7 +300,8 @@ fn selected_assertion_wins_over_a_newer_observation() {
     // The policy selected the older 450 g observation (for example after a compensation);
     // a newer 500 g observation is stored but not selected.
     let mut pool = Pool::default();
-    let [selected_weight, ibis, megapixels, fps] = camera_claims("compensated-cam", 450.0, 5.0, 26.0, 60.0);
+    let [selected_weight, ibis, megapixels, fps] =
+        camera_claims("compensated-cam", 450.0, 5.0, 26.0, 60.0);
     pool.observe(fact(
         "compensated-cam",
         Predicate::Weight,
@@ -295,7 +318,11 @@ fn selected_assertion_wins_over_a_newer_observation() {
     let outcome = rank(&pool.input(constraints(None, None, None), Some(480)));
     assert_eq!(ids(&outcome), vec!["compensated-cam"]);
     assert_eq!(
-        score_of(candidate(&outcome, "compensated-cam"), Criterion::Portability).normalized,
+        score_of(
+            candidate(&outcome, "compensated-cam"),
+            Criterion::Portability
+        )
+        .normalized,
         Some(8_334)
     );
 
@@ -338,7 +365,14 @@ fn the_documented_scoped_weight_fact_is_ranked_and_incompatible_scopes_are_not_m
     }
 
     // The same 493 g measured without the battery, and with the lens, are different scopes.
-    pool.camera_without("sony-body-only", 493.0, 5.0, 26.0, 60.0, &[Predicate::Weight]);
+    pool.camera_without(
+        "sony-body-only",
+        493.0,
+        5.0,
+        26.0,
+        60.0,
+        &[Predicate::Weight],
+    );
     pool.select(fact(
         "sony-body-only",
         Predicate::Weight,
@@ -379,7 +413,16 @@ fn the_documented_scoped_weight_fact_is_ranked_and_incompatible_scopes_are_not_m
         );
     }
 
-    // A scope that is not allowed for the predicate is unknown, never a silent fallback.
+    // A scope that is not allowed for the predicate is unknown, never a silent fallback,
+    // even when a claim in that invalid scope exists.
+    pool.select(fact(
+        "sony-a6700",
+        Predicate::Weight,
+        493.0,
+        Unit::Gram,
+        standard("CIPA"),
+        FRESH,
+    ));
     pool.scopes.push((Predicate::Weight, standard("CIPA")));
     let invalid = rank(&pool.input(constraints(None, None, None), Some(500)));
     for subject in ["sony-a6700", "sony-body-only", "sony-kit"] {
@@ -394,8 +437,10 @@ fn the_documented_scoped_weight_fact_is_ranked_and_incompatible_scopes_are_not_m
 #[test]
 fn a_declared_measurement_standard_is_compared_and_other_standards_are_not_merged() {
     let mut pool = Pool::default();
-    for (subject, ibis, measured_by) in [("cipa-cam", 8.0, "CIPA"), ("other-cam", 4.0, "manufacturer")]
-    {
+    for (subject, ibis, measured_by) in [
+        ("cipa-cam", 8.0, "CIPA"),
+        ("other-cam", 4.0, "manufacturer"),
+    ] {
         pool.camera_without(subject, 600.0, ibis, 26.0, 60.0, &[Predicate::IbisStops]);
         pool.select(fact(
             subject,
@@ -423,8 +468,7 @@ fn a_declared_measurement_standard_is_compared_and_other_standards_are_not_merge
     // The outcome records the effective scope it compared on.
     let recorded = serde_json::to_value(&cipa).expect("the outcome serializes");
     assert_eq!(
-        recorded["scopes"]["ibis_stops"]["measurement_standard"],
-        "CIPA",
+        recorded["scopes"]["ibis_stops"]["measurement_standard"], "CIPA",
         "the applied comparison scopes are recorded"
     );
 }
@@ -463,7 +507,14 @@ fn future_claims_and_offers_are_excluded_at_the_evaluation_time() {
         ("offer-after", "2026-11-29T12:00:00.001Z"),
     ] {
         priced.camera(subject, 600.0, 5.0, 26.0, 60.0);
-        priced.offer(subject, 900.0, Currency::Usd, OfferCondition::New, observed, "shop");
+        priced.offer(
+            subject,
+            900.0,
+            Currency::Usd,
+            OfferCondition::New,
+            observed,
+            "shop",
+        );
     }
     let offers = rank(&priced.input(constraints(Some(100_000), None, None), None));
     let mut eligible = ids(&offers);
@@ -528,7 +579,10 @@ fn budget_keeps_exact_cents_and_never_rounds_the_ceiling_up() {
     let outcome = rank(&pool.input(constraints(Some(99_999), None, None), None));
 
     assert_eq!(ids(&outcome), vec!["cents-cam"]);
-    assert_eq!(exclusion(&outcome, "round-cam"), ExclusionReason::OverBudget);
+    assert_eq!(
+        exclusion(&outcome, "round-cam"),
+        ExclusionReason::OverBudget
+    );
 }
 
 #[test]
@@ -673,7 +727,8 @@ fn equal_scores_tie_break_on_subject_id_not_input_order() {
 #[test]
 fn a_disputed_fact_ranks_on_its_last_accepted_value() {
     let mut pool = Pool::default();
-    let [accepted_weight, ibis, megapixels, fps] = camera_claims("disputed-cam", 450.0, 5.0, 26.0, 60.0);
+    let [accepted_weight, ibis, megapixels, fps] =
+        camera_claims("disputed-cam", 450.0, 5.0, 26.0, 60.0);
     pool.observe(accepted_weight.clone());
     let disputed = fact(
         "disputed-cam",
@@ -683,7 +738,11 @@ fn a_disputed_fact_ranks_on_its_last_accepted_value() {
         weight_scope(),
         "2026-11-28T09:00:00Z",
     );
-    pool.select_state(disputed.clone(), EvidenceState::Disputed, Some(&accepted_weight));
+    pool.select_state(
+        disputed.clone(),
+        EvidenceState::Disputed,
+        Some(&accepted_weight),
+    );
     for claim in [ibis, megapixels, fps] {
         pool.select(claim);
     }
@@ -837,7 +896,14 @@ fn unknown_hard_attributes_exclude_and_missing_soft_values_never_improve_scores(
     // A weight limit is a hard attribute: no selected weight means no eligible candidate.
     let mut pool = Pool::default();
     pool.camera("known-cam", 450.0, 5.0, 26.0, 60.0);
-    pool.camera_without("unknown-weight-cam", 450.0, 5.0, 26.0, 60.0, &[Predicate::Weight]);
+    pool.camera_without(
+        "unknown-weight-cam",
+        450.0,
+        5.0,
+        26.0,
+        60.0,
+        &[Predicate::Weight],
+    );
     let limited = rank(&pool.input(constraints(None, None, None), Some(500)));
     assert_eq!(ids(&limited), vec!["known-cam"]);
     assert_eq!(
@@ -847,7 +913,14 @@ fn unknown_hard_attributes_exclude_and_missing_soft_values_never_improve_scores(
 
     // Missing a soft value scores exactly like the worst measured value, never better.
     let mut soft = Pool::default();
-    soft.camera_without("missing-video", 600.0, 5.0, 26.0, 60.0, &[Predicate::MaxVideoFps4k]);
+    soft.camera_without(
+        "missing-video",
+        600.0,
+        5.0,
+        26.0,
+        60.0,
+        &[Predicate::MaxVideoFps4k],
+    );
     soft.camera("weak-video", 600.0, 5.0, 26.0, 24.0);
     soft.camera("strong-video", 600.0, 5.0, 26.0, 120.0);
     let scored = rank(&soft.input(constraints(None, None, None), None));
@@ -871,7 +944,14 @@ fn unknown_hard_attributes_exclude_and_missing_soft_values_never_improve_scores(
 fn minimum_coverage_boundary_separates_a_top_pick_from_incomplete_data() {
     // Balanced weights: three known criteria are exactly the 75% threshold.
     let mut at_threshold = Pool::default();
-    at_threshold.camera_without("three-known", 300.0, 8.0, 12.0, 24.0, &[Predicate::MaxVideoFps4k]);
+    at_threshold.camera_without(
+        "three-known",
+        300.0,
+        8.0,
+        12.0,
+        24.0,
+        &[Predicate::MaxVideoFps4k],
+    );
     at_threshold.camera("all-worst", 1_200.0, 0.0, 12.0, 24.0);
     let exact = rank(&at_threshold.input(constraints(None, None, None), None));
     let best = exact.best.as_ref().unwrap();
@@ -909,22 +989,31 @@ fn minimum_coverage_boundary_separates_a_top_pick_from_incomplete_data() {
     // Priority weights move the boundary: missing the 55% criterion leaves 45% coverage,
     // while missing a 15% criterion leaves 85%.
     let mut priority_pool = Pool::default();
-    priority_pool.camera_without("no-video", 300.0, 8.0, 50.0, 24.0, &[Predicate::MaxVideoFps4k]);
+    priority_pool.camera_without(
+        "no-video",
+        300.0,
+        8.0,
+        50.0,
+        24.0,
+        &[Predicate::MaxVideoFps4k],
+    );
     priority_pool.camera("all-worst", 1_200.0, 0.0, 12.0, 24.0);
-    let low = rank(&priority_pool.input(
-        constraints(None, None, Some(Priority::VideoQuality)),
-        None,
-    ));
+    let low =
+        rank(&priority_pool.input(constraints(None, None, Some(Priority::VideoQuality)), None));
     assert_eq!(low.best.as_ref().unwrap().coverage_percent, 45);
     assert_eq!(low.best.as_ref().unwrap().label, BestLabel::IncompleteData);
 
     let mut high_pool = Pool::default();
-    high_pool.camera_without("no-image", 300.0, 8.0, 12.0, 120.0, &[Predicate::SensorMegapixels]);
+    high_pool.camera_without(
+        "no-image",
+        300.0,
+        8.0,
+        12.0,
+        120.0,
+        &[Predicate::SensorMegapixels],
+    );
     high_pool.camera("all-worst", 1_200.0, 0.0, 12.0, 24.0);
-    let high = rank(&high_pool.input(
-        constraints(None, None, Some(Priority::VideoQuality)),
-        None,
-    ));
+    let high = rank(&high_pool.input(constraints(None, None, Some(Priority::VideoQuality)), None));
     assert_eq!(high.best.as_ref().unwrap().coverage_percent, 85);
     assert_eq!(high.best.as_ref().unwrap().label, BestLabel::TopPick);
 }
@@ -948,10 +1037,7 @@ fn stale_measured_claims_are_unknown_at_the_predicate_horizon() {
         ));
     }
 
-    let outcome = rank(&pool.input(
-        constraints(None, None, Some(Priority::LowLight)),
-        None,
-    ));
+    let outcome = rank(&pool.input(constraints(None, None, Some(Priority::LowLight)), None));
 
     let fresh = candidate(&outcome, "fresh-measure");
     let stale = candidate(&outcome, "stale-measure");
