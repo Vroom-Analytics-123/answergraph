@@ -40,6 +40,9 @@ test('the declared runner command decides the report path it writes', async () =
   assert.deepEqual(runnerInvocation(['node', 'scripts/run-suite.ts', 'cargo', 'event_store::']), { suite: 'cargo', report: 'cargo-filtered.json', mode: 'names' });
   assert.deepEqual(runnerInvocation(['node', 'scripts/run-node.ts', 'scripts/scenario.test.ts']), { suite: 'node', report: 'node-filtered.json', mode: 'files' });
   assert.throws(() => runnerInvocation(['node', 'scripts/run-suite.ts', 'node', 'scripts/scenario.test.ts']), /no node mode/);
+  // `test` writes cargo and node reports and `e2e` writes playwright's: a single-suite red proof names cargo.
+  assert.throws(() => runnerInvocation(['node', 'scripts/run-suite.ts', 'test']), /single suite/);
+  assert.throws(() => runnerInvocation(['node', 'scripts/run-suite.ts', 'e2e']), /single suite/);
   // Full runs write the unfiltered name.
   assert.deepEqual(runnerInvocation(['node', 'scripts/run-node.ts']), { suite: 'node', report: 'node.json', mode: 'full' });
   assert.deepEqual(runnerInvocation(['node', 'scripts/run-suite.ts', 'cargo']), { suite: 'cargo', report: 'cargo.json', mode: 'full' });
