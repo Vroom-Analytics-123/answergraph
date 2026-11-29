@@ -170,6 +170,7 @@ impl Transport for HttpTransport {
             .ok_or_else(|| FetchError::InvalidUrl(request.url.to_string()))?;
         let client = reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
+            .no_proxy()
             .timeout(request.timeout)
             .user_agent(request.user_agent)
             .resolve(&request.host, SocketAddr::new(request.address, port))
@@ -526,10 +527,15 @@ impl<T: Transport, R: Resolver> Retriever<T, R> {
                 rules
             }
         };
-        if rules.allows(url.path()) {
+        let mut target = url.path().to_string();
+        if let Some(query) = url.query() {
+            target.push('?');
+            target.push_str(query);
+        }
+        if rules.allows(&target) {
             Ok(())
         } else {
-            Err(FetchError::RobotsDisallowed(url.path().to_string()))
+            Err(FetchError::RobotsDisallowed(target))
         }
     }
 
@@ -608,11 +614,33 @@ impl<T: Transport, R: Resolver> Retriever<T, R> {
         });
         let event = NewEvent::new("snapshot_retrieved", payload);
         let stream = format!("snapshot/{}", document.snapshot_id);
-        let idem_key = format!("snapshot:{}:{}", document.url, document.content_hash);
-        match self.store.append(&stream, None, vec![event], &idem_key) {
-            Ok(_) | Err(AppendError::Replayed(_)) => Ok(()),
-            Err(error) => Err(FetchError::Store(error.to_string())),
+        // A later retrieval of unchanged content is new provenance, not a retry of the first.
+        let idem_key = format!(
+            "snapshot:{}:{}:{}:{}:{}:{}",
+            document.url,
+            document.content_hash,
+            document.rights.as_str(),
+            document.retrieved_at,
+            document.fetch_ms,
+            document.bytes
+        );
+        for _ in 0..3 {
+            let expected = self
+                .store
+                .stream_len(&stream)
+                .map_err(|error| FetchError::Store(error.to_string()))?;
+            match self
+                .store
+                .append(&stream, Some(expected), vec![event.clone()], &idem_key)
+            {
+                Ok(_) | Err(AppendError::Replayed(_)) => return Ok(()),
+                Err(AppendError::Conflict { .. }) => continue,
+                Err(error) => return Err(FetchError::Store(error.to_string())),
+            }
         }
+        Err(FetchError::Store(
+            "snapshot provenance conflicted repeatedly".into(),
+        ))
     }
 }
 
@@ -755,11 +783,15 @@ impl RobotsRules {
     }
 
     fn parse(text: &str) -> Self {
-        let mut rules = Vec::new();
-        let mut applies = false;
+        let mut groups: Vec<(Vec<String>, Vec<RobotRule>)> = Vec::new();
+        let mut agents: Vec<String> = Vec::new();
+        let mut rules: Vec<RobotRule> = Vec::new();
         for raw in text.lines() {
             let line = raw.split('#').next().unwrap_or("").trim();
             if line.is_empty() {
+                if !agents.is_empty() || !rules.is_empty() {
+                    groups.push((std::mem::take(&mut agents), std::mem::take(&mut rules)));
+                }
                 continue;
             }
             let Some((key, value)) = line.split_once(':') else {
@@ -769,20 +801,43 @@ impl RobotsRules {
             let value = value.trim();
             match key.as_str() {
                 "user-agent" => {
-                    let agent = value.split('/').next().unwrap_or("");
-                    applies = agent == "*" || agent.eq_ignore_ascii_case(ROBOTS_AGENT);
+                    if !rules.is_empty() {
+                        groups.push((std::mem::take(&mut agents), std::mem::take(&mut rules)));
+                    }
+                    let agent = value.split('/').next().unwrap_or("").to_ascii_lowercase();
+                    if !agent.is_empty() {
+                        agents.push(agent);
+                    }
                 }
-                "disallow" if applies && !value.is_empty() => rules.push(RobotRule {
-                    allow: false,
-                    pattern: value.into(),
-                }),
-                "allow" if applies && !value.is_empty() => rules.push(RobotRule {
-                    allow: true,
-                    pattern: value.into(),
-                }),
+                "disallow" | "allow" if !agents.is_empty() && !value.is_empty() => {
+                    rules.push(RobotRule {
+                        allow: key == "allow",
+                        pattern: value.into(),
+                    });
+                }
                 _ => {}
             }
         }
+        if !agents.is_empty() || !rules.is_empty() {
+            groups.push((agents, rules));
+        }
+
+        // A specific group wins outright; the wildcard group is only a fallback.
+        let our_agent = ROBOTS_AGENT.to_ascii_lowercase();
+        let has_specific = groups
+            .iter()
+            .any(|(agents, _)| agents.iter().any(|agent| agent == &our_agent));
+        let rules = groups
+            .iter()
+            .filter(|(agents, _)| {
+                if has_specific {
+                    agents.iter().any(|agent| agent == &our_agent)
+                } else {
+                    agents.iter().any(|agent| agent == "*")
+                }
+            })
+            .flat_map(|(_, rules)| rules.iter().cloned())
+            .collect();
         Self { rules }
     }
 
