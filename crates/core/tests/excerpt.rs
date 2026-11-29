@@ -655,3 +655,159 @@ proptest! {
         prop_assert_eq!(normalize_text(&validated.excerpt), normalize_text(&excerpt));
     }
 }
+
+#[test]
+fn weather_sealing_needs_a_sealing_statement_not_a_generic_word() {
+    let generic = "SYNTHETIC. Sony a6700 test weather: sunny";
+    let error = validate_excerpt(
+        &a6700_fact(
+            Predicate::WeatherSealed,
+            Scalar::Bool(true),
+            Unit::None,
+            "Sony a6700 test weather: sunny",
+        ),
+        generic,
+    )
+    .err();
+    assert!(
+        error.is_some(),
+        "the word weather alone is not a sealing statement, got {error:?}"
+    );
+
+    for row in [
+        "SYNTHETIC. Sony a6700 is sealed against dust and moisture",
+        "SYNTHETIC. Sony a6700 is resistant to rain",
+        "SYNTHETIC. Sony a6700 is dust and splash resistant",
+    ] {
+        let proposed = row.trim_start_matches("SYNTHETIC. ");
+        let sealed = a6700_fact(
+            Predicate::WeatherSealed,
+            Scalar::Bool(true),
+            Unit::None,
+            proposed,
+        );
+        validate_excerpt(&sealed, row).unwrap_or_else(|error| {
+            panic!("{proposed} states sealing, got {error}");
+        });
+        let not_sealed = a6700_fact(
+            Predicate::WeatherSealed,
+            Scalar::Bool(false),
+            Unit::None,
+            proposed,
+        );
+        assert!(
+            validate_excerpt(&not_sealed, row).is_err(),
+            "{proposed} must not validate as not sealed"
+        );
+    }
+}
+
+#[test]
+fn keeps_the_whole_model_designator_of_a_hyphenated_id() {
+    let xt5 = "SYNTHETIC. Fujifilm X-T5 weight: 680 g";
+    let x_t5 = subject_fact(
+        "fujifilm-x-t5",
+        "synthetic-fujifilm",
+        Predicate::Weight,
+        Scalar::Number(680.0),
+        Unit::Gram,
+        "Fujifilm X-T5 weight: 680 g",
+    );
+    let validated = validate_excerpt(&x_t5, xt5).expect("the X-T5 row names the subject model");
+    assert_eq!(validated.attribution, SubjectAttribution::Confirmed);
+    let compact = subject_fact(
+        "fujifilm-x-t5",
+        "synthetic-fujifilm",
+        Predicate::Weight,
+        Scalar::Number(680.0),
+        Unit::Gram,
+        "Fujifilm XT5 weight: 680 g",
+    );
+    validate_excerpt(&compact, "SYNTHETIC. Fujifilm XT5 weight: 680 g")
+        .expect("XT5 without the hyphen is the same model");
+
+    let gfx = "SYNTHETIC. Fujifilm GFX-T5 weight: 680 g";
+    let error = validate_excerpt(
+        &subject_fact(
+            "fujifilm-x-t5",
+            "synthetic-fujifilm",
+            Predicate::Weight,
+            Scalar::Number(680.0),
+            Unit::Gram,
+            "Fujifilm GFX-T5 weight: 680 g",
+        ),
+        gfx,
+    )
+    .err();
+    assert!(
+        matches!(error, Some(ExcerptError::WrongSubject { .. })),
+        "GFX-T5 is not the X-T5, got {error:?}"
+    );
+
+    let zf = "SYNTHETIC. Nikon Zf weight: 680 g";
+    let validated = validate_excerpt(
+        &subject_fact(
+            "nikon-zf",
+            "synthetic-nikon",
+            Predicate::Weight,
+            Scalar::Number(680.0),
+            Unit::Gram,
+            "Nikon Zf weight: 680 g",
+        ),
+        zf,
+    )
+    .expect("the Zf row names the subject model");
+    assert_eq!(
+        validated.attribution,
+        SubjectAttribution::Confirmed,
+        "an alphabetic model named exactly is confirmed, not merely brand-only"
+    );
+    let error = validate_excerpt(
+        &subject_fact(
+            "nikon-zf",
+            "synthetic-nikon",
+            Predicate::Weight,
+            Scalar::Number(680.0),
+            Unit::Gram,
+            "Nikon Z9 weight: 680 g",
+        ),
+        "SYNTHETIC. Nikon Z9 weight: 680 g",
+    )
+    .err();
+    assert!(
+        matches!(error, Some(ExcerptError::WrongSubject { .. })),
+        "a Z9 row is not the Zf, got {error:?}"
+    );
+}
+
+#[test]
+fn rejects_a_comparison_without_the_brand() {
+    let row = "SYNTHETIC. a6700 and ZV-E10 weight: 680 g";
+    let error = validate_excerpt(
+        &a6700_fact(
+            Predicate::Weight,
+            Scalar::Number(680.0),
+            Unit::Gram,
+            "a6700 and ZV-E10 weight: 680 g",
+        ),
+        row,
+    )
+    .err();
+    assert!(
+        matches!(error, Some(ExcerptError::WrongSubject { .. })),
+        "a comparison row cannot confirm the subject just because it omits the brand, got {error:?}"
+    );
+
+    let alone = "SYNTHETIC. a6700 weight: 680 g";
+    let validated = validate_excerpt(
+        &a6700_fact(
+            Predicate::Weight,
+            Scalar::Number(680.0),
+            Unit::Gram,
+            "a6700 weight: 680 g",
+        ),
+        alone,
+    )
+    .expect("the subject model alone confirms");
+    assert_eq!(validated.attribution, SubjectAttribution::Confirmed);
+}
