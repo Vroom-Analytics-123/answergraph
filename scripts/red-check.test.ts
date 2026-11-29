@@ -120,6 +120,52 @@ async function checkIntegration(t: TestContext, options: { secondFails: boolean 
   return { status: result.status, output: result.stdout + result.stderr, proof };
 }
 
+async function checkPackageReplay(t: TestContext) {
+  await import('./red-check.ts');
+  const root = mkdtempSync(`${tmpdir()}/answergraph-package-`);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  git('init', '-b', 'main');
+  git('config', 'user.name', 'Test Fixture');
+  git('config', 'user.email', 'fixture@example.invalid');
+  mkdirSync(`${root}/scripts`);
+  mkdirSync(`${root}/tdd`);
+  mkdirSync(`${root}/crates/core/src`, { recursive: true });
+  mkdirSync(`${root}/crates/core/tests`, { recursive: true });
+  writeFileSync(`${root}/package.json`, '{"type":"module"}');
+  writeFileSync(`${root}/.gitignore`, '.reports/\ntarget/\n');
+  for (const name of ['reports.ts', 'run-suite.ts']) copyFileSync(resolve('scripts', name), `${root}/scripts/${name}`);
+  writeFileSync(`${root}/Cargo.toml`, '[workspace]\nmembers = ["crates/core"]\nresolver = "3"\n');
+  writeFileSync(`${root}/crates/core/Cargo.toml`, '[package]\nname = "red-fixture"\nversion = "0.1.0"\nedition = "2024"\n');
+  writeFileSync(`${root}/crates/core/src/lib.rs`, '');
+  execFileSync('cargo', ['generate-lockfile', '--offline'], { cwd: root });
+
+  const commit = (message: string) => { git('add', '.'); git('commit', '-m', message); return git('rev-parse', 'HEAD'); };
+  const base = commit('bootstrap package replay');
+  const alpha = '#[test] fn alpha_fails_on_missing_api() { assert_eq!(missing_alpha(), 7); }\n';
+  const zulu = '#[test] fn zulu_fails_on_missing_api() { assert_eq!(missing_zulu(), 7); }\n';
+  writeFileSync(`${root}/crates/core/tests/alpha.rs`, alpha);
+  writeFileSync(`${root}/crates/core/tests/zulu.rs`, zulu);
+  const red = commit('test(9.1): package targets [red]');
+  const cases = [
+    { suite: 'cargo', file: 'crates/core/tests/alpha.rs', name: 'alpha_fails_on_missing_api', failure: { kind: 'missing-api', code: 'E0425', api: 'missing_alpha' } },
+    { suite: 'cargo', file: 'crates/core/tests/zulu.rs', name: 'zulu_fails_on_missing_api', failure: { kind: 'missing-api', code: 'E0425', api: 'missing_zulu' } },
+  ];
+  writeFileSync(`${root}/tdd/9.1.json`, JSON.stringify({ base, red, command: ['cargo', 'test', '-p', 'red-fixture'], cases }));
+  writeFileSync(`${root}/crates/core/tests/alpha.rs`, `${alpha}fn missing_alpha() -> u32 { 7 }\n`);
+  writeFileSync(`${root}/crates/core/tests/zulu.rs`, `${zulu}fn missing_zulu() -> u32 { 7 }\n`);
+  const sha = commit('feat(9.1): working package targets');
+
+  const { NODE_TEST_CONTEXT: _context, ...env } = process.env;
+  spawnSync(process.execPath, ['scripts/run-suite.ts', 'cargo'], { cwd: root, env: { ...env, CARGO_NET_OFFLINE: 'true' } });
+  for (const suite of ['node', 'e2e']) writeFileSync(`${root}/.reports/current/${suite}.json`, JSON.stringify({ suite, sha, dirty: false, command: 'fixture captured report', exitCode: 0, durationMs: 1, tests: [] }));
+  // One job makes the package build stop after the first failing target, as it does on a slow runner.
+  const result = spawnSync(process.execPath, [script, '9.1'], { cwd: root, encoding: 'utf8', env: { ...env, CARGO_BUILD_JOBS: '1', CARGO_NET_OFFLINE: 'true' } });
+  const proofPath = `${root}/.reports/9.1/red.json`;
+  const proof = existsSync(proofPath) ? JSON.parse(readFileSync(proofPath, 'utf8')) : undefined;
+  return { status: result.status, output: result.stdout + result.stderr, proof };
+}
+
 test('rejects an unsupported integration-test path shape', () => {
   assert.deepEqual(integrationTarget('crates/core/tests/fact_schema.rs'), { manifestPath: 'crates/core/Cargo.toml', testName: 'fact_schema' });
   assert.throws(() => integrationTarget('crates/core/src/lib.rs'), /crates\/<crate>\/tests\/<name>\.rs/);
@@ -136,6 +182,15 @@ test('accepts a declared missing-API target omitted from the initial workspace r
   assert.equal(run.dirty, false);
   assert.match(run.command, /--manifest-path crates\/other\/Cargo\.toml --test second --no-run --locked/);
   assert.ok(run.diagnostics.some((diagnostic: { message: string }) => diagnostic.message.includes('missing_second')));
+});
+
+test('verifies a declared package target the aborted build never reached', async (t) => {
+  const result = await checkPackageReplay(t);
+  assert.equal(result.status, 0, result.output);
+  assert.match(result.output, /verified red/i);
+  assert.match(result.output, /Supplementary target runs: crates\/core\/tests\/(alpha|zulu)\.rs \(exit 101\)/);
+  assert.equal(result.proof.replay.supplementary.length, 1, 'the target the shared build skipped is compiled alone');
+  assert.equal(result.proof.replay.supplementary[0].dirty, false);
 });
 
 test('rejects a declared target that compiles even when another target is red', async (t) => {

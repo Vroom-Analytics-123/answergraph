@@ -139,6 +139,22 @@ function replayPackage(story: string, checkout: string, red: string, replay: { p
   const body = (name: string) => output.split(`---- ${name} stdout ----`)[1]?.split(/\n---- .* stdout ----|\nfailures:\n/)[0] ?? '';
   const declaredNames = new Set(cases.map((declared: any) => declared.name));
   const failures: string[] = [];
+  // A package build stops at the first target that fails to compile, so a declared target may
+  // never be reached. Compile that target alone, as the workspace report path does.
+  const supplementary = new Map<string, SupplementaryRun>();
+  const targetDiagnostics = (file: string): Diagnostic[] => {
+    const own = diagnostics.filter(diagnostic => diagnostic.file === file);
+    if (own.length || !/^crates\/[^/]+\/tests\/[^/]+\.rs$/.test(file)) return own;
+    let run = supplementary.get(file);
+    if (!run) {
+      run = supplementaryTarget(checkout, file, red);
+      for (const diagnostic of run.diagnostics) {
+        if (!cases.some((candidate: any) => matchesDiagnostic(candidate, diagnostic))) throw new Error(`Undeclared compiler error in ${file}: ${diagnostic.message}`);
+      }
+      supplementary.set(file, run);
+    }
+    return run.diagnostics;
+  };
   for (const declared of cases) {
     // 1. Head: the case must exist exactly once and pass there, whatever happens at red.
     const atHead = headTests.filter(test => test.file === declared.file && test.name === declared.name);
@@ -146,7 +162,7 @@ function replayPackage(story: string, checkout: string, red: string, replay: { p
     // 2. Red: a case that did not build is red only by its own declared missing API in its file.
     // Every diagnostic in that file must be declared; one matching error excuses nothing.
     if (!status.has(declared.name)) {
-      const own = diagnostics.filter(diagnostic => diagnostic.file === declared.file);
+      const own = targetDiagnostics(declared.file);
       const matched = own.some(diagnostic => matchesDiagnostic(declared, diagnostic));
       if (matched && own.every(diagnostic => cases.some((candidate: any) => matchesDiagnostic(candidate, diagnostic)))) continue;
       throw new Error(`Declared case did not fail at red by its declared missing API alone: ${declared.name}`);
@@ -163,9 +179,10 @@ function replayPackage(story: string, checkout: string, red: string, replay: { p
     if (!cases.some((declared: any) => matchesDiagnostic(declared, diagnostic))) failures.push(`undeclared compiler error ${diagnostic.code} in ${diagnostic.file}: ${diagnostic.message}`);
   }
   if (failures.length) throw new Error(`Undeclared failures at red: ${failures.join('; ')}`);
+  const supplement = supplementary.size ? ` Supplementary target runs: ${[...supplementary.values()].map(run => `${run.file} (exit ${run.exitCode})`).join('; ')}.` : '';
   return {
-    summary: `Package ${replay.package} at red ${red}: exit ${result.status}, ${status.size} cases run; ${cases.length} declared cases failed for their stated reason and pass at the verified head.`,
-    run: { package: replay.package, command: `cargo ${command.join(' ')}`, exitCode: result.status, sha, dirty, diagnostics, tests: [...status].map(([name, result]) => ({ name, result })) },
+    summary: `Package ${replay.package} at red ${red}: exit ${result.status}, ${status.size} cases run; ${cases.length} declared cases failed for their stated reason and pass at the verified head.${supplement}`,
+    run: { package: replay.package, command: `cargo ${command.join(' ')}`, exitCode: result.status, sha, dirty, diagnostics, tests: [...status].map(([name, result]) => ({ name, result })), supplementary: [...supplementary.values()] },
   };
 }
 
