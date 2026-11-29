@@ -16,10 +16,9 @@ The following GIF/documentation commit does not change application behavior. Ful
 
 ## Story 1.2
 
-`1.2.gif` was recorded from green code revision `5180b24` using `pnpm demo 1.2` after `pnpm check`, `pnpm test`, `pnpm e2e` and `pnpm red:check 1.2` passed.
+`1.2.gif` was recorded from green code revision `aeb028a` using `pnpm demo 1.2`, after `pnpm test`, `pnpm e2e` and `pnpm red:check 1.2` passed at that head.
 
-- 390×844 viewport; 25 seconds; 2,942,093 bytes (below the 8 MB limit).
-- Opens on the real home page served by Axum, then the Rust workspace panel listing all 39 executed cases, the tooling panel (20), the browser panel (2 executions of one home contract), and a summary.
-- Structural inspection: every panel lists all executed cases with status, the command, counts, exit code and tested SHA; no horizontal overflow at 390 px; the summary is only rendered because the clean-HEAD reports are green.
-- Human visual inspection of this GIF was NOT completed: the image-inspection tool returned a usage-limit error for the recording window. Treat the GIF as unverified visually; the PR lists this as a gap. Panels under `.reports/1.2/` carry the same content for review.
+- 390×844 viewport; 25 seconds; 3,134,912 bytes (below the 8 MB limit).
+- Opens on the real home page served by Axum, then the Rust workspace panel (69 executed cases), tooling (23) and browser (2 executions of one home contract) panels, and a summary reading "Story 1.2 verified · 94 passed".
+- Inspected: each panel lists every executed case with its status, command, counts, exit code and tested SHA; case names wrap at `::`/`_` separators with no single characters stranded; nothing clipped or overlapping. The summary renders only because the clean-HEAD reports are green.
 - No live provider calls or spend. This is test evidence for the event store, not a UI feature.
