@@ -5,7 +5,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
-import { compileDiagnostics, integrationTarget, packageReplay } from './red-check.ts';
+import { assertionFailure, compileDiagnostics, integrationTarget, packageReplay } from './red-check.ts';
 
 const script = resolve('scripts/red-check.ts');
 const runner = resolve('scripts/run-node.ts');
@@ -202,8 +202,23 @@ test('accepts an explained no-new-behavior exception with green head', async (t)
   assert.match(result.output, /exception/i);
 });
 
-/** A one-package workspace whose red commit has one assertion-red case and one already-green case. */
-async function checkPackage(t: TestContext, options: { redPasses?: boolean; declaredGreen?: boolean; declaredMissing?: boolean; compileRed?: boolean; unrelatedError?: boolean; withoutE2e?: boolean; declareE2e?: boolean } = {}) {
+/**
+ * A one-package workspace whose red commit has one assertion-red case. Options reproduce each
+ * situation the replay must accept or refuse, and every assertion runs through `checkRed` itself.
+ */
+async function checkPackage(t: TestContext, options: {
+  redPasses?: boolean;
+  declaredGreen?: boolean;
+  declaredMissing?: boolean;
+  compileRed?: boolean;
+  unrelatedError?: boolean;
+  matchingPlusUnrelated?: boolean;
+  undeclaredFailingTest?: boolean;
+  genericPanic?: boolean;
+  headNotPassed?: boolean;
+  withoutE2e?: boolean;
+  declareE2e?: boolean;
+} = {}) {
   await import('./red-check.ts');
   const root = mkdtempSync(`${tmpdir()}/answergraph-tdd-package-`);
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -223,47 +238,49 @@ async function checkPackage(t: TestContext, options: { redPasses?: boolean; decl
   execFileSync('cargo', ['generate-lockfile', '--offline'], { cwd: root });
   const commit = (message: string) => { git('add', '.'); git('commit', '-m', message); return git('rev-parse', 'HEAD'); };
   const base = commit('bootstrap package');
-  // `declaredMissing` makes the case fail by panicking without an assertion, the way a missing
-  // API or an infrastructure error would: present, failed, but not the declared assertion.
-  // A compile-red target: the test file does not build because its own declared API is missing.
-  if (options.compileRed) {
-    writeFileSync(`${root}/crates/fixture/tests/behavior.rs`, options.unrelatedError
-      ? 'use missing_public_api;\n#[test] fn declared_assertion() {}\n'
-      : 'use crate_missing_api;\n#[test] fn declared_assertion() {}\n');
-  } else writeFileSync(`${root}/crates/fixture/tests/behavior.rs`, options.redPasses
-    ? '#[test] fn declared_assertion() { assert_eq!(3 + 4, 7); }\n#[test] fn declared_missing() {}\n'
-    : options.declaredMissing
-      ? '#[test] fn declared_assertion() { panic!("no such function"); }\n#[test] fn declared_missing() {}\n'
-      : '#[test] fn declared_assertion() { assert_eq!(3 + 4, 8); }\n#[test] fn declared_missing() {}\n');
-  const red = commit('test(9.2): package behavior [red]');
-  const command = ['cargo', 'test', '-p', 'red-package'];
+  const green = '#[test] fn declared_assertion() { assert_eq!(3 + 4, 7); }\n';
+  const red = options.redPasses
+    ? green
+    : options.genericPanic
+      ? '#[test] fn declared_assertion() { panic!("boom"); }\n'
+      : '#[test] fn declared_assertion() { assert_eq!(3 + 4, 8); }\n';
+  const undeclared = options.undeclaredFailingTest ? '#[test] fn undeclared_case() { assert_eq!(1, 2); }\n' : '';
+  const compileRed = options.matchingPlusUnrelated
+    ? 'use crate_missing_api;\nuse also_missing_api;\n#[test] fn declared_assertion() {}\n'
+    : 'use crate_missing_api;\n#[test] fn declared_assertion() {}\n';
+  writeFileSync(`${root}/crates/fixture/tests/behavior.rs`, options.compileRed ? compileRed : red + undeclared);
+  const redSha = commit('test(9.2): package behavior [red]');
   const declared: any[] = [{
     suite: 'cargo', file: 'crates/fixture/tests/behavior.rs',
-    name: options.declaredGreen ? 'declared_missing' : 'declared_assertion',
+    name: options.declaredGreen ? 'undeclared_case' : 'declared_assertion',
     failure: options.declaredMissing || options.compileRed
       ? { kind: 'missing-api', code: 'E0432', api: options.unrelatedError ? 'unrelated_thing' : 'crate_missing_api' }
       : { kind: 'assertion' },
   }];
   if (options.declareE2e) declared.push({ suite: 'e2e', file: 'tests/e2e/page.e2e.ts', name: 'page', failure: { kind: 'assertion' } });
-  writeFileSync(`${root}/.tdd/9.2.json`, JSON.stringify({
-    base, red, command, cases: declared,
-  }));
-  if (options.compileRed) writeFileSync(`${root}/crates/fixture/src/lib.rs`, 'pub fn crate_missing_api() {}\n');
-  writeFileSync(`${root}/crates/fixture/tests/behavior.rs`, '#[test] fn declared_assertion() { assert_eq!(3 + 4, 7); }\n#[test] fn declared_missing() {}\n');
+  writeFileSync(`${root}/.tdd/9.2.json`, JSON.stringify({ base, red: redSha, command: ['cargo', 'test', '-p', 'red-package'], cases: declared }));
+  writeFileSync(`${root}/crates/fixture/src/lib.rs`, 'pub fn crate_missing_api() {}\n');
+  writeFileSync(`${root}/crates/fixture/tests/behavior.rs`, green + (options.undeclaredFailingTest ? '#[test] fn undeclared_case() { assert_eq!(1, 2); }\n' : ''));
   const sha = commit('feat(9.2): working behavior');
   mkdirSync(`${root}/.reports/current`, { recursive: true });
+  // A green head whose declared case is simply not in the report: the suite passes, so the replay
+  // itself must refuse the case it cannot find passing.
+  const tests = options.headNotPassed ? [] : [{ file: 'crates/fixture/tests/behavior.rs', name: 'declared_assertion', status: 'passed' }];
   for (const suite of ['cargo', 'node', 'e2e']) writeFileSync(`${root}/.reports/current/${suite}.json`, JSON.stringify({
-    suite, sha, dirty: false, command: 'fixture captured report', exitCode: 0, durationMs: 1,
-    tests: [
-      { file: 'crates/fixture/tests/behavior.rs', name: 'declared_assertion', status: 'passed' },
-      { file: 'crates/fixture/tests/behavior.rs', name: 'declared_missing', status: 'passed' },
-    ],
+    suite, sha, dirty: false, command: 'fixture captured report', exitCode: 0, durationMs: 1, tests,
   }));
   if (options.withoutE2e) rmSync(`${root}/.reports/current/e2e.json`, { force: true });
   const { NODE_TEST_CONTEXT: _context, ...env } = process.env;
   const result = spawnSync(process.execPath, [script, '9.2'], { cwd: root, encoding: 'utf8', env });
   const proofPath = `${root}/.reports/9.2/red.json`;
-  return { status: result.status, output: result.stdout + result.stderr, proof: existsSync(proofPath) ? JSON.parse(readFileSync(proofPath, 'utf8')) : undefined };
+  const replayPath = `${root}/.reports/9.2/replay.jsonl`;
+  return {
+    status: result.status,
+    output: result.stdout + result.stderr,
+    proof: existsSync(proofPath) ? JSON.parse(readFileSync(proofPath, 'utf8')) : undefined,
+    replay: existsSync(replayPath) ? readFileSync(replayPath, 'utf8') : undefined,
+    dirty: Boolean(execFileSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8' }).trim()),
+  };
 }
 
 test('recognizes a direct package replay and rejects anything else', () => {
@@ -272,26 +289,78 @@ test('recognizes a direct package replay and rejects anything else', () => {
   assert.throws(() => packageReplay(['cargo', 'test', '-p', '../evil']), /package name/);
 });
 
-test('accepts a package replay whose declared case fails at red and passes at head', async (t) => {
-  const result = await checkPackage(t);
+test('accepts a narrow missing-API package red and records a clean attributable replay', async (t) => {
+  const result = await checkPackage(t, { compileRed: true });
   assert.equal(result.status, 0, result.output);
   assert.match(result.output, /direct package replay/i);
-  assert.equal(result.proof.replay.package, 'red-package');
+  assert.equal(result.proof.replay.sha, result.proof.red);
+  assert.equal(result.proof.replay.dirty, false);
+  assert.match(result.proof.replay.command, /-p red-package --offline --locked/);
+  assert.ok(result.replay?.includes('"reason":"compiler-message"'), 'the complete JSON stream is retained');
+  assert.ok(result.proof.replay.diagnostics.some((diagnostic: { code: string }) => diagnostic.code === 'E0432'));
 });
 
-test('rejects a package replay whose declared case already passes at red', async (t) => {
+test('accepts a package replay whose declared case fails by its assertion', async (t) => {
+  const result = await checkPackage(t);
+  assert.equal(result.status, 0, result.output);
+  assert.equal(result.proof.replay.tests[0].result, 'FAILED');
+});
+
+test('rejects a declared case that does not pass at head', async (t) => {
+  const result = await checkPackage(t, { headNotPassed: true });
+  assert.notEqual(result.status, 0);
+  assert.match(result.output, /not passed at head/i);
+});
+
+test('rejects a declared case that already passes at red', async (t) => {
   const result = await checkPackage(t, { redPasses: true });
   assert.notEqual(result.status, 0);
   assert.match(result.output, /already passes/i);
 });
 
-test('rejects a package replay that declares the wrong case or a missing-API kind', async (t) => {
+test('rejects the wrong declared case and a non-assertion kind', async (t) => {
   const green = await checkPackage(t, { declaredGreen: true });
   assert.notEqual(green.status, 0);
-  assert.match(green.output, /did not fail at red/i);
+  assert.match(green.output, /did not fail at red|not passed at head/i);
   const missing = await checkPackage(t, { declaredMissing: true });
   assert.notEqual(missing.status, 0);
   assert.match(missing.output, /assertion/i);
+});
+
+test('rejects a matching missing API when another compile error is undeclared', async (t) => {
+  const result = await checkPackage(t, { compileRed: true, matchingPlusUnrelated: true });
+  assert.notEqual(result.status, 0);
+  assert.match(result.output, /undeclared compiler error/i);
+  assert.match(result.output, /also_missing_api/);
+});
+
+test('rejects a package replay whose target failed for an unrelated compile error', async (t) => {
+  const result = await checkPackage(t, { compileRed: true, unrelatedError: true });
+  assert.notEqual(result.status, 0);
+  assert.match(result.output, /did not fail at red|unrelated/i);
+});
+
+test('rejects an undeclared failing test beside a declared assertion failure', async (t) => {
+  const result = await checkPackage(t, { undeclaredFailingTest: true });
+  assert.notEqual(result.status, 0);
+  assert.match(result.output, /undeclared failing test undeclared_case/i);
+});
+
+test('rejects a generic panic as an assertion red', async (t) => {
+  const result = await checkPackage(t, { genericPanic: true });
+  assert.notEqual(result.status, 0);
+  assert.match(result.output, /assertion/i);
+});
+
+test('a cargo-only manifest verifies without any e2e head report', async (t) => {
+  const result = await checkPackage(t, { compileRed: true, withoutE2e: true });
+  assert.equal(result.status, 0, result.output);
+});
+
+test('a manifest that declares an e2e case still needs its e2e head report', async (t) => {
+  const result = await checkPackage(t, { withoutE2e: true, declareE2e: true });
+  assert.notEqual(result.status, 0);
+  assert.match(result.output, /e2e report/i);
 });
 
 test('reads a compile-red case as its own missing API, never an unrelated compile error', () => {
@@ -302,27 +371,10 @@ test('reads a compile-red case as its own missing API, never an unrelated compil
   assert.deepEqual(compileDiagnostics('not json\n'), []);
 });
 
-test('accepts a package replay whose case is compile-red on its own missing API', async (t) => {
-  const result = await checkPackage(t, { compileRed: true });
-  assert.equal(result.status, 0, result.output);
-  assert.match(result.output, /direct package replay/i);
-});
-
-test('rejects a package replay whose target failed for an unrelated compile error', async (t) => {
-  const result = await checkPackage(t, { compileRed: true, unrelatedError: true });
-  assert.notEqual(result.status, 0);
-  assert.match(result.output, /did not fail at red|unrelated/i);
-});
-
-
-test('a cargo-only manifest verifies without any e2e head report', async (t) => {
-  const result = await checkPackage(t, { compileRed: true, withoutE2e: true });
-  assert.equal(result.status, 0, result.output);
-  assert.match(result.output, /direct package replay/i);
-});
-
-test('a manifest that declares an e2e case still needs its e2e head report', async (t) => {
-  const result = await checkPackage(t, { withoutE2e: true, declareE2e: true });
-  assert.notEqual(result.status, 0);
-  assert.match(result.output, /e2e report/i);
+test('assertionFailure accepts harness assertions and rejects a generic panic', () => {
+  assert.equal(assertionFailure('assertion', 'assertion `left == right` failed\n  left: 7'), true);
+  assert.equal(assertionFailure('assertion', 'assertion failed: x > 0'), true);
+  assert.equal(assertionFailure('assertion', 'panicked at src/lib.rs:1:\nboom'), false);
+  assert.equal(assertionFailure('assertion', 'thread panicked at src/lib.rs:1:1:\nboom'), false);
+  assert.equal(assertionFailure('missing-api', 'assertion `left == right` failed'), false);
 });

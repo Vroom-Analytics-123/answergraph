@@ -789,10 +789,22 @@ fn validate_object(
         }
     }
     let properties = schema.get("properties").and_then(Value::as_object);
-    if schema.get("additionalProperties").and_then(Value::as_bool) == Some(false) {
-        for key in object.keys() {
-            if properties.is_none_or(|properties| !properties.contains_key(key)) {
-                return Err("schema_violation: unexpected key".to_owned());
+    let declared = |key: &String| properties.is_some_and(|properties| properties.contains_key(key));
+    // `additionalProperties` applies to every key not in `properties`: `false` forbids it and a
+    // subschema constrains it. Any other value is not a shape this validator implements.
+    match schema.get("additionalProperties") {
+        None => {}
+        Some(Value::Bool(false)) => {
+            if let Some(key) = object.keys().find(|key| !declared(key)) {
+                return Err(format!("schema_violation: unexpected key {key}"));
+            }
+        }
+        Some(Value::Bool(true)) => {}
+        Some(additional) => {
+            for (key, item) in object.iter().filter(|(key, _)| !declared(key)) {
+                validate_at(item, additional, root, depth + 1).map_err(|error| {
+                    format!("schema_violation: additional property {key}: {error}")
+                })?;
             }
         }
     }
