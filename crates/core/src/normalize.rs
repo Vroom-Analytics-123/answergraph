@@ -63,8 +63,12 @@ pub fn normalize_quantity(
     let canonical = unit
         .convert(value, spec.canonical_unit)
         .ok_or(NormalizeError::Unit { predicate, unit })?;
+    let rounded = round_to(canonical, spec.precision);
+    if !rounded.is_finite() {
+        return Err(NormalizeError::NonFinite);
+    }
     Ok(Quantity {
-        value: round_to(canonical, spec.precision),
+        value: rounded,
         unit: spec.canonical_unit,
     })
 }
@@ -125,10 +129,11 @@ impl Money {
         if amount < 0.0 {
             return Err(NormalizeError::Negative);
         }
-        Ok(Self {
-            amount: round_to(amount, currency.decimals()),
-            currency,
-        })
+        let amount = round_to(amount, currency.decimals());
+        if !amount.is_finite() {
+            return Err(NormalizeError::NonFinite);
+        }
+        Ok(Self { amount, currency })
     }
 
     /// Accepts `$999.99`, `999.99 USD`, `USD 999.99` and a bare decimal as USD.
@@ -176,7 +181,47 @@ impl Money {
 }
 
 fn parse_amount(text: &str) -> Result<f64, NormalizeError> {
-    text.replace(',', "")
-        .parse()
-        .map_err(|_| NormalizeError::Money(text.into()))
+    let text = text.trim();
+    let invalid = || NormalizeError::Money(text.into());
+    if text.is_empty() {
+        return Err(invalid());
+    }
+
+    let (integer, fraction) = match text.split_once('.') {
+        Some((integer, fraction)) => {
+            if fraction.is_empty() || !fraction.bytes().all(|byte| byte.is_ascii_digit()) {
+                return Err(invalid());
+            }
+            (integer, Some(fraction))
+        }
+        None => (text, None),
+    };
+
+    let (first, grouped) = match integer.split_once(',') {
+        Some((first, rest)) => (first, Some(rest)),
+        None => (integer, None),
+    };
+    if first.is_empty() || !first.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Err(invalid());
+    }
+    if let Some(rest) = grouped {
+        if first.len() > 3 {
+            return Err(invalid());
+        }
+        for group in rest.split(',') {
+            if group.len() != 3 || !group.bytes().all(|byte| byte.is_ascii_digit()) {
+                return Err(invalid());
+            }
+        }
+    }
+
+    let mut normalized = String::from(first);
+    if let Some(rest) = grouped {
+        normalized.push_str(&rest.replace(',', ""));
+    }
+    if let Some(fraction) = fraction {
+        normalized.push('.');
+        normalized.push_str(fraction);
+    }
+    normalized.parse().map_err(|_| invalid())
 }
