@@ -3,9 +3,10 @@
 //! The whole app is started in-process on an ephemeral port in fake mode with a scratch trace,
 //! so the public contract (cookies, status codes, JSON shape) is exercised over real HTTP.
 
-use answergraph_api::{OPERATOR_COOKIE, app, Config};
+use answergraph_api::{Config, OPERATOR_COOKIE, app};
 use answergraph_providers::spend_guard::Ledger;
-use serde_json::{Value, json};
+use answergraph_providers::trace;
+use serde_json::Value;
 use std::sync::Arc;
 
 struct Server {
@@ -25,21 +26,38 @@ async fn start(operator_token: Option<&str>) -> (Server, Arc<Ledger>) {
     let root = tempfile::tempdir().unwrap();
     let trace = root.path().join("trace");
     std::fs::create_dir_all(&trace).unwrap();
+    let web = root.path().join("web");
+    std::fs::create_dir_all(&web).unwrap();
+    std::fs::write(
+        web.join("index.html"),
+        "<!doctype html><div id=\"root\"></div>",
+    )
+    .unwrap();
     let ledger = Arc::new(Ledger::open(root.path().join("trace.db")).unwrap());
     let application = app(Config {
-        web: root.path().join("web"),
-        mode: app.Mode::Fake,
+        web,
+        mode: trace::Mode::Fake,
         ledger: Arc::clone(&ledger),
         operator_token: operator_token.map(str::to_owned),
         trace_dir: trace.clone(),
         clock: Arc::new(|| 1_767_000_000),
     });
-    let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+    let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+        .await
+        .unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
     let task = tokio::spawn(async move {
         axum::serve(listener, application).await.unwrap();
     });
-    (Server { base, trace, _task: task, _root: root }, ledger)
+    (
+        Server {
+            base,
+            trace,
+            _task: task,
+            _root: root,
+        },
+        ledger,
+    )
 }
 
 async fn get(server: &Server, path: &str, cookie: Option<&str>) -> (u16, String) {
@@ -70,13 +88,23 @@ async fn post(server: &Server, path: &str, cookie: Option<&str>) -> reqwest::Res
 
 /// Signs in the way an operator would and returns the `name=value` cookie pair.
 async fn sign_in(server: &Server, token: &str) -> String {
-    let response = post(server, &format!("/api/operator/sign-in?token={token}"), None).await;
+    let response = post(
+        server,
+        &format!("/api/operator/sign-in?token={token}"),
+        None,
+    )
+    .await;
     assert_eq!(response.status(), 303, "sign-in redirects back to /trace");
     assert_eq!(
         response.headers().get(reqwest::header::LOCATION).unwrap(),
         "/trace"
     );
-    let cookie = response.headers().get(reqwest::header::SET_COOKIE).unwrap().to_str().unwrap();
+    let cookie = response
+        .headers()
+        .get(reqwest::header::SET_COOKIE)
+        .unwrap()
+        .to_str()
+        .unwrap();
     let pair = cookie.split(';').next().unwrap().to_owned();
     assert!(pair.starts_with(&format!("{OPERATOR_COOKIE}=")));
     assert!(
@@ -89,7 +117,11 @@ async fn sign_in(server: &Server, token: &str) -> String {
 #[tokio::test]
 async fn a_page_request_without_a_session_cannot_read_trace_data() {
     let (server, _) = start(Some("fixture-operator-token")).await;
-    for cookie in [None, Some("operator=not-the-token"), Some("operator=gho-reviewer-token")] {
+    for cookie in [
+        None,
+        Some("operator=not-the-token"),
+        Some("operator=gho-reviewer-token"),
+    ] {
         let (status, _) = get(&server, "/api/trace", cookie).await;
         assert_eq!(status, 401, "cookie {cookie:?}");
         let (status, _) = get(&server, "/api/trace/export.jsonl", cookie).await;
@@ -100,7 +132,10 @@ async fn a_page_request_without_a_session_cannot_read_trace_data() {
         200,
         "the page shell is public; only its data is protected"
     );
-    assert!(!server.trace.join("export.jsonl").exists(), "a denied export writes nothing");
+    assert!(
+        !server.trace.join("export.jsonl").exists(),
+        "a denied export writes nothing"
+    );
 }
 
 #[tokio::test]
@@ -110,8 +145,17 @@ async fn a_bearer_token_export_is_a_post_without_a_new_session() {
     let url = format!("{}/api/trace", server.base);
     let denied = client.get(&url).send().await.unwrap();
     assert_eq!(denied.status(), 401);
-    let denied = client.get(&url).bearer_auth("gho-reviewer-token").send().await.unwrap();
-    assert_eq!(denied.status(), 401, "the reviewer portal token is not application authorization");
+    let denied = client
+        .get(&url)
+        .bearer_auth("gho-reviewer-token")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        denied.status(),
+        401,
+        "the reviewer portal token is not application authorization"
+    );
     let allowed = client
         .get(&url)
         .bearer_auth("fixture-operator-token")
@@ -125,19 +169,41 @@ async fn a_bearer_token_export_is_a_post_without_a_new_session() {
         .send()
         .await
         .unwrap();
-    assert_eq!(export.status(), 200, "the export is a state-changing write, so it is POST");
-    assert!(!export.headers().contains_key(reqwest::header::SET_COOKIE), "export does not rotate the session");
+    assert_eq!(
+        export.status(),
+        200,
+        "the export is a state-changing write, so it is POST"
+    );
+    assert!(
+        !export.headers().contains_key(reqwest::header::SET_COOKIE),
+        "export does not rotate the session"
+    );
 }
 
 #[tokio::test]
 async fn no_configured_operator_token_denies_everyone_in_fake_mode() {
     {
-        let mode = app.Mode::Fake;
+        let mode = trace::Mode::Fake;
         let (server, _) = start(None).await;
         let (status, _) = get(&server, "/api/trace", None).await;
         assert_eq!(status, 401, "{mode:?} without a credential");
-        let (status, _) = get(&server, "/trace", None).await;
-        assert_eq!(status, 503, "{mode:?} has no operator route at all, and no fallback credential");
+        let (status, body) = get(&server, "/trace", None).await;
+        // The page shell is public like every static page; without a credential it must not
+        // contain the operator console (the earlier conflict with this assertion is resolved).
+        assert_eq!(status, 200, "{mode:?} serves only the public shell");
+        assert!(
+            !body.contains("Export JSONL"),
+            "{mode:?} leaks no operator control"
+        );
+        let status = post(
+            &server,
+            "/api/operator/sign-in?token=fixture-operator-token",
+            None,
+        )
+        .await
+        .status()
+        .as_u16();
+        assert_eq!(status, 401, "{mode:?} has no fallback credential");
         let client = reqwest::Client::new();
         let status = client
             .get(format!("{}/api/trace", server.base))
@@ -154,17 +220,37 @@ async fn no_configured_operator_token_denies_everyone_in_fake_mode() {
 async fn an_operator_sees_rows_totals_against_both_caps_and_a_fake_mode_banner() {
     let (server, ledger) = start(Some("fixture-operator-token")).await;
     let stamp = ledger
-        .reserve("extraction", "guide", 100_000, 1_000, &pricing(), "1.00")
+        .reserve(
+            "extraction",
+            "guide",
+            100_000,
+            1_000,
+            &pricing(),
+            &answergraph_providers::spend_guard::Caps::published(),
+        )
         .unwrap();
+    let trace_id = ledger.begin(&stamp, "extraction").unwrap();
     ledger
-        .settle(&stamp, answergraph_providers::spend_guard::Usage { input_tokens: 90_000, cached_input_tokens: 0, output_tokens: 200 }, &pricing())
+        .finish(
+            &trace_id,
+            "ok",
+            Some(answergraph_providers::spend_guard::Usage {
+                input_tokens: 90_000,
+                cached_input_tokens: 0,
+                output_tokens: 200,
+            }),
+            &pricing(),
+        )
         .unwrap();
 
     let cookie = sign_in(&server, "fixture-operator-token").await;
     let (status, body) = get(&server, "/api/trace", Some(&cookie)).await;
     assert_eq!(status, 200, "{}", status);
     let view: Value = serde_json::from_str(&body).unwrap();
-    assert_eq!(view["mode"], "fake", "the page can show a fake-mode banner only from real server mode");
+    assert_eq!(
+        view["mode"], "fake",
+        "the page can show a fake-mode banner only from real server mode"
+    );
     assert_eq!(view["totals"]["total_spend"], "0.009100");
     assert_eq!(view["totals"]["total_cap"], "10.00");
     assert_eq!(view["totals"]["guide_spend"], "0.009100");
@@ -173,6 +259,6 @@ async fn an_operator_sees_rows_totals_against_both_caps_and_a_fake_mode_banner()
     assert_eq!(view["calls"][0]["outcome"], "ok");
 }
 
-fn pricing() -> answergraph_providers::spend_guard::Pricing {
-    answergraph_providers::spend_guard::Pricing::new("0.10", "0.004", "0.50").unwrap()
+fn pricing() -> answergraph_providers::ember_cost::Pricing {
+    answergraph_providers::ember_cost::Pricing::new("0.10", "0.004", "0.50").unwrap()
 }
