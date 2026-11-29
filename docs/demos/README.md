@@ -22,3 +22,13 @@ The following GIF/documentation commit does not change application behavior. Ful
 - Opens on the real home page served by Axum, then the Rust workspace panel (69 executed cases), tooling (23) and browser (2 executions of one home contract) panels, and a summary reading "Story 1.2 verified · 94 passed".
 - Inspected: each panel lists every executed case with its status, command, counts, exit code and tested SHA; case names wrap at `::`/`_` separators with no single characters stranded; nothing clipped or overlapping. The summary renders only because the clean-HEAD reports are green.
 - No live provider calls or spend. This is test evidence for the event store, not a UI feature.
+
+## Story 2.1
+
+`2.1.gif` was recorded from green code revision `9339ccb522858b0452dcd093dbaf505681267b0c` using `pnpm demo 2.1`, after `pnpm test`, `pnpm e2e` and `pnpm red:check 2.1` passed at that head.
+
+- 390×844 viewport; 23.26 seconds; 3,182,693 bytes (below the 8 MB limit).
+- Opens on the Rust workspace report panel (121 passed, 0 failed, 2 skipped; 123 executed cases, including the ignored live retriever and proxy-child cases), then the tooling panel (23 passed) and browser panel (2 executions of the home contract), and a summary reading "Story 2.1 verified · 146 passed".
+- Inspected: report panels are readable, case names wrap without overlap, and the summary renders only because the clean-HEAD reports are green. The 25-second clip shows representative cases; `pnpm pr:evidence 2.1` and the PR table enumerate every executed case, including the registry/retriever cases that sit below the visible fold.
+- The committed GIF was recorded at `9339ccb` before the final GIF/documentation commit. Full suites and red-check are rerun at the final PR head; the head evidence is in the PR table and CI artifact rather than re-recorded into the GIF.
+- No live acquisition, provider calls or spend. The curated URL/rights/correction human sanity-check gate remains open; every proposed registry entry is `Review::Proposed` with `Rights::Unknown` and unusable.
