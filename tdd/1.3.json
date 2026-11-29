@@ -34,7 +34,10 @@
       "failure": {
         "kind": "missing-api",
         "code": "E0432",
-        "api": "answergraph_providers::spend_guard"
+        "api": "answergraph_providers::spend_guard",
+        "diagnostics": [
+          { "code": "E0433", "api": "answergraph_providers::spend_guard" }
+        ]
       }
     },
     {
@@ -54,7 +57,12 @@
       "failure": {
         "kind": "missing-api",
         "code": "E0432",
-        "api": "answergraph_providers::ember_client"
+        "api": "answergraph_providers::ember_client",
+        "diagnostics": [
+          { "code": "E0432", "api": "answergraph_providers::spend_guard" },
+          { "code": "E0433", "api": "answergraph_providers::spend_guard" },
+          { "code": "E0433", "api": "answergraph_providers::ember_client" }
+        ]
       }
     },
     {

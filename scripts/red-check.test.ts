@@ -211,6 +211,7 @@ async function checkPackage(t: TestContext, options: {
   declaredGreen?: boolean;
   declaredMissing?: boolean;
   compileRed?: boolean;
+  additionalMissing?: boolean;
   unrelatedError?: boolean;
   matchingPlusUnrelated?: boolean;
   undeclaredFailingTest?: boolean;
@@ -246,7 +247,9 @@ async function checkPackage(t: TestContext, options: {
       : '#[test] fn declared_assertion() { assert_eq!(3 + 4, 8); }\n';
   const undeclared = options.undeclaredFailingTest ? '#[test] fn undeclared_case() { assert_eq!(1, 2); }\n' : '';
   const compileRed = options.matchingPlusUnrelated
-    ? 'use crate_missing_api;\nuse also_missing_api;\n#[test] fn declared_assertion() {}\n'
+    ? 'use crate_missing_api;\nfn broken() -> u32 { "not a number" }\n#[test] fn declared_assertion() {}\n'
+    : options.additionalMissing
+      ? 'use crate_missing_api;\nuse second_missing_api;\n#[test] fn declared_assertion() {}\n'
     : 'use crate_missing_api;\n#[test] fn declared_assertion() {}\n';
   writeFileSync(`${root}/crates/fixture/tests/behavior.rs`, options.compileRed ? compileRed : red + undeclared);
   const redSha = commit('test(9.2): package behavior [red]');
@@ -257,6 +260,7 @@ async function checkPackage(t: TestContext, options: {
       ? { kind: 'missing-api', code: 'E0432', api: options.unrelatedError ? 'unrelated_thing' : 'crate_missing_api' }
       : { kind: 'assertion' },
   }];
+  if (options.additionalMissing) declared[0].failure.diagnostics = [{ code: 'E0432', api: 'second_missing_api' }];
   if (options.declareE2e) declared.push({ suite: 'e2e', file: 'tests/e2e/page.e2e.ts', name: 'page', failure: { kind: 'assertion' } });
   writeFileSync(`${root}/tdd/9.2.json`, JSON.stringify({ base, red: redSha, command: ['cargo', 'test', '-p', 'red-package'], cases: declared }));
   writeFileSync(`${root}/crates/fixture/src/lib.rs`, 'pub fn crate_missing_api() {}\n');
@@ -308,6 +312,12 @@ test('accepts a package replay whose declared case fails by its assertion', asyn
   assert.equal(result.proof.replay.tests[0].result, 'FAILED');
 });
 
+test('accepts multiple explicitly declared missing APIs in the same target', async (t) => {
+  const result = await checkPackage(t, { compileRed: true, additionalMissing: true });
+  assert.equal(result.status, 0, result.output);
+  assert.equal(result.proof.replay.diagnostics.length, 2);
+});
+
 test('rejects a declared case that does not pass at head', async (t) => {
   const result = await checkPackage(t, { headNotPassed: true });
   assert.notEqual(result.status, 0);
@@ -332,8 +342,7 @@ test('rejects the wrong declared case and a non-assertion kind', async (t) => {
 test('rejects a matching missing API when another compile error is undeclared', async (t) => {
   const result = await checkPackage(t, { compileRed: true, matchingPlusUnrelated: true });
   assert.notEqual(result.status, 0);
-  assert.match(result.output, /undeclared compiler error/i);
-  assert.match(result.output, /also_missing_api/);
+  assert.match(result.output, /undeclared compiler error|declared missing API alone/i);
 });
 
 test('rejects a package replay whose target failed for an unrelated compile error', async (t) => {

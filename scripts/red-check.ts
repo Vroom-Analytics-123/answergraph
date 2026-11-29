@@ -13,12 +13,14 @@ import type { Diagnostic, SuiteReport, TestCase } from './reports.ts';
  */
 export function matchesDiagnostic(declared: any, diagnostic: Diagnostic): boolean {
   if (declared.suite !== 'cargo' || declared.failure.kind !== 'missing-api') return false;
-  if (!['E0425', 'E0432', 'E0433', 'E0599'].includes(declared.failure.code)) return false;
-  if (diagnostic.file !== declared.file || diagnostic.code !== declared.failure.code) return false;
-  const api: string = declared.failure.api;
-  const parent = api.split('::').slice(0, -1).join('::');
-  const name = api.split('::').at(-1);
-  return diagnostic.message.includes(`\`${api}\``) || Boolean(parent && name && diagnostic.message.includes(`\`${name}\` in \`${parent}\``));
+  if (diagnostic.file !== declared.file) return false;
+  // One target can reference multiple missing modules, each with an explicitly declared error.
+  return [declared.failure, ...(declared.failure.diagnostics ?? [])].some(({ code, api }) => {
+    if (!['E0425', 'E0432', 'E0433', 'E0599'].includes(code) || diagnostic.code !== code || typeof api !== 'string') return false;
+    const parent = api.split('::').slice(0, -1).join('::');
+    const name = api.split('::').at(-1);
+    return diagnostic.message.includes(`\`${api}\``) || Boolean(parent && name && diagnostic.message.includes(`\`${name}\` in \`${parent}\``));
+  });
 }
 
 export function integrationTarget(file: string): { manifestPath: string; testName: string } {
@@ -41,7 +43,7 @@ function supplementaryTarget(checkout: string, file: string, red: string): Suppl
   // The manifest may name the red by an abbreviated SHA; compare the commits, not the spellings.
   const expected = execFileSync("git", ["rev-parse", `${red}^{commit}`], { cwd: checkout, encoding: "utf8" }).trim();
   const dirty = Boolean(execFileSync('git', ['status', '--porcelain'], { cwd: checkout, encoding: 'utf8' }).trim());
-  if (sha !== red || dirty) throw new Error('Supplementary target run is not attributable to the clean red SHA.');
+  if (sha !== expected || dirty) throw new Error('Supplementary target run is not attributable to the clean red SHA.');
   const diagnostics = parseDiagnostics(result.stdout ?? '', checkout, packageDir);
   if (result.status !== 0 && !diagnostics.length) throw new Error(`Supplementary target ${file} failed without a declared missing-API diagnostic.`);
   return { file, command: `cargo ${command.join(' ')}`, sha, dirty, exitCode: result.status, diagnostics };
@@ -162,7 +164,7 @@ function replayPackage(story: string, checkout: string, red: string, replay: { p
   }
   if (failures.length) throw new Error(`Undeclared failures at red: ${failures.join('; ')}`);
   return {
-    summary: `Package ${replay.package}: exit ${result.status}, ${status.size} cases run; ${cases.length} declared cases failed for their stated reason and pass at head ${red}.`,
+    summary: `Package ${replay.package} at red ${red}: exit ${result.status}, ${status.size} cases run; ${cases.length} declared cases failed for their stated reason and pass at the verified head.`,
     run: { package: replay.package, command: `cargo ${command.join(' ')}`, exitCode: result.status, sha, dirty, diagnostics, tests: [...status].map(([name, result]) => ({ name, result })) },
   };
 }
