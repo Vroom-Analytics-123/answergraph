@@ -92,6 +92,8 @@ export function TracePage() {
             {load.view.calls.length === 0 ? (
               <p className="note">No attempts yet. Every provider request, refusal and retry appears here.</p>
             ) : (
+              <>
+              <p className="table-hint">Scroll the table horizontally to see every column.</p>
               <table>
                 <thead>
                   <tr>
@@ -116,6 +118,7 @@ export function TracePage() {
                   ))}
                 </tbody>
               </table>
+              </>
             )}
             <div className="actions">
               <button type="button" onClick={exportJsonl}>Export JSONL</button>
@@ -126,7 +129,7 @@ export function TracePage() {
         )}
       </section>
       <footer>
-        <span>Only real calls are traced. The export carries usage and trace ids, never prompt text.</span>
+        <span>Real requests are traced before use. Synthetic test attempts are labeled. Exports omit prompt text.</span>
         <a href="/">Home</a>
       </footer>
     </main>
