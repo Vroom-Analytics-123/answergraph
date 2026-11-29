@@ -41,7 +41,11 @@ export function checkRed(story: string) {
     if (result.error || result.status === null) throw new Error(`Red runner infrastructure failure: ${result.error?.message ?? result.signal}`);
     if (result.status === 0) throw new Error('Declared red tests already pass; they did not fail.');
     const redReports: SuiteReport[] = [...new Set<string>(manifest.cases.map((test: any) => test.suite))].map(suite => {
-      const path = join(checkout, '.reports/current', `${suite}.json`);
+      // A filtered run names its report <suite>-filtered.json; a full run names it <suite>.json.
+      // Cargo drops a bare trailing `cargo` filter, so only name filters count.
+      const cargoFiltered = command.includes('--') && command.slice(command.indexOf('--') + 1).some((part: string) => !part.startsWith('--'));
+      const filtered = command.length > 2 && (suite === 'node' || cargoFiltered) ? '-filtered' : '';
+      const path = join(checkout, '.reports/current', `${suite}${filtered}.json`);
       if (!existsSync(path)) throw new Error(`Red runner produced no ${suite} report: infrastructure or unrelated build failure.`);
       const report = readJson(path);
       if (report.sha !== manifest.red || report.dirty) throw new Error('Red report is not attributable to the clean red SHA.');

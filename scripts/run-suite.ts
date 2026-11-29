@@ -4,7 +4,7 @@ import { git, parseCargo, parsePlaywright } from './reports.ts';
 import type { Diagnostic, TestCase } from './reports.ts';
 
 const mode = process.argv[2];
-const filters = process.argv.slice(3);
+const filters = process.argv.slice(3).filter(part => !part.startsWith('--'));
 if (filters.length && mode !== 'cargo') throw new Error('Test filters apply to the cargo runner.');
 if (!['test', 'cargo', 'e2e'].includes(mode)) throw new Error('Usage: node scripts/run-suite.ts test|cargo|e2e');
 mkdirSync('.reports/current', { recursive: true });
