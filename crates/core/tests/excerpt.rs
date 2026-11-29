@@ -315,6 +315,52 @@ fn rejects_a_matching_value_from_another_predicates_clause() {
 }
 
 #[test]
+fn rejects_a_multiline_excerpt_whose_value_belongs_to_another_row() {
+    let rows = "SYNTHETIC.\nContinuous shooting: 10 fps\n4K video: 60 fps";
+    let burst = canon_fact(
+        Predicate::ContinuousFps,
+        Scalar::Number(10.0),
+        Unit::Fps,
+        "Continuous shooting: 10 fps",
+    );
+    let validated = validate_excerpt(&burst, rows).expect("the burst row states 10 fps");
+    assert_eq!(validated.matched, "10 fps");
+
+    let borrowed = canon_fact(
+        Predicate::ContinuousFps,
+        Scalar::Number(60.0),
+        Unit::Fps,
+        "Continuous shooting: 10 fps\n4K video: 60 fps",
+    );
+    let error = validate_excerpt(&borrowed, rows).err();
+    assert!(
+        matches!(error, Some(ExcerptError::WrongPredicateContext { .. })),
+        "a two-row excerpt must not borrow the video row's 60 fps, got {error:?}"
+    );
+}
+
+#[test]
+fn rejects_a_different_model_of_the_same_brand() {
+    let zv = "Sony ZV-E10 body weight (including battery and memory card): 680 g";
+    let error = validate_excerpt(&weight_fact(680.0, Some(true), zv), CANON).err();
+    assert!(
+        matches!(error, Some(ExcerptError::WrongSubject { .. })),
+        "another Sony model must not verify the a6700, got {error:?}"
+    );
+
+    let z9 = "Nikon Z9 body weight (including battery and memory card): 680 g";
+    let zf = Fact {
+        subject_id: VariantId::new("nikon-zf").unwrap(),
+        ..weight_fact(680.0, Some(true), z9)
+    };
+    let error = validate_excerpt(&zf, CANON).err();
+    assert!(
+        matches!(error, Some(ExcerptError::WrongSubject { .. })),
+        "a Z9 row must not verify a Zf fact, got {error:?}"
+    );
+}
+
+#[test]
 fn states_subject_attribution_instead_of_silently_accepting_an_unattributed_excerpt() {
     let bare = "Body weight (including battery and memory card): 680 g";
     let validated = validate_excerpt(
@@ -335,6 +381,19 @@ fn states_subject_attribution_instead_of_silently_accepting_an_unattributed_exce
         "Lens mount: Canon RF",
     );
     let validated = validate_excerpt(&mount, CANON).expect("the mount row names the brand");
+    assert_ne!(
+        validated.attribution,
+        SubjectAttribution::Confirmed,
+        "a brand alone is not model attribution"
+    );
+
+    let model_row = canon_fact(
+        Predicate::ContinuousFps,
+        Scalar::Number(12.0),
+        Unit::Fps,
+        "Canon EOS R6 continuous shooting: 12 fps",
+    );
+    let validated = validate_excerpt(&model_row, CANON).expect("the row names the model");
     assert_eq!(validated.attribution, SubjectAttribution::Confirmed);
 
     let sony = validate_excerpt(
