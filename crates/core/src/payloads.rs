@@ -1,0 +1,185 @@
+use serde_json::{Map, Value};
+
+/// One validated domain event type: its schema version and payload validator.
+pub(crate) struct EventType {
+    pub name: &'static str,
+    pub schema_version: i64,
+    pub valid: fn(&Map<String, Value>) -> Result<(), String>,
+}
+
+macro_rules! event_types {
+    ($($name:literal => $valid:path),* $(,)?) => {
+        pub(crate) const EVENT_TYPES: &[EventType] = &[$(EventType { name: $name, schema_version: 1, valid: $valid }),*];
+    };
+}
+
+// Only the event types this story can produce end to end are registered. AD-2's other v1
+// types are added by the story that produces them; the store rejects unregistered types.
+event_types! {
+    "snapshot_retrieved" => snapshot::valid,
+    "claim_observed" => claim::valid,
+    "evidence_linked" => evidence::valid,
+    "claim_assertion_reverted" => assertion::valid,
+    "guide_created" => guide::valid,
+    "points_awarded" => points::valid,
+    "points_revoked" => points::valid,
+}
+
+mod snapshot {
+    use super::*;
+
+    pub(super) fn valid(payload: &Map<String, Value>) -> Result<(), String> {
+        for field in [
+            "snapshot_id",
+            "url",
+            "publisher",
+            "origin_cluster",
+            "content_hash",
+            "retrieved_at",
+        ] {
+            text(payload, field)?;
+        }
+        match text(payload, "rights")? {
+            "excerpt_only" | "snapshot_ok" => Ok(()),
+            other => Err(format!(
+                "rights must be excerpt_only or snapshot_ok, got {other:?}"
+            )),
+        }
+    }
+}
+
+mod claim {
+    use super::*;
+
+    pub(super) fn valid(payload: &Map<String, Value>) -> Result<(), String> {
+        for field in ["claim_id", "subject", "predicate"] {
+            text(payload, field)?;
+        }
+        if payload.get("value").is_none_or(Value::is_null) {
+            return Err("value is required".into());
+        }
+        if payload.contains_key("unit") {
+            text(payload, "unit")?;
+        }
+        for field in ["qualifiers", "assertion"] {
+            if let Some(value) = payload.get(field)
+                && !value.is_object()
+            {
+                return Err(format!("{field} must be an object"));
+            }
+        }
+        Ok(())
+    }
+}
+
+mod evidence {
+    use super::*;
+
+    pub(super) fn valid(payload: &Map<String, Value>) -> Result<(), String> {
+        for field in ["claim_id", "snapshot_id", "excerpt", "origin_cluster"] {
+            text(payload, field)?;
+        }
+        if !matches!(text(payload, "relation")?, "support" | "refute" | "context") {
+            return Err("relation must be support, refute or context".into());
+        }
+        let (start, end) = (int(payload, "start")?, int(payload, "end")?);
+        if start < 0 || end <= start {
+            return Err(format!(
+                "excerpt locator must satisfy 0 <= start < end, got {start}..{end}"
+            ));
+        }
+        Ok(())
+    }
+}
+
+mod assertion {
+    use super::*;
+
+    pub(super) fn valid(payload: &Map<String, Value>) -> Result<(), String> {
+        for field in ["assertion_key", "claim_id", "compensates"] {
+            text(payload, field)?;
+        }
+        Ok(())
+    }
+}
+
+mod guide {
+    use super::*;
+
+    pub(super) fn valid(payload: &Map<String, Value>) -> Result<(), String> {
+        text(payload, "guide_id")?;
+        text(payload, "requested_by")?;
+        if let Some(constraints) = payload.get("constraints")
+            && !constraints.is_object()
+        {
+            return Err("constraints must be an object".into());
+        }
+        Ok(())
+    }
+}
+
+mod points {
+    use super::*;
+
+    pub(super) fn valid(payload: &Map<String, Value>) -> Result<(), String> {
+        text(payload, "actor_ref")?;
+        text(payload, "reason")?;
+        if let Some(points) = payload.get("points")
+            && points.as_i64().is_none_or(|points| points <= 0)
+        {
+            return Err("points must be a positive integer".into());
+        }
+        for field in ["claim_id", "decision_id", "award_id"] {
+            if let Some(value) = payload.get(field)
+                && !value.is_string()
+            {
+                return Err(format!("{field} must be a string"));
+            }
+        }
+        Ok(())
+    }
+}
+
+fn text<'a>(payload: &'a Map<String, Value>, field: &str) -> Result<&'a str, String> {
+    match payload.get(field) {
+        Some(Value::String(value)) if !value.trim().is_empty() => Ok(value),
+        Some(_) => Err(format!("{field} must be a non-empty string")),
+        None => Err(format!("{field} is required")),
+    }
+}
+
+fn int(payload: &Map<String, Value>, field: &str) -> Result<i64, String> {
+    payload
+        .get(field)
+        .and_then(Value::as_i64)
+        .ok_or_else(|| format!("{field} must be an integer"))
+}
+
+/// A domain event proposed for an append. The store validates it and assigns identity, time and sequence.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NewEvent {
+    event_type: String,
+    payload: Value,
+}
+
+impl NewEvent {
+    pub fn new(event_type: impl Into<String>, payload: Value) -> Self {
+        Self {
+            event_type: event_type.into(),
+            payload,
+        }
+    }
+
+    pub fn event_type(&self) -> &str {
+        &self.event_type
+    }
+
+    pub fn payload(&self) -> &Value {
+        &self.payload
+    }
+
+    /// The registered type for `event_type`, or `None` when no story produces it yet.
+    pub(crate) fn spec(&self) -> Option<&'static EventType> {
+        EVENT_TYPES.iter().find(|spec| spec.name == self.event_type)
+    }
+}

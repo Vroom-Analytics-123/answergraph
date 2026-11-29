@@ -13,3 +13,12 @@
 - No live provider calls or spend. This is scaffold/tooling evidence, not a demonstration of later guide, database or model behavior.
 
 The following GIF/documentation commit does not change application behavior. Full suites and red-check are rerun at the final candidate SHA; generated reports stay outside Git under `.reports/1.1/` and `.reports/current/`. `pnpm demo 1.1 --check` regenerates the recording under `.reports/1.1/demo.gif` without changing the committed GIF. Human inspection and GitHub CI status are not inferred by the generator.
+
+## Story 1.2
+
+`1.2.gif` was recorded from green code revision `aeb028a` using `pnpm demo 1.2`, after `pnpm test`, `pnpm e2e` and `pnpm red:check 1.2` passed at that head.
+
+- 390×844 viewport; 25 seconds; 3,134,912 bytes (below the 8 MB limit).
+- Opens on the real home page served by Axum, then the Rust workspace panel (69 executed cases), tooling (23) and browser (2 executions of one home contract) panels, and a summary reading "Story 1.2 verified · 94 passed".
+- Inspected: each panel lists every executed case with its status, command, counts, exit code and tested SHA; case names wrap at `::`/`_` separators with no single characters stranded; nothing clipped or overlapping. The summary renders only because the clean-HEAD reports are green.
+- No live provider calls or spend. This is test evidence for the event store, not a UI feature.

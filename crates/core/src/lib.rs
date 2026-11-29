@@ -5,6 +5,7 @@ pub mod excerpt;
 pub mod fact_schema;
 pub mod normalize;
 pub mod offers;
+pub mod ranking;
 pub mod vocabulary;
 
 /// Hash length-prefixed components so no two different claim scopes share an encoding.
@@ -22,3 +23,12 @@ pub(crate) fn stable_hash(parts: &[&str]) -> String {
         .map(|byte| format!("{byte:02x}"))
         .collect()
 }
+
+mod clock;
+mod migrations;
+mod payloads;
+mod store;
+
+pub use clock::{Clock, FixedClock};
+pub use payloads::NewEvent;
+pub use store::{AppendError, Envelope, EventStore, Replay, StoreError, WriterHold, hash_json};

@@ -1,0 +1,202 @@
+{
+  "base": "5eef72ec748b34cb470dbb72bce5fcc962d2d0c4",
+  "red": "c7688ce41ad314bf0fb26139178e5383d90726c6",
+  "command": [
+    "node",
+    "scripts/run-suite.ts",
+    "cargo"
+  ],
+  "notes": "The corrected contract is a new public type (PoolAssertion) plus a new RankingRequest::new/with_scope surface, so red is exactly two diagnostics in crates/core/tests/ranking.rs: E0432 for `answergraph_core::ranking::PoolAssertion` and E0599 for the missing `RankingRequest` constructor. Both are declared across the cases because red-check matches diagnostics by file, code and message rather than by case name; every declared case passes at head. Base is the store-integrated origin/main (5eef72e) the branch was rebased onto; the earlier start commit 03e4d84 is its ancestor, so the evidence diff lists only story 3.2 changes.",
+  "cases": [
+    {
+      "suite": "cargo",
+      "file": "crates/core/tests/ranking.rs",
+      "name": "selected_assertion_wins_over_a_newer_observation",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_core::ranking::PoolAssertion"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/core/tests/ranking.rs",
+      "name": "the_documented_scoped_weight_fact_is_ranked_and_incompatible_scopes_are_not_merged",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_core::ranking::PoolAssertion"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/core/tests/ranking.rs",
+      "name": "a_declared_measurement_standard_is_compared_and_other_standards_are_not_merged",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_core::ranking::PoolAssertion"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/core/tests/ranking.rs",
+      "name": "future_claims_and_offers_are_excluded_at_the_evaluation_time",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_core::ranking::PoolAssertion"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/core/tests/ranking.rs",
+      "name": "max_weight_limit_excludes_a_heavier_camera_with_its_reason",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_core::ranking::PoolAssertion"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/core/tests/ranking.rs",
+      "name": "budget_keeps_exact_cents_and_never_rounds_the_ceiling_up",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_core::ranking::PoolAssertion"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/core/tests/ranking.rs",
+      "name": "only_a_fresh_new_usd_offer_prices_a_candidate",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_core::ranking::PoolAssertion"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/core/tests/ranking.rs",
+      "name": "offer_freshness_boundary_includes_exactly_48_hours_and_excludes_one_millisecond_more",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_core::ranking::PoolAssertion"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/core/tests/ranking.rs",
+      "name": "priority_changes_the_top_pick_on_the_same_pool",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_core::ranking::PoolAssertion"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/core/tests/ranking.rs",
+      "name": "equal_scores_tie_break_on_subject_id_not_input_order",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_core::ranking::PoolAssertion"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/core/tests/ranking.rs",
+      "name": "a_disputed_fact_ranks_on_its_last_accepted_value",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_core::ranking::PoolAssertion"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/core/tests/ranking.rs",
+      "name": "output_records_versions_weights_scopes_cutoff_coverage_and_best_among_evaluated",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0599",
+        "api": "RankingRequest"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/core/tests/ranking.rs",
+      "name": "re_ranking_after_a_preference_change_makes_zero_ember_calls",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_core::ranking::PoolAssertion"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/core/tests/ranking.rs",
+      "name": "unknown_hard_attributes_exclude_and_missing_soft_values_never_improve_scores",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_core::ranking::PoolAssertion"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/core/tests/ranking.rs",
+      "name": "minimum_coverage_boundary_separates_a_top_pick_from_incomplete_data",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_core::ranking::PoolAssertion"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/core/tests/ranking.rs",
+      "name": "stale_measured_claims_are_unknown_at_the_predicate_horizon",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_core::ranking::PoolAssertion"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/core/tests/ranking.rs",
+      "name": "commercial_metadata_cannot_change_ranking",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_core::ranking::PoolAssertion"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/core/tests/ranking.rs",
+      "name": "candidate_order_does_not_change_scores_or_tie_breaks",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_core::ranking::PoolAssertion"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/core/tests/ranking.rs",
+      "name": "an_unrelated_candidate_does_not_change_scores_or_tie_breaks",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_core::ranking::PoolAssertion"
+      }
+    }
+  ]
+}
