@@ -457,6 +457,46 @@ fn the_export_keeps_usage_and_linkage_while_excluding_credentials_and_private_te
 }
 
 #[test]
+fn an_unwritable_trace_row_stops_the_request_before_transport() {
+    let (_dir, path) = temp_trace();
+    let ledger = open(&path, 1_767_000_000);
+    // A separate handle installs the failure, so the client's ledger stays able to write its row.
+    let blocker = answergraph_providers::spend_guard::Ledger::open(&path).unwrap();
+    blocker.block_attempt_inserts_at(&path).unwrap();
+    let script = replies(vec![Reply::Ok(success())]);
+    let outcome = client_at(&path, Arc::clone(&script)).send(&request("1.00", "blocked-trace"));
+    assert_eq!(calls(&script), 0, "no request without a durable trace row: {outcome:?}");
+    assert_eq!(outcome.error.as_deref(), Some("trace_unavailable"));
+    assert_eq!(outcome.network_attempts, 0);
+    assert!(ledger.rows().unwrap().iter().all(|row| row.outcome != "ok"));
+}
+
+#[test]
+fn two_clients_on_one_trace_keep_distinct_immutable_trace_rows() {
+    let (_dir, path) = temp_trace();
+    let first = open(&path, 1_767_000_000);
+    let first_script = replies(vec![Reply::Ok(text_response("{\"facts\":[\"a\"]}"))]);
+    let first_outcome = client_at(&path, Arc::clone(&first_script)).send(&request("1.00", "row-a"));
+    let second = open(&path, 1_767_000_000);
+    let second_script = replies(vec![Reply::Ok(text_response("{\"facts\":[\"b\"]}"))]);
+    let second_outcome = client_at(&path, Arc::clone(&second_script)).send(&request("1.00", "row-b"));
+    assert!(first_outcome.ok && second_outcome.ok, "{first_outcome:?} {second_outcome:?}");
+    assert_ne!(first_outcome.trace_id, second_outcome.trace_id, "each attempt owns a unique trace id");
+    let rows = second.rows().unwrap();
+    let first_row = rows.iter().find(|row| Some(&row.trace_id) == first_outcome.trace_id.as_ref()).expect("the first row");
+    assert_eq!(
+        first_row.usage,
+        Some(Usage {
+            input_tokens: 1_000,
+            cached_input_tokens: 400,
+            output_tokens: 50
+        }),
+        "the first attempt is unchanged by the later client"
+    );
+    assert_eq!(first.rows().unwrap().len(), 2, "both attempts are traced");
+}
+
+#[test]
 fn a_successful_call_reports_real_usage_and_cost() {
     let (_dir, path) = temp_trace();
     let ledger = open(&path, 1_767_000_000);
