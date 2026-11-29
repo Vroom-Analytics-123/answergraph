@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 
 // Story 1.3: the operator trace. In fake mode the server requires a deliberate operator sign-in;
 // every request here is traced into a per-run scratch database and makes zero provider calls.
@@ -21,8 +22,10 @@ test('/trace shows rows, totals against $10 and $7, a test-mode banner, and expo
   await expect(page.getByRole('table')).toBeVisible();
   const rows = page.getByRole('row');
   await expect(rows).toHaveCount(2, { timeout: 5_000 }); // header + at least one call
-  await expect(page.getByText('Ember spend')).toContainText('$0.000000 of $10');
-  await expect(page.getByText('Guide budget')).toContainText('of $7');
+  await expect(page.getByRole('heading', { name: 'Ember spend' }).locator('..')).toContainText('$0.00 of $10');
+  await expect(page.getByRole('heading', { name: 'Guide budget' }).locator('..')).toContainText('$0.00 of $7');
+  const view = await (await page.request.get('/api/trace')).json();
+  expect(view.totals.total_spend).toBe('0.000020');
   await expect(page.getByRole('columnheader', { name: 'Purpose' })).toBeVisible();
   await expect(page.getByRole('columnheader', { name: 'Cost' })).toBeVisible();
 
@@ -30,7 +33,13 @@ test('/trace shows rows, totals against $10 and $7, a test-mode banner, and expo
   await page.getByRole('button', { name: 'Export JSONL' }).click();
   const file = await download;
   expect(file.suggestedFilename()).toBe('answergraph-trace.jsonl');
-  expect(await page.getByRole('status')).toContainText('Export ready');
+  await expect(page.getByRole('status').filter({ hasText: 'Export ready' })).toBeVisible();
+  const exported = JSON.parse((await readFile((await file.path())!, 'utf8')).trim());
+  expect(exported.trace_id).toBe(view.calls[0].trace_id);
+  expect(exported.input_tokens).toBe(100);
+  expect(exported.output_tokens).toBe(20);
+  expect(JSON.stringify(exported)).not.toContain('fixture-not-a-real-api-key');
+  expect(JSON.stringify(exported)).not.toContain('SYNTHETIC offline browser test');
   expect(errors).toEqual([]);
 });
 
