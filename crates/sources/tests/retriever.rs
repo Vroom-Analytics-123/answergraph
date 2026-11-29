@@ -1025,6 +1025,38 @@ async fn robots_consecutive_user_agents_share_their_rules() {
 }
 
 #[tokio::test]
+async fn robots_comments_do_not_end_a_group() {
+    let cache = TempDir::new().unwrap();
+    let server = FixtureServer::start(vec![
+        Route::ok(
+            "/robots.txt",
+            "text/plain",
+            "User-agent: *\n# keep this group\nDisallow: /private\n",
+        ),
+        Route::ok("/private/secret", "text/html", FIXTURE),
+    ]);
+    let transport = FixtureTransport::new(server.addr());
+    let retriever = fixture_retriever(
+        registry(vec![source(
+            "https://fixture.test/",
+            Rights::SnapshotOk,
+            Review::Approved,
+        )]),
+        store(T0),
+        cache.path(),
+        transport,
+        FixtureResolver::new(vec![PUBLIC]),
+        policy(),
+    );
+
+    let error = retriever
+        .retrieve("https://fixture.test/private/secret")
+        .await
+        .unwrap_err();
+    assert!(matches!(error, FetchError::RobotsDisallowed(_)), "{error}");
+}
+
+#[tokio::test]
 async fn robots_matches_the_query_string() {
     let cache = TempDir::new().unwrap();
     let server = FixtureServer::start(vec![
