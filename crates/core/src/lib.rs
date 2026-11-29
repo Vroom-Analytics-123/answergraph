@@ -1,5 +1,6 @@
 //! Deterministic AnswerGraph domain logic. No network access.
 
+pub mod clarify;
 pub mod fact_schema;
 pub mod normalize;
 pub mod offers;
