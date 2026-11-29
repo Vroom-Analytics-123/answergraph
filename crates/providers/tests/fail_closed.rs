@@ -555,6 +555,46 @@ fn a_refused_call_is_terminal_and_replays() {
     );
 }
 
+/// `additionalProperties` with a subschema constrains every undeclared key; it is never ignored.
+#[test]
+fn a_schema_valued_additional_properties_constrains_undeclared_keys() {
+    let schema = r#"{"type":"object","properties":{"name":{"type":"string"}},"additionalProperties":{"type":"string"}}"#;
+    let valid = json!({"name": "camera", "note": "weather sealed"});
+    let invalid = json!({"name": "camera", "count": true});
+    for (index, (label, output, ok)) in [
+        ("string extras", valid, true),
+        ("boolean extra", invalid, false),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let transport = Script::answering(json!({
+            "output": [{"type": "message", "content": [{"type": "output_text", "text": output.to_string()}]}],
+            "usage": {"input_tokens": 10, "output_tokens": 2, "input_tokens_details": {"cached_tokens": 0}}
+        }));
+        let dir = tempfile::tempdir().unwrap();
+        let client = EmberClient::new(
+            transport,
+            Ledger::open(dir.path().join("trace.db")).unwrap(),
+            pricing(),
+            "fake-key",
+        );
+        let mut request = request();
+        request.schema = serde_json::from_str(schema).unwrap();
+        request.call_key = ["additional-valid", "additional-invalid"][index];
+        let outcome = client.send(&request);
+        assert_eq!(outcome.ok, *ok, "{label}: {outcome:?}");
+        if !ok {
+            // The refusal is the extra key's own type, not a missing field or a bad value.
+            assert_eq!(
+                outcome.error.as_deref(),
+                Some("malformed_output"),
+                "{label}: {outcome:?}"
+            );
+        }
+    }
+}
+
 /// Schema constructs this client does not implement must fail closed, and `$ref` siblings and a
 /// schema that states both anyOf and oneOf must be honored rather than partly ignored.
 #[test]

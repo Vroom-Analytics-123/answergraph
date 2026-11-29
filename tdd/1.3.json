@@ -128,7 +128,8 @@
     "cases": [
       "crates/providers/tests/fail_closed.rs a_claim_is_owned_durably_from_the_moment_it_is_taken",
       "crates/providers/tests/fail_closed.rs a_refused_call_is_terminal_and_replays",
-      "crates/providers/tests/fail_closed.rs unimplemented_and_partial_schema_constraints_fail_closed"
+      "crates/providers/tests/fail_closed.rs unimplemented_and_partial_schema_constraints_fail_closed",
+      "crates/providers/tests/fail_closed.rs a_schema_valued_additional_properties_constrains_undeclared_keys"
     ],
     "note": "Written against the reviewed head before the fix and observed failing for the stated reasons; they cannot be replayed from an earlier commit because the reviewed head is not the [red] revision."
   }

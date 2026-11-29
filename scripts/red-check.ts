@@ -53,9 +53,15 @@ function normalizeFile(file: string, checkout: string, packageDir: string): stri
   return path.startsWith('crates/') ? path : `${packageDir}/${path}`;
 }
 
-/** A case failed by its own assertion, not by an unrelated panic or an infrastructure error. */
+/**
+ * A case failed by its own assertion. Only the standard test harness's assertion failures count:
+ * `assert!`, `assert_eq!`, `assert_ne!` and a panic carrying an assertion message. A generic
+ * `panic!("boom")` is a broken test, not the behavior it was meant to specify.
+ */
 export function assertionFailure(kind: string, body: string): boolean {
-  return kind === 'assertion' && /assertion[^\n]*failed|assert_eq|assert_ne|panicked at/.test(body) && !/unrelated|ENOENT|ENOTFOUND/.test(body);
+  if (kind !== 'assertion') return false;
+  if (/unrelated|ENOENT|ENOTFOUND/.test(body)) return false;
+  return /assertion (`[^`]*` )?failed/.test(body) || /assert_eq|assert_ne|assertion[^\n]*failed/.test(body);
 }
 
 /**
@@ -69,7 +75,7 @@ export function packageReplay(command: string[]): { package: string; args: strin
   return { package: command[3], args: command.slice(4) };
 }
 
-/** Compiler errors that attribute to a case's own file, from cargo's JSON message stream. */
+/** Compiler errors from cargo's JSON message stream, each attributed to its primary source file. */
 export function compileDiagnostics(json: string): Diagnostic[] {
   return json.split('\n').flatMap(line => {
     try {
@@ -81,31 +87,56 @@ export function compileDiagnostics(json: string): Diagnostic[] {
   });
 }
 
+/**
+ * Replays one package at the red revision and proves every declared case. The head check comes
+ * first for every case; then, and only for the case whose own file and API produced a declared
+ * compile error, a case that did not build is accepted. Every other failing test, every other
+ * compile error and every case that cannot be found is rejected: one matching error never
+ * excuses anything else.
+ */
 function replayPackage(story: string, checkout: string, red: string, replay: { package: string; args: string[] }, cases: any[], headTests: TestCase[]): { summary: string; run: unknown } {
-  const command = ['test', '-p', replay.package, '--offline', '--message-format=json', '--', '--test-threads=1', ...replay.args];
-  const result = spawnSync('cargo', command, { cwd: checkout, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, timeout: 300_000, env: { ...process.env, EMBER_MODE: 'fake', ALLOW_LIVE_EMBER: '0' } });
+  const command = ['test', '-p', replay.package, '--offline', '--locked', '--message-format=json', '--', '--test-threads=1', ...replay.args];
+  const result = spawnSync('cargo', command, { cwd: checkout, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: 300_000, env: { ...process.env, EMBER_MODE: 'fake', ALLOW_LIVE_EMBER: '0' } });
   if (result.error || result.status === null) throw new Error(`Package replay infrastructure failure: ${result.error?.message ?? result.signal}`);
-  const output = (result.stdout ?? '') + (result.stderr ?? '');
+  const stdout = result.stdout ?? '';
+  const output = stdout + (result.stderr ?? '');
+  // The complete stream, JSON diagnostics included, and the attributable command, are retained.
+  writeFileSync(`.reports/${story}/replay.jsonl`, stdout);
   writeFileSync(`.reports/${story}/replay.txt`, output.split('\n').filter(line => !line.startsWith('{')).join('\n'));
+  const sha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: checkout, encoding: 'utf8' }).trim();
+  const dirty = Boolean(execFileSync('git', ['status', '--porcelain'], { cwd: checkout, encoding: 'utf8' }).trim());
+  if (sha !== red || dirty) throw new Error(`Package replay is not attributable to the clean red SHA ${red}.`);
   if (result.status === 0) throw new Error(`Package ${replay.package} already passes at red ${red}.`);
   const status = new Map([...output.matchAll(/^test (.+) \.\.\. (ok|FAILED|ignored)/gm)].map(match => [match[1], match[2]]));
-  const diagnostics = compileDiagnostics(result.stdout ?? '');
+  const diagnostics = compileDiagnostics(stdout);
+  const body = (name: string) => output.split(`---- ${name} stdout ----`)[1]?.split(/\n---- .* stdout ----|\nfailures:\n/)[0] ?? '';
+  const declaredNames = new Set(cases.map((declared: any) => declared.name));
+  const failures: string[] = [];
   for (const declared of cases) {
-    // A case whose target did not build is red only by its own declared missing API in its own
-    // file; any other compile error, or a build failure in another file, is not its evidence.
+    // 1. Head: the case must exist exactly once and pass there, whatever happens at red.
+    const atHead = headTests.filter(test => test.file === declared.file && test.name === declared.name);
+    if (atHead.length !== 1 || atHead[0].status !== 'passed') throw new Error(`Declared case is not passed at head: ${declared.name}`);
+    // 2. Red: a case that did not build is red only by its own declared missing API in its file.
     if (!status.has(declared.name)) {
       if (declared.failure.kind === 'missing-api' && diagnostics.some(diagnostic => matchesDiagnostic(declared, diagnostic))) continue;
       throw new Error(`Declared case did not fail at red: ${declared.name}`);
     }
     if (status.get(declared.name) !== 'FAILED') throw new Error(`Declared case did not fail at red: ${declared.name}`);
-    const head = headTests.find(test => test.file === declared.file && test.name === declared.name);
-    if (!head || head.status !== 'passed') throw new Error(`Declared case is not passed at head: ${declared.name}`);
-    // The failure must be its own: a case that only vanished because the target did not build is
-    // not a passing case, so a case present at red must fail by assertion.
-    const body = output.split(`---- ${declared.name} stdout ----`)[1]?.split(/\n---- .* stdout ----|\nfailures:\n/)[0] ?? '';
-    if (!assertionFailure(declared.failure.kind, body)) throw new Error(`Declared case did not fail by its assertion: ${declared.name}\n${body}`);
+    if (!assertionFailure(declared.failure.kind, body(declared.name))) throw new Error(`Declared case did not fail by its assertion: ${declared.name}\n${body(declared.name)}`);
   }
-  return { summary: `Package ${replay.package}: exit ${result.status}, ${status.size} cases; ${cases.length} declared cases failed and pass at head.`, run: { package: replay.package, command: `cargo ${command.join(' ')}`, exitCode: result.status, sha: red } };
+  // 3. Nothing else may fail: an undeclared failing test or an unrelated compile error is not red
+  // proof, even when a declared case failed for exactly the right reason.
+  for (const [name, result] of status) {
+    if (result === 'FAILED' && !declaredNames.has(name)) failures.push(`undeclared failing test ${name}`);
+  }
+  for (const diagnostic of diagnostics) {
+    if (!cases.some((declared: any) => matchesDiagnostic(declared, diagnostic))) failures.push(`undeclared compiler error ${diagnostic.code} in ${diagnostic.file}: ${diagnostic.message}`);
+  }
+  if (failures.length) throw new Error(`Undeclared failures at red: ${failures.join('; ')}`);
+  return {
+    summary: `Package ${replay.package}: exit ${result.status}, ${status.size} cases run; ${cases.length} declared cases failed for their stated reason and pass at head ${red}.`,
+    run: { package: replay.package, command: `cargo ${command.join(' ')}`, exitCode: result.status, sha, dirty, diagnostics, tests: [...status].map(([name, result]) => ({ name, result })) },
+  };
 }
 
 export function checkRed(story: string) {
@@ -140,19 +171,18 @@ export function checkRed(story: string) {
   try {
     execFileSync('git', ['worktree', 'add', '--detach', checkout, manifest.red], { stdio: 'pipe' });
     added = true;
-    const result = spawnSync(command[0] === 'node' ? process.execPath : command[0], command.slice(1), { cwd: checkout, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, timeout: 120_000, env: { ...process.env, EMBER_MODE: 'fake', ALLOW_LIVE_EMBER: '0' } });
-    const output = (result.stdout ?? '') + (result.stderr ?? '');
-    writeFileSync(`.reports/${story}/red.txt`, output);
-    if (result.error || result.status === null) throw new Error(`Red runner infrastructure failure: ${result.error?.message ?? result.signal}`);
     if (replay) {
-      const head = git('rev-parse', 'HEAD');
       const headTests = reports.flatMap(report => report.tests);
       const { summary: replayed, run } = replayPackage(story, checkout, manifest.red, replay, manifest.cases, headTests);
-      const summary = `Verified red ${manifest.red} by direct package replay at head ${head}: ${replayed} Full output: .reports/${story}/replay.txt`;
+      const summary = `Verified red ${manifest.red} by direct package replay at head ${head}: ${replayed} Full stream: .reports/${story}/replay.jsonl`;
       writeFileSync(`.reports/${story}/red.json`, JSON.stringify({ red: manifest.red, head, summary, command, cases: manifest.cases, replay: run }, null, 2));
       console.log(summary);
       return;
     }
+    const result = spawnSync(command[0] === 'node' ? process.execPath : command[0], command.slice(1), { cwd: checkout, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, timeout: 120_000, env: { ...process.env, EMBER_MODE: 'fake', ALLOW_LIVE_EMBER: '0' } });
+    const output = (result.stdout ?? '') + (result.stderr ?? '');
+    writeFileSync(`.reports/${story}/red.txt`, output);
+    if (result.error || result.status === null) throw new Error(`Red runner infrastructure failure: ${result.error?.message ?? result.signal}`);
     if (result.status === 0) throw new Error('Declared red tests already pass; they did not fail.');
     const redReports: SuiteReport[] = [...new Set<string>(manifest.cases.map((test: any) => test.suite))].map(suite => {
       // The report path follows the declared command's own argument semantics, never its length.
