@@ -44,6 +44,18 @@ export const STORY_NOTES: Record<string, { spend: string; skipped: string }> = {
       '- CI status and human GIF inspection are not inferred from local results; attach the run/artifact links and the inspection note before opening the PR.',
     ].join('\n'),
   },
+  '2.3': {
+    spend: '0 real calls, $0.00. Story 2.3 is the deterministic excerpt validator; it has no provider client and never calls Ember.',
+    skipped: [
+      '- Excerpt presence is not truth verification: validation proves the text occurs at a locator and carries the value. Claim-type authority, independence and the evidence state remain story 2.5\'s policy.',
+      '- Subject and qualifier checks are bounded to explicit camera model tokens (a####/ILCE-####/α####) and battery, lens and measurement-standard phrases. An excerpt that names no model or scope is accepted as far as provenance is concerned, and the result never claims to have verified it.',
+      '- An excerpt that names two models or states both battery scopes is rejected because the value cannot be attributed to the fact, even when one of them matches.',
+      '- Value matching understands the closed camera unit aliases and US-style grouped numbers. Other spellings such as "1 234 g" are not parsed and report a value miss.',
+      '- Boolean evidence has a phrase table only for weather_sealed, the vocabulary\'s only boolean predicate; a future boolean predicate reports a value miss until its phrases are added.',
+      '- No retriever, registry, extraction worker, evidence-state policy, UI or browser flow in this story. Story 2.4 consumes validate_excerpt and maps its errors to drop or quarantine reasons.',
+      '- CI status and human GIF inspection are not inferred from local results; attach the run/artifact links and the inspection note before opening the PR.',
+    ].join('\n'),
+  },
 };
 
 export function renderEvidence(input: { story: string; sha: string; changedFiles: string[]; reports: SuiteReport[]; red?: { sha: string; output: string }; exception?: { kind: string; reason: string } }): string {
