@@ -18,7 +18,8 @@ impl Timestamp {
         self.0
     }
 
-    /// Accepts `YYYY-MM-DD` and RFC 3339 UTC timestamps such as `2026-11-28T12:00:00Z`.
+    /// Accepts `YYYY-MM-DD` and UTC RFC 3339 (`Z`) with up to millisecond fractions.
+    /// shortcut: UTC only; accept numeric offsets when a curated source emits them.
     pub fn parse(text: &str) -> Result<Self, TimestampError> {
         let text = text.trim();
         let (date, time) = match text.split_once('T') {
@@ -291,7 +292,8 @@ pub struct Entity {
 }
 
 impl Entity {
-    /// Builds a stable id from exact configuration parts; similar display names never merge.
+    /// Builds a stable id from exact ASCII configuration parts; similar names never merge.
+    /// shortcut: resolve non-ASCII brand or model text to an ASCII id before this call.
     pub fn variant_id(
         brand: &str,
         model: &str,

@@ -57,6 +57,47 @@ fn converts_imperial_mass_and_length_to_canonical_units() {
 }
 
 #[test]
+fn conversion_factors_match_independent_literals() {
+    // 16 oz = 453.59237 g, 2.20462262 lb = 1 kg, 1 in = 25.4 mm, 1 ft = 304.8 mm.
+    assert_eq!(
+        normalize_quantity(16.0, Unit::Ounce, Predicate::Weight)
+            .unwrap()
+            .value,
+        454.0
+    );
+    assert_eq!(
+        normalize_quantity(2.204_622_62, Unit::Pound, Predicate::Weight)
+            .unwrap()
+            .value,
+        1_000.0
+    );
+    assert_eq!(
+        normalize_quantity(1.0, Unit::Inch, Predicate::ScreenSize)
+            .unwrap()
+            .value,
+        25.0
+    );
+    assert_eq!(
+        normalize_quantity(1.0, Unit::Foot, Predicate::ScreenSize)
+            .unwrap()
+            .value,
+        305.0
+    );
+    assert_eq!(
+        normalize_quantity(1.0, Unit::Kilogram, Predicate::Weight)
+            .unwrap()
+            .value,
+        1_000.0
+    );
+    assert_eq!(
+        normalize_quantity(1.0, Unit::Meter, Predicate::ScreenSize)
+            .unwrap()
+            .value,
+        1_000.0
+    );
+}
+
+#[test]
 fn rounds_to_the_predicates_declared_precision() {
     assert_eq!(
         normalize_quantity(493.4, Unit::Gram, Predicate::Weight)
@@ -75,6 +116,18 @@ fn rounds_to_the_predicates_declared_precision() {
             .unwrap()
             .value,
         26.1
+    );
+    assert_eq!(
+        normalize_quantity(11.04, Unit::Fps, Predicate::ContinuousFps)
+            .unwrap()
+            .value,
+        11.0
+    );
+    assert_eq!(
+        normalize_quantity(11.05, Unit::Fps, Predicate::ContinuousFps)
+            .unwrap()
+            .value,
+        11.1
     );
 }
 
