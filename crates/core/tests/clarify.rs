@@ -145,6 +145,77 @@ fn skipping_every_question_yields_documented_defaults() {
 }
 
 #[test]
+fn explicit_priority_phrases_are_recognized_and_ambiguous_ones_are_asked() {
+    let low_light = resolve_intent(&request(
+        "camera for video, my top priority is low light",
+        vec![],
+        vec![],
+    ))
+    .unwrap();
+    assert_eq!(
+        low_light.constraints.unwrap().priority,
+        Some(Priority::LowLight)
+    );
+    assert!(
+        !low_light
+            .questions
+            .iter()
+            .any(|question| question.id == QuestionId::Priority)
+    );
+
+    assert_eq!(
+        constraints("camera under $1,000 with great image quality").priority,
+        Some(Priority::ImageQuality)
+    );
+    assert_eq!(
+        constraints("a portable camera for hiking").priority,
+        Some(Priority::Portability)
+    );
+    assert_eq!(
+        constraints("camera with good video quality").priority,
+        Some(Priority::VideoQuality)
+    );
+
+    // Two different priorities in one sentence are ambiguous, so the question stays.
+    let ambiguous = resolve_intent(&request(
+        "portable camera with great image quality",
+        vec![],
+        vec![],
+    ))
+    .unwrap();
+    assert_eq!(ambiguous.constraints.unwrap().priority, None);
+    assert!(
+        ambiguous
+            .questions
+            .iter()
+            .any(|question| question.id == QuestionId::Priority)
+    );
+}
+
+#[test]
+fn an_overflowing_amount_is_consumed_once_and_rejected() {
+    let resolved = resolve_intent(&request(
+        "camera under 999999999999999999999999999999 usd",
+        vec![],
+        vec![],
+    ))
+    .unwrap();
+    assert_eq!(resolved.constraints.unwrap().budget_max_usd, None);
+    assert!(
+        resolved
+            .questions
+            .iter()
+            .any(|question| question.id == QuestionId::Budget)
+    );
+
+    // A rejected amount is consumed once, so a later valid amount still counts.
+    assert_eq!(
+        constraints("camera $999999999999999999999999999999 or $800").budget_max_usd,
+        Some(800)
+    );
+}
+
+#[test]
 fn an_answer_wins_over_a_skip_for_the_same_question() {
     let resolved = resolve_intent(&request(
         "camera",
