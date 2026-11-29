@@ -16,6 +16,16 @@ export function assertBatchPassed(reports: SuiteReport[]): void {
 
 // A story keeps its own wording; the template names what was actually run instead of scaffold boilerplate.
 export const STORY_NOTES: Record<string, { spend: string; skipped: string }> = {
+  '3.1': {
+    spend: '0 real calls, $0.00. Story 3.1 is the deterministic clarification engine: the core has no provider dependency and the route never calls Ember.',
+    skipped: [
+      '- Priority is recognized only from unambiguous phrases (low light, image quality, video quality, portability/portable/lightweight); loose wording such as "small" or "light" does not set it and the question is still asked.',
+      '- Budgets accept only "$" or a usd/dollars suffix, with "k" as the only scale; other currencies and written-out magnitudes are not parsed. Representable but absurd magnitudes are kept as stated rather than capped.',
+      '- Zero-Ember-call evidence here is structural (the core links no provider) plus repeated-resolution equality; a runtime call counter arrives with the 3.5 browser flow.',
+      '- No UI, browser flow or live provider call in this story; `coverage_note` is a static English sentence that 3.5 may reword.',
+      '- CI status and human GIF inspection are not inferred from local results; attach the run/artifact links and the inspection note before opening the PR.',
+    ].join('\n'),
+  },
   '1.2': {
     spend: '0 real calls, $0.00. Story 1.2 is the event store only; it has no provider client and never calls Ember.',
     skipped: [
