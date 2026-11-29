@@ -72,7 +72,12 @@ export function assertionFailure(kind: string, body: string): boolean {
 export function packageReplay(command: string[]): { package: string; args: string[] } | null {
   if (command[0] !== 'cargo' || command[1] !== 'test' || command[2] !== '-p' || !command[3]) return null;
   if (!/^[a-z0-9-]+$/.test(command[3])) throw new Error(`Not a package name: ${command[3]}`);
-  return { package: command[3], args: command.slice(4) };
+  // Everything after the package is a cargo flag or a name filter; the manifest carries the
+  // cases, so a bare argument here is almost always a mistyped command and is refused.
+  const args = command.slice(4);
+  const stray = args.filter((arg, index) => !arg.startsWith('-') && args[index - 1] !== '--' && !args.slice(0, index).includes('--'));
+  if (stray.length) throw new Error(`Package replay arguments must be cargo flags, not ${stray.join(', ')}.`);
+  return { package: command[3], args };
 }
 
 /** Compiler errors from cargo's JSON message stream, each attributed to its primary source file. */
