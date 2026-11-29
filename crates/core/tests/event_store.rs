@@ -649,3 +649,119 @@ fn replay_at_a_recorded_watermark_yields_the_same_projection_hash_with_zero_prov
     assert_eq!(replay.hash, moved.replay_to(watermark).unwrap().hash);
     assert_eq!(later.provider_calls(), 0);
 }
+
+#[test]
+fn a_retry_is_answered_before_payload_rules_are_reapplied() {
+    // A command that was valid when stored replays even if a later payload rule would now reject it:
+    // the store reports what it holds, not today's opinion of the request.
+    let store = EventStore::open_in_memory().unwrap();
+    let original = NewEvent::new(
+        "claim_observed",
+        json!({ "claim_id": "c1", "subject": "camera-1", "predicate": "battery_life_hours", "value": 12, "unit": "h" }),
+    );
+    let stored = store
+        .append(
+            "claims/claim/c1",
+            Some(0),
+            vec![original.clone()],
+            "retry-1",
+        )
+        .unwrap();
+    assert!(
+        matches!(store.append("claims/claim/c1", Some(0), vec![original], "retry-1"), Err(AppendError::Replayed(events)) if events == stored)
+    );
+}
+
+#[test]
+fn a_conflict_reports_an_empty_expectation_distinctly() {
+    let store = EventStore::open_in_memory().unwrap();
+    store
+        .append("claims/claim/c1", None, vec![claim_observed()], "first")
+        .unwrap();
+    let error = store
+        .append("claims/claim/c1", None, vec![claim_observed()], "second")
+        .unwrap_err();
+    assert!(
+        matches!(
+            error,
+            AppendError::Conflict {
+                expected: None,
+                actual: 1
+            }
+        ),
+        "{error:?}"
+    );
+    assert!(error.to_string().contains("expected empty"), "{error}");
+}
+
+#[test]
+fn personal_data_is_recognized_by_name_variant_or_value_wherever_it_appears() {
+    let store = EventStore::open_in_memory().unwrap();
+    let rejected = |payload: Value| {
+        let event = NewEvent::new("guide_created", payload);
+        matches!(
+            store
+                .append("guides/g", None, vec![event], "p")
+                .unwrap_err(),
+            AppendError::Privacy { .. }
+        )
+    };
+    assert!(
+        rejected(
+            json!({ "guide_id": "g1", "requested_by": "usr_1", "constraints": { "Reviewer-Name": "Jane Doe" } })
+        ),
+        "hyphenated name"
+    );
+    assert!(
+        rejected(
+            json!({ "guide_id": "g1", "requested_by": "usr_1", "constraints": { "e-mail": "a@b.co" } })
+        ),
+        "hyphenated e-mail"
+    );
+    assert!(
+        rejected(
+            json!({ "guide_id": "g1", "requested_by": "usr_1", "constraints": { "notes": "ask Jane.Doe@example.com" } })
+        ),
+        "an address in free text"
+    );
+    assert!(
+        rejected(json!({ "guide_id": "g1", "requested_by": "alice@example.com" })),
+        "an address as requester"
+    );
+    let evidence = NewEvent::new(
+        "evidence_linked",
+        json!({ "claim_id": "c1", "snapshot_id": "s1", "relation": "support", "excerpt": "Contact Jane.Doe@example.com", "start": 0, "end": 30, "origin_cluster": "camera.example" }),
+    );
+    assert!(
+        matches!(
+            store
+                .append("claims/claim/c1", None, vec![evidence], "excerpt")
+                .unwrap_err(),
+            AppendError::Privacy { .. }
+        ),
+        "an address in an excerpt"
+    );
+    // A public URL with a product path is not personal data.
+    assert!(store.append("claims/claim/c1", None, vec![NewEvent::new("snapshot_retrieved", json!({ "snapshot_id": "s1", "url": "https://camera.example/spec", "publisher": "camera.example", "origin_cluster": "camera.example", "content_hash": "sha256:abc", "retrieved_at": "2026-11-29T12:00:00Z", "rights": "excerpt_only" }))], "url").is_ok());
+}
+
+#[test]
+fn the_contribution_ledger_carries_no_actor_reference_so_redaction_never_changes_replay() {
+    let store = EventStore::open_in_memory().unwrap();
+    store
+        .append("contributions/usr_1", None, vec![award(10)], "award")
+        .unwrap();
+    let before = store.replay_to(store.high_watermark()).unwrap().hash;
+    store.private_display_name("usr_1", "Alice").unwrap();
+    store.redact_private_identity("usr_1").unwrap();
+    assert_eq!(
+        store.replay_to(store.high_watermark()).unwrap().hash,
+        before
+    );
+    assert_eq!(store.private_actor_count().unwrap(), 0);
+    let dump = store.dump_jsonl().unwrap();
+    assert!(
+        !dump.contains("Alice"),
+        "the private name never reaches the log"
+    );
+}

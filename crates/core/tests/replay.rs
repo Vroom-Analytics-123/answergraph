@@ -49,7 +49,8 @@ fn assertions(store: &EventStore) -> BTreeMap<String, Value> {
 }
 
 /// The contribution ledger derived only from the events: one entry per stored award event id, settled to
-/// zero by every revocation that names it. A revocation's `compensates` is an event id.
+/// zero by every revocation that names it. A revocation's `compensates` is an event id. It carries no actor
+/// reference, so redacting a private identity never changes a replay hash.
 fn ledger(store: &EventStore) -> BTreeMap<String, Value> {
     let events = store.read_all().unwrap();
     let mut ledger = BTreeMap::new();
@@ -57,7 +58,7 @@ fn ledger(store: &EventStore) -> BTreeMap<String, Value> {
         .iter()
         .filter(|event| event.event_type == "points_awarded")
     {
-        ledger.insert(event.id.clone(), json!({ "actor_ref": event.payload["actor_ref"], "claim_id": event.payload["claim_id"], "decision_id": event.payload["decision_id"], "points": event.payload["points"] }));
+        ledger.insert(event.id.clone(), json!({ "claim_id": event.payload["claim_id"], "decision_id": event.payload["decision_id"], "points": event.payload["points"] }));
     }
     for event in events
         .iter()
@@ -255,4 +256,69 @@ proptest! {
         EventStore::restore_from_jsonl(&copy, &store.dump_jsonl().unwrap()).unwrap();
         prop_assert_eq!(EventStore::open(&copy).unwrap().projection_hash().unwrap(), hash_json(&expected));
     }
+}
+
+#[test]
+fn a_dump_is_untrusted_input_for_restore() {
+    let store = EventStore::open_in_memory().unwrap();
+    store.append("claims/claim/c1", Some(0), vec![NewEvent::new("claim_observed", json!({ "claim_id": "c1", "subject": "camera-1", "predicate": "battery_life_hours", "value": 12, "unit": "h" }))], "k1").unwrap();
+    let dump = store.dump_jsonl().unwrap();
+    let line: Value = serde_json::from_str(dump.trim()).unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let restore = |row: Value, name: &str| {
+        let text = format!("{}\n", row);
+        let path = directory.path().join(format!("{name}.db"));
+        EventStore::restore_from_jsonl(&path, &text).map_err(|error| error.0)
+    };
+    let rejected = |row: Value, name: &str, reason: &str| {
+        let error = restore(row, name).expect_err(reason);
+        assert!(error.contains(reason), "{reason}: got {error}");
+    };
+    let with = |field: &str, value: Value| {
+        let mut row = line.clone();
+        if let Some(name) = field.strip_prefix("payload.") {
+            row["payload"][name] = value;
+        } else {
+            row[field] = value;
+        }
+        row
+    };
+    rejected(
+        with("payload.email", json!("a@example.com")),
+        "email",
+        "personal data",
+    );
+    rejected(
+        with("payload.subject", Value::Null),
+        "required",
+        "\"subject\" must be a non-empty string",
+    );
+    rejected(
+        with("actor_ref", json!("alice@example.com")),
+        "actor",
+        "actor_ref must come from the payload",
+    );
+    rejected(with("seq", json!(5)), "gap", "seq must be contiguous");
+    rejected(
+        with("id", json!("forged#1")),
+        "id",
+        "must start at position 0",
+    );
+    assert!(
+        restore(with("schema_version", json!(99)), "version").is_ok(),
+        "the version is stored as given"
+    );
+    // A valid dump restores once, into a fresh database, and keeps its command key replayable.
+    let path = directory.path().join("good.db");
+    EventStore::restore_from_jsonl(&path, &dump).unwrap();
+    assert!(
+        EventStore::restore_from_jsonl(&path, &dump).is_err(),
+        "restore never overwrites a populated database"
+    );
+    let restored = EventStore::open(&path).unwrap();
+    assert_eq!(
+        restored.projection_hash().unwrap(),
+        store.projection_hash().unwrap()
+    );
+    assert!(matches!(restored.append("claims/claim/c1", Some(0), vec![NewEvent::new("claim_observed", json!({ "claim_id": "c1", "subject": "camera-1", "predicate": "battery_life_hours", "value": 12, "unit": "h" }))], "k1"), Err(answergraph_core::AppendError::Replayed(_))));
 }

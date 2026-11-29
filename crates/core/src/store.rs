@@ -1,6 +1,6 @@
 use crate::clock::{Clock, SystemClock};
 use crate::migrations::MIGRATIONS;
-use crate::payloads::{EVENT_TYPES, NewEvent};
+use crate::payloads::NewEvent;
 use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior, params};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
@@ -213,7 +213,7 @@ impl Fold {
                 );
                 self.contributions.insert(
                     event.id.clone(),
-                    json!({ "actor_ref": payload["actor_ref"], "claim_id": payload["claim_id"], "decision_id": payload["decision_id"], "points": payload["points"] }),
+                    json!({ "claim_id": payload["claim_id"], "decision_id": payload["decision_id"], "points": payload["points"] }),
                 );
             }
             "points_revoked" => {
@@ -227,7 +227,7 @@ impl Fold {
                     let points = self.awarded.get(award).copied().unwrap_or_default();
                     self.contributions.insert(
                         award.to_owned(),
-                        json!({ "actor_ref": payload["actor_ref"], "claim_id": payload.get("claim_id").cloned().unwrap_or(Value::Null), "decision_id": payload.get("decision_id").cloned().unwrap_or(Value::Null), "points": 0 - points }),
+                        json!({ "claim_id": payload.get("claim_id").cloned().unwrap_or(Value::Null), "decision_id": payload.get("decision_id").cloned().unwrap_or(Value::Null), "points": 0 - points }),
                     );
                 }
             }
@@ -434,7 +434,15 @@ impl EventStore {
         }
         let ts_ms = self.clock.now_ms();
         let mut writer = self.lock();
-        Self::append_locked(&mut writer, stream, expected, &events, idem_key, ts_ms)
+        Self::append_locked(
+            &mut writer,
+            stream,
+            expected,
+            expected_rev,
+            &events,
+            idem_key,
+            ts_ms,
+        )
     }
 
     /// Append while holding the store's writer, for callers that already hold it (and for the test seam).
@@ -442,6 +450,7 @@ impl EventStore {
         writer: &mut Connection,
         stream: &str,
         expected: i64,
+        declared: Option<i64>,
         events: &[NewEvent],
         idem_key: &str,
         ts_ms: i64,
@@ -464,6 +473,7 @@ impl EventStore {
             &tx,
             stream,
             expected,
+            declared,
             events,
             idem_key,
             &request_hash,
@@ -639,48 +649,122 @@ impl EventStore {
     /// Rebuild a database at `path` from `dump_jsonl`, keeping ids, times, streams and sequences so replay
     /// resumes at the same watermark. Each restored row keeps the command record that produced it.
     pub fn restore_from_jsonl(path: impl AsRef<Path>, jsonl: &str) -> Result<(), StoreError> {
-        let lines = jsonl
+        let events = jsonl
             .lines()
             .map(str::trim)
             .filter(|line| !line.is_empty())
-            .collect::<Vec<_>>();
-        let events = lines
-            .iter()
             .map(|line| {
                 serde_json::from_str::<Value>(line).map_err(|error| StoreError(error.to_string()))
             })
             .collect::<Result<Vec<_>, _>>()?;
-        for event in &events {
-            let known = event["type"]
+        // A dump is untrusted input: every row passes the same rules an append applies, ids regenerate from
+        // the command id and position, and no row may claim an actor reference its payload does not carry.
+        let mut envelopes = Vec::with_capacity(events.len());
+        let mut positions = std::collections::BTreeMap::<String, usize>::new();
+        for (index, event) in events.iter().enumerate() {
+            let line = index + 1;
+            let name = event["type"]
                 .as_str()
-                .is_some_and(|name| EVENT_TYPES.iter().any(|spec| spec.name == name));
-            if !known || event["seq"].as_i64().is_none() || event["id"].as_str().is_none() {
+                .ok_or_else(|| StoreError(format!("line {line}: type is required")))?;
+            let new = NewEvent::new(name, event["payload"].clone());
+            validate(index, &new).map_err(|error| StoreError(format!("line {line}: {error}")))?;
+            let envelope = Envelope {
+                seq: event["seq"]
+                    .as_i64()
+                    .ok_or_else(|| StoreError(format!("line {line}: seq is required")))?,
+                id: event["id"]
+                    .as_str()
+                    .ok_or_else(|| StoreError(format!("line {line}: id is required")))?
+                    .to_owned(),
+                event_type: name.to_owned(),
+                schema_version: event["schema_version"].as_i64().unwrap_or(1),
+                ts_ms: event["ts_ms"]
+                    .as_i64()
+                    .ok_or_else(|| StoreError(format!("line {line}: ts_ms is required")))?,
+                actor_ref: new
+                    .payload()
+                    .get("actor_ref")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned),
+                stream: event["stream"]
+                    .as_str()
+                    .ok_or_else(|| StoreError(format!("line {line}: stream is required")))?
+                    .to_owned(),
+                stream_rev: event["stream_rev"]
+                    .as_i64()
+                    .ok_or_else(|| StoreError(format!("line {line}: stream_rev is required")))?,
+                payload: event["payload"].clone(),
+            };
+            if envelope.seq != index as i64 + 1 {
                 return Err(StoreError(format!(
-                    "unrecognized dump line for event {}",
-                    event["seq"]
+                    "line {line}: seq must be contiguous from 1, got {}",
+                    envelope.seq
                 )));
             }
+            let (command, position) = envelope.id.split_once('#').ok_or_else(|| {
+                StoreError(format!(
+                    "line {line}: id {:?} is not <command>#<position>",
+                    envelope.id
+                ))
+            })?;
+            let position: usize = position.parse().map_err(|_| {
+                StoreError(format!(
+                    "line {line}: id {:?} is not <command>#<position>",
+                    envelope.id
+                ))
+            })?;
+            if !positions.contains_key(command) && position != 0 {
+                return Err(StoreError(format!(
+                    "line {line}: command {command:?} must start at position 0"
+                )));
+            }
+            let next = positions.entry(command.to_owned()).or_default();
+            // Ids follow the append path: a command's events are contiguous from position 0, in log order.
+            if *next != position {
+                return Err(StoreError(format!(
+                    "line {line}: command {command:?} continues at position {}, got {position}",
+                    *next
+                )));
+            }
+            *next += 1;
+            if let Some(declared) = event.get("actor_ref").and_then(Value::as_str)
+                && envelope.actor_ref.as_deref() != Some(declared)
+            {
+                return Err(StoreError(format!(
+                    "line {line}: actor_ref must come from the payload"
+                )));
+            }
+            envelopes.push(envelope);
         }
         let store = Self::open(path)?;
+        store
+            .transaction(|tx| {
+                let version: i64 = tx.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+                let rows: i64 =
+                    tx.query_row("SELECT COUNT(*) FROM events", [], |row| row.get(0))?;
+                if version != 1 || rows != 0 {
+                    return Err(rusqlite::Error::InvalidQuery);
+                }
+                Ok(())
+            })
+            .map_err(|error| StoreError(format!("restore needs a fresh database: {error}")))?;
         store.transaction(|tx| {
-            for event in &events {
-                let envelope = Envelope {
-                    seq: event["seq"].as_i64().unwrap_or_default(),
-                    id: event["id"].as_str().unwrap_or_default().into(),
-                    event_type: event["type"].as_str().unwrap_or_default().into(),
-                    schema_version: event["schema_version"].as_i64().unwrap_or(1),
-                    ts_ms: event["ts_ms"].as_i64().unwrap_or_default(),
-                    actor_ref: event["actor_ref"].as_str().map(str::to_owned),
-                    stream: event["stream"].as_str().unwrap_or_default().into(),
-                    stream_rev: event["stream_rev"].as_i64().unwrap_or_default(),
-                    payload: event["payload"].clone(),
-                };
-                let command = format!("restored:{}", envelope.id);
+            let mut by_command = std::collections::BTreeMap::<&str, Vec<&Envelope>>::new();
+            for envelope in &envelopes {
+                by_command.entry(envelope.id.split_once('#').map_or("", |(command, _)| command)).or_default().push(envelope);
+            }
+            for (command, batch) in by_command {
+                let first = batch[0];
+                // A restored command keeps its key and its revision, so a retry still replays it.
+                let request = batch.iter().map(|event| json!({ "type": event.event_type, "payload": event.payload })).collect::<Vec<_>>();
+                let request_hash = hash_json(&json!({ "stream": first.stream, "expected_rev": first.stream_rev - 1, "events": request }));
                 tx.execute(
-                    "INSERT OR IGNORE INTO commands (id, stream, expected_rev, request_hash, ts_ms) VALUES (?1, ?2, ?3, ?4, ?5)",
-                    params![command, envelope.stream, envelope.stream_rev - 1, "", envelope.ts_ms],
+                    "INSERT INTO commands (id, stream, expected_rev, request_hash, ts_ms) VALUES (?1, ?2, ?3, ?4, ?5)",
+                    params![command, first.stream, first.stream_rev - 1, request_hash, first.ts_ms],
                 )?;
-                insert_event(tx, &envelope, command.as_str())?;
+                for envelope in batch {
+                    insert_event(tx, envelope, command)?;
+                }
             }
             lock_projections(tx)
         })
@@ -730,11 +814,24 @@ fn validate(index: usize, event: &NewEvent) -> Result<(), AppendError> {
             index,
             message: "payload must be a JSON object".into(),
         })?;
-    (spec.valid)(payload).map_err(|message| AppendError::Schema { index, message })?;
+    (spec.valid)(payload).map_err(|message| AppendError::Schema {
+        index,
+        message: quote_field(&message),
+    })?;
     if let Some(field) = personal_field(payload) {
         return Err(AppendError::Privacy { field });
     }
     Ok(())
+}
+
+/// A validator names the offending field; callers get it as an indexable `"field"` path.
+fn quote_field(message: &str) -> String {
+    match message.split_once(' ') {
+        Some((field, rest)) if field.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') => {
+            format!("\"{field}\" {rest}")
+        }
+        _ => message.to_owned(),
+    }
 }
 
 /// The first field path that is personal by name or whose value is an address or phone number.
@@ -748,10 +845,7 @@ fn personal_field(payload: &Map<String, Value>) -> Option<String> {
         } else {
             format!("{path}.{name}")
         };
-        let field = name.to_ascii_lowercase();
-        if matches!(field.as_str(), "email" | "phone" | "address" | "contact")
-            || looks_personal(&path, value)
-        {
+        if !name.is_empty() && personal_name(name) || looks_personal(value) {
             *found = Some(path);
             return;
         }
@@ -770,20 +864,41 @@ fn personal_field(payload: &Map<String, Value>) -> Option<String> {
     found
 }
 
-/// An actor reference or value that is really an email address or a bare phone number.
-fn looks_personal(name: &str, value: &Value) -> bool {
+/// Field names that carry personal data: matched after normalizing case, hyphens and spaces.
+fn personal_name(name: &str) -> bool {
+    let name = name
+        .to_ascii_lowercase()
+        .replace(['-', ' ', '.'], "_")
+        .replace("_", "");
+    const WORDS: [&str; 8] = [
+        "email",
+        "phone",
+        "telephone",
+        "mobile",
+        "address",
+        "contact",
+        "fullname",
+        "name",
+    ];
+    WORDS.iter().any(|word| name.contains(word))
+}
+
+/// A value that is an email address or a phone number, wherever it appears.
+fn looks_personal(value: &Value) -> bool {
     let Some(text) = value.as_str() else {
         return false;
     };
-    let field = name.rsplit('.').next().unwrap_or(name).to_ascii_lowercase();
-    let email = text
-        .split_once('@')
-        .is_some_and(|(_, domain)| domain.contains('.'));
+    let email = text.split_once('@').is_some_and(|(local, domain)| {
+        !local.is_empty()
+            && domain.contains('.')
+            && !domain.starts_with('.')
+            && !domain.ends_with('.')
+    });
     let phone = text.chars().filter(char::is_ascii_digit).count() >= 10
         && text
             .chars()
             .all(|c| c.is_ascii_digit() || " +-().".contains(c));
-    (field.ends_with("_ref") && email) || phone
+    email || phone
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -791,6 +906,7 @@ fn append_command(
     tx: &Connection,
     stream: &str,
     expected: i64,
+    declared: Option<i64>,
     events: &[NewEvent],
     idem_key: &str,
     request_hash: &str,
@@ -817,7 +933,7 @@ fn append_command(
     let actual = stream_rev(tx, stream)?;
     if actual != expected {
         return Ok(Err(AppendError::Conflict {
-            expected: Some(expected),
+            expected: declared,
             actual,
         }));
     }
@@ -1053,6 +1169,7 @@ impl WriterHold<'_> {
             &mut self.guard,
             stream,
             expected.unwrap_or(0),
+            expected,
             &events,
             idem_key,
             ts_ms,
