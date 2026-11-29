@@ -9,7 +9,8 @@
 //! process is introduced.
 
 use crate::ember_cost::Pricing;
-use crate::money::Micros;
+/// Exact dollar amounts, so a caller can state and compare a cap without floats.
+pub use crate::money::Micros;
 use rusqlite::{Connection, OptionalExtension, params};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
