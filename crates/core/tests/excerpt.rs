@@ -11,6 +11,8 @@ use proptest::prelude::*;
 
 const SNAPSHOT: &str =
     include_str!("../../../fixtures/synthetic/SYNTHETIC-sony-a6700-spec-snapshot.txt");
+const CANON: &str =
+    include_str!("../../../fixtures/synthetic/SYNTHETIC-canon-eos-r6-spec-snapshot.txt");
 
 fn fact(
     predicate: Predicate,
@@ -201,6 +203,98 @@ fn validates_text_and_boolean_values_from_their_evidence_phrases() {
         "Weather-sealed: No",
     );
     validate_excerpt(&not_sealed, "Weather-sealed: No").expect("a negated phrase states false");
+}
+
+fn canon_fact(predicate: Predicate, value: Scalar, unit: Unit, excerpt: &str) -> Fact {
+    Fact {
+        subject_id: VariantId::new("canon-eos-r6").unwrap(),
+        predicate,
+        value,
+        unit,
+        qualifiers: Qualifiers::default(),
+        source_id: "synthetic-canon-eos-r6-spec-snapshot".into(),
+        source_excerpt: excerpt.into(),
+        observed_at: Timestamp::parse("2026-11-28").unwrap(),
+    }
+}
+
+#[test]
+fn rejects_a_wrong_subject_when_the_fact_is_not_a_sony_alpha_model() {
+    let fujifilm = "Fujifilm X-T5 body weight (including battery and memory card): 680 g";
+    let error = validate_excerpt(
+        &canon_fact(Predicate::Weight, Scalar::Number(680.0), Unit::Gram, fujifilm),
+        CANON,
+    )
+    .err();
+    assert!(
+        matches!(error, Some(ExcerptError::WrongSubject { .. })),
+        "a matching value on another brand's row must not verify a Canon fact, got {error:?}"
+    );
+    assert!(
+        error.is_some_and(|error| error.to_string().contains("fujifilm")),
+        "the rejection must name the brand the excerpt states"
+    );
+
+    let sony = "Sony a6700 body weight (including battery and memory card): 680 g";
+    let error = validate_excerpt(
+        &canon_fact(Predicate::Weight, Scalar::Number(680.0), Unit::Gram, sony),
+        CANON,
+    )
+    .err();
+    assert!(
+        matches!(error, Some(ExcerptError::WrongSubject { .. })),
+        "a Sony row must not verify a Canon fact, got {error:?}"
+    );
+
+    let nikon = Fact {
+        subject_id: VariantId::new("nikon-zf").unwrap(),
+        ..canon_fact(Predicate::Weight, Scalar::Number(680.0), Unit::Gram, sony)
+    };
+    let error = validate_excerpt(&nikon, CANON).err();
+    assert!(
+        matches!(error, Some(ExcerptError::WrongSubject { .. })),
+        "a subject id without model digits must not borrow another brand's fact, got {error:?}"
+    );
+}
+
+#[test]
+fn rejects_a_matching_value_from_another_predicates_clause() {
+    let both = "SYNTHETIC.\nContinuous shooting: 12 fps\n4K video: 60 fps";
+    let burst = canon_fact(
+        Predicate::ContinuousFps,
+        Scalar::Number(12.0),
+        Unit::Fps,
+        "Continuous shooting: 12 fps",
+    );
+    validate_excerpt(&burst, both).expect("the burst rate is stated in its own clause");
+    let video = canon_fact(
+        Predicate::MaxVideoFps4k,
+        Scalar::Number(60.0),
+        Unit::Fps,
+        "4K video: 60 fps",
+    );
+    validate_excerpt(&video, both).expect("the 4K frame rate is stated in its own clause");
+
+    let borrowed_burst = canon_fact(
+        Predicate::ContinuousFps,
+        Scalar::Number(60.0),
+        Unit::Fps,
+        "4K video: 60 fps",
+    );
+    assert!(
+        validate_excerpt(&borrowed_burst, both).is_err(),
+        "a 4K video frame rate is not the continuous shooting rate"
+    );
+    let borrowed_video = canon_fact(
+        Predicate::MaxVideoFps4k,
+        Scalar::Number(12.0),
+        Unit::Fps,
+        "Continuous shooting: 12 fps",
+    );
+    assert!(
+        validate_excerpt(&borrowed_video, both).is_err(),
+        "a burst rate is not a 4K video frame rate"
+    );
 }
 
 proptest! {
