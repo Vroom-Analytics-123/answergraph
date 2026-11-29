@@ -408,6 +408,137 @@ fn states_subject_attribution_instead_of_silently_accepting_an_unattributed_exce
     assert_eq!(sony.attribution, SubjectAttribution::NotStated);
 }
 
+#[test]
+fn rejects_a_proposal_that_erases_the_snapshot_row_boundary() {
+    let source = "SYNTHETIC.\nContinuous shooting: 10 fps\n4K video: 60 fps";
+    let erased = canon_fact(
+        Predicate::ContinuousFps,
+        Scalar::Number(60.0),
+        Unit::Fps,
+        "Continuous shooting: 10 fps 4K video: 60 fps",
+    );
+    let error = validate_excerpt(&erased, source).err();
+    assert!(
+        matches!(error, Some(ExcerptError::WrongPredicateContext { .. })),
+        "the snapshot rows, not the proposed spacing, decide the label, got {error:?}"
+    );
+
+    let kept = canon_fact(
+        Predicate::ContinuousFps,
+        Scalar::Number(10.0),
+        Unit::Fps,
+        "Continuous shooting: 10 fps",
+    );
+    let validated = validate_excerpt(&kept, source).expect("the burst row states 10 fps");
+    assert_eq!(validated.matched, "10 fps");
+
+    let video = canon_fact(
+        Predicate::MaxVideoFps4k,
+        Scalar::Number(60.0),
+        Unit::Fps,
+        "4K video: 60 fps",
+    );
+    validate_excerpt(&video, source).expect("the video row states 60 fps");
+}
+
+#[test]
+fn rejects_a_single_row_that_names_two_predicates() {
+    let row = "SYNTHETIC. Sony a6700 continuous shooting: 10 fps; 4K video: 60 fps";
+    let borrowed = canon_fact(
+        Predicate::ContinuousFps,
+        Scalar::Number(60.0),
+        Unit::Fps,
+        "Sony a6700 continuous shooting: 10 fps; 4K video: 60 fps",
+    );
+    let error = validate_excerpt(&borrowed, row).err();
+    assert!(
+        matches!(error, Some(ExcerptError::WrongPredicateContext { .. })),
+        "a row that names two predicates cannot attribute either value, got {error:?}"
+    );
+
+    let burst = canon_fact(
+        Predicate::ContinuousFps,
+        Scalar::Number(10.0),
+        Unit::Fps,
+        "Sony a6700 continuous shooting: 10 fps; 4K video: 60 fps",
+    );
+    assert!(
+        validate_excerpt(&burst, row).is_err(),
+        "the burst value is just as unattributable on a two-predicate row"
+    );
+
+    let split = "SYNTHETIC. Sony a6700 continuous shooting: 10 fps\n4K video: 60 fps";
+    validate_excerpt(&burst, split).expect("a labelled burst row states 10 fps");
+    let video = canon_fact(
+        Predicate::MaxVideoFps4k,
+        Scalar::Number(60.0),
+        Unit::Fps,
+        "4K video: 60 fps",
+    );
+    validate_excerpt(&video, split).expect("a labelled video row states 60 fps");
+}
+
+#[test]
+fn binds_boolean_negation_to_weather_sealing_language() {
+    let battery = canon_fact(
+        Predicate::WeatherSealed,
+        Scalar::Bool(false),
+        Unit::None,
+        "Sony a6700 has no battery included",
+    );
+    assert!(
+        validate_excerpt(&battery, "SYNTHETIC. Sony a6700 has no battery included").is_err(),
+        "an unrelated negative cannot state that weather sealing is absent"
+    );
+
+    let sealed_with_note =
+        "SYNTHETIC. Sony a6700 is weather sealed, no battery included";
+    let sealed = canon_fact(
+        Predicate::WeatherSealed,
+        Scalar::Bool(true),
+        Unit::None,
+        "Sony a6700 is weather sealed, no battery included",
+    );
+    validate_excerpt(&sealed, sealed_with_note).expect("sealing text with a battery note is sealed");
+    let not_sealed = canon_fact(
+        Predicate::WeatherSealed,
+        Scalar::Bool(false),
+        Unit::None,
+        "Sony a6700 is weather sealed, no battery included",
+    );
+    assert!(
+        validate_excerpt(&not_sealed, sealed_with_note).is_err(),
+        "a battery note does not negate sealing"
+    );
+
+    let denied = canon_fact(
+        Predicate::WeatherSealed,
+        Scalar::Bool(false),
+        Unit::None,
+        "Sony a6700 is not weather sealed",
+    );
+    validate_excerpt(&denied, "SYNTHETIC. Sony a6700 is not weather sealed")
+        .expect("negated sealing language states false");
+}
+
+#[test]
+fn rejects_a_comparison_row_that_names_the_subject_and_another_model() {
+    let row = "SYNTHETIC. Sony a6700 and Sony ZV-E10 body weight (including battery and memory card): 680 g";
+    let error = validate_excerpt(
+        &weight_fact(
+            680.0,
+            Some(true),
+            "Sony a6700 and Sony ZV-E10 body weight (including battery and memory card): 680 g",
+        ),
+        row,
+    )
+    .err();
+    assert!(
+        matches!(error, Some(ExcerptError::WrongSubject { .. })),
+        "a value shared by the subject and another model cannot be attributed, got {error:?}"
+    );
+}
+
 proptest! {
     #[test]
     fn equivalent_unit_spellings_always_validate(ounces in 0.1f64..2_000.0) {
