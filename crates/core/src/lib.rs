@@ -4,6 +4,7 @@ pub mod clarify;
 pub mod fact_schema;
 pub mod normalize;
 pub mod offers;
+pub mod ranking;
 pub mod vocabulary;
 
 /// Hash length-prefixed components so no two different claim scopes share an encoding.
