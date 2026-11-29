@@ -4,22 +4,24 @@
 id = 1
 type = "story"
 title = "Points derived from the log"
-description = "Emit points_awarded on fact_added (novel) and decision_made per points@1; pure `points(log)` totals; idempotent on decision id."
-verify = "Vitest proves every rule, no double award on retry, and replay equality."
+description = "Award verified novel claims and accepted corrections per points@1 in the same transaction as publication. One award per underlying contribution/decision regardless of fanout; pure points(log) folds award and revoke events."
+verify = "cargo test proves novelty, one award across many guide updates, revocations, idempotency and replay equality."
 covers = ["R1"]
 after = ["4.4"]
 hitl = false
 risk = "medium"
 day = "Mon Nov 30"
 tests = [
-  "points.test.ts: novel verified fact → 10",
-  "points.test.ts: duplicate fact or repeated source → 0",
-  "points.test.ts: accepted correction → 25; correction that changes a pick → 50",
-  "points.test.ts: unsupported, rejected or abstained challenge → 0",
-  "points.test.ts: re-processing the same decision awards nothing new",
-  "replay.test.ts: totals after replay from empty equal live totals",
+  "points.rs: novel verified fact → 10",
+  "points.rs: duplicate fact or repeated source → 0",
+  "points.rs: accepted correction → 25; correction that changes a pick → 50",
+  "points.rs: unsupported, rejected or abstained challenge → 0",
+  "points.rs: re-processing the same decision awards nothing new",
+  "points.rs: a correction changing three guides earns one 50-point award, not three awards",
+  "points.rs: compensating points_revoked cancels a mistaken award and replay reproduces the corrected total",
+  "replay.rs: totals after replay from empty equal live totals",
 ]
-demo = "Test-report GIF of points + replay tests, then full-suite summary."
+demo = "Test-report GIF (cargo/Playwright report) of points + replay tests, then full-suite summary."
 
 [[entry]]
 id = 2

@@ -1,83 +1,93 @@
-# Test strategy: TDD, demo GIFs, and PR evidence
+# Test strategy: TDD, demo GIFs and PR evidence
 
-Every story ships as one PR that proves it was test-driven and shows it working. This document is the contract that story 1.1 builds the tooling for and every later story follows.
+This is a planned delivery contract, not a claim that tests or GIF tooling already exist. Story 1.1 builds the tooling. Every completed story PR embeds an inspected demo GIF, enumerates all new/modified tests, and links the actual successful runs. GIFs illustrate behavior; test results are the machine-checkable evidence.
 
-## 1. The TDD loop per story
+## 1. Red, green, refactor, demo
 
-1. **Red.** Write the tests listed in the story's `tests` key in `tickets.toml`, plus any the plan adds. Run them and confirm they fail for the right reason (an assertion, not an import error). Commit only the test files as `test(<story>): <what> [red]`.
-2. **Green.** Write the smallest code that passes, following the Ponytail ladder in `AGENTS.md`. Commit `feat(<story>): ...`.
-3. **Refactor.** Clean up with all tests green. Run `/ponytail-review` (or the review checklist in `AGENTS.md`) on the diff. Commit `refactor(<story>): ...` if anything changed.
-4. **Demo.** Run `pnpm demo <story>` to produce `docs/demos/<story>.gif` and commit it.
-5. **PR.** Run `pnpm pr:evidence <story>` to print the PR body sections (test table plus GIF embed), then open the PR with the template.
+1. **Red:** write a public-contract test from the story's `tests` list, watch it fail for the missing behavior, and retain the output plus test identifier in a `test(<story>): ... [red]` commit. A narrowly identified missing public API is a legitimate Rust compile-red; toolchain, dependency, network and unrelated compile failures are not. Set up the runner first, and do not write production behavior just to manufacture an assertion-only red phase.
+2. **Green:** implement the smallest complete behavior under Ponytail's rules. Run that test and the affected suite, then refactor without changing the contract. Use independent expected values and inputs that distinguish plausible wrong implementations.
+3. **Evidence:** run `pnpm test` (Rust workspace plus Node tooling tests) and `pnpm e2e` on the exact candidate SHA. Include exit status, test names/results, totals, failures, skips, duration and CI links in the PR. Never report a skipped live test as passing.
+4. **Demo:** `pnpm demo <story>` records and converts the representative scenario into `docs/demos/<story>.gif`. Inspect it before embedding. Record pointer/keyboard interactions for affected states; include reduced-motion/failure states where relevant.
+5. **PR:** `pnpm pr:evidence <story>` produces the test table, red/green evidence, spend delta, limitations and GIF embed. It must list additions to existing test files as well as new files; changed filenames alone cannot identify test cases.
 
-CI's `red-check` job finds the `[red]` commit in the PR, runs the test files it added against that commit, and **requires them to fail**. It then runs the full suite on the head commit and requires it to pass. A PR without a red commit fails CI.
+CI verifies declared red cases fail at the red SHA for the stated reason and pass at head. Commit labels alone do not prove TDD. The PR head's complete offline suite must pass. Infrastructure-only bootstrap, documentation-only work, live-validation-only steps and behavior-preserving refactors record a specific no-new-behavior exception rather than inventing a failing test. Behavioral tooling in story 1.1 still needs red/green evidence. Exceptions still report checks and embed the story's demo GIF. Live tests validate the provider contract but are not the red/green loop for deterministic logic.
 
-## 2. Test layers
+Keep red artifacts tied to the tested SHA in CI artifacts. Do not commit credentials, source documents, raw traces or private test input. A PR cannot be called successful while required checks are missing or failing.
 
-| Layer | Tool | Scope | Ember |
+## 2. Test layers and commands
+
+| Layer | Runner | Boundary | Network |
 | --- | --- | --- | --- |
-| Unit | Vitest | `src/lib/core/*`, normalizer, policy, ranking, points, excerpt validator | none |
-| Integration | Vitest | event store on a temp SQLite file, Ember client with fake transport, retriever against a local fixture HTTP server | fake |
-| E2E | Playwright | user flows on the running app with `EMBER_MODE=fake` and a seeded db | fake |
-| Demo | Playwright `*.demo.spec.ts` | the story's visible outcome, recorded | fake (live only in hitl stories) |
-| Live | Vitest `*.live.test.ts` | one real Ember call or one real retrieval, skipped unless `ALLOW_LIVE_EMBER=1` / `ALLOW_LIVE_FETCH=1` | **real, costs money, writes to trace** |
+| Unit/contract | `cargo test --workspace` | Rust core, parsers, policy, ranking, projections, points | none |
+| Properties | `proptest` within cargo tests | equivalent-unit round trips, qualifier/variant separation, ordering invariance, replay | none |
+| Integration | cargo tests, temp SQLite files and local fixture server | transactions, concurrency, reservations, retrieval and provider responses | local fixtures only |
+| Tooling | Node test runner | PR evidence/red-check/report scripts | none |
+| E2E | Playwright (`pnpm e2e`) | real Axum + React, controlled fake-provider mode | fixtures only |
+| Demo | Playwright + ffmpeg | recorded feature or rendered report, visibly labeled fixture mode | fixtures unless separately approved |
+| Live | ignored Rust `*_live.rs` tests, explicit live command | real retrieval and Ember schema/usage checks | gated; real costs traced |
 
-Rules:
+`pnpm test` orchestrates the Rust and Node runners. Ordinary CI has no model key and never enables live mode. Fixtures under `fixtures/` use permitted excerpts or documents labeled SYNTHETIC; replayed provider responses do not enter the real submission trace. The e2e fake-provider feature and diagnostic endpoints are absent/disabled in the production release.
 
-- Tests never call the real API by default. CI never sets `ALLOW_LIVE_EMBER`.
-- Fake Ember responses live in `tests/fixtures/ember/<purpose>/<case>.json`. Cases include `ok`, `malformed_json`, `schema_violation`, `timeout`, `injection_attempt`, `multi_claim`, `fabricated_excerpt`, and `insufficient_evidence`.
-- Live tests state their worst-case cost in the test name, such as `live: extracts facts from sony spec page (≤$0.01)`. Running one is a hitl step recorded in the PR.
-- Inject time as a fixed clock, set random ids from a seed, and pin ranking and policy versions. Determinism is the product, so tests assert byte-equal renders on replay.
+Inject the clock and record evaluation times, source snapshot references, event watermark and policy versions. Historical replay must work with the provider disabled and after the wall clock advances. Integration checks should invoke public core operations and assert durable outcomes, not private helpers or incidental call order.
 
-## 3. Demo GIF pipeline
+## 3. GIF and report generation
 
-- `pnpm demo <story>` runs `tests/demo/<story>.demo.spec.ts` with Playwright `video: 'on'` at a 390×844 viewport. Then `scripts/demo-gif.sh` converts the webm with ffmpeg's two-pass palette (12 fps, 480px wide, target under 8 MB, at most 25 s) into `docs/demos/<story>.gif`.
-- **UI stories** record the feature itself: real clicks, real visible results.
-- **Core stories with no UI yet** record the **test report**: the demo spec runs `vitest --reporter=html --outputFile=.reports/<story>/index.html -t "<story>"` and then scrolls through the HTML report, showing every test of the story passing. The test names are the demo, so name tests as behaviors ("rejects a fabricated excerpt").
-- Every GIF ends on the full-suite summary frame (total passed, 0 failed), so the GIF shows both the feature and all tests green.
-- The PR body embeds the GIF through its path on the PR branch, such as `![demo](https://github.com/vroom-analytics-123/answergraph/blob/<branch>/docs/demos/1.3.gif?raw=true)`. `pnpm pr:evidence` prints the exact line.
+- Record the actual story flow at a readable phone viewport (390×844), plus desktop or non-default states when affected. Convert with ffmpeg's palette workflow, targeting at most 8 MB and about 25 seconds. Favor readable evidence over a tiny unreadable montage.
+- A backend-only story records a rendered report built from executed cargo/Node/Playwright results. The recording can show representative tests plus suite totals; the PR table lists **all** written tests and every suite outcome. Do not claim a 25-second clip visibly enumerates hundreds of tests.
+- The report adapter uses the existing runners' machine-readable output where supported, otherwise a captured stable summary with test identifiers. Story 1.1 verifies its pinned toolchain/report format before choosing an adapter; no nightly Rust requirement just for JSON reporting.
+- `pnpm pr:evidence` emits an exact branch/commit-based GitHub raw GIF URL. Keep a SHA-stamped full report as a CI artifact so evidence remains attributable after merge.
+- A submission/video story still embeds a short inspected GIF excerpt, alongside the full video link and acceptance report. Documentation/refactor exceptions do not waive the GIF requirement for completed implementation stories.
 
-## 4. PR evidence (`pnpm pr:evidence <story>`)
+## 4. Hackathon acceptance map
 
-The script reads the Vitest and Playwright JSON reporters and prints:
+These are planned public-contract tests, not tests run during planning. Rust filenames are relative to the owning crate's tests directory; browser specs live under `tests/e2e/`.
 
-- **Tests written in this PR**: a table of file, test name, and result for every test added since the merge base (from `git diff --name-only` plus reporter data).
-- **Full suite**: the totals for unit, integration, and e2e, with duration.
-- **Red proof**: a link to the `[red]` commit plus the failing-run excerpt saved at `.reports/<story>/red.txt`.
-- **Ember spend delta**: the rows added to `data/trace.db` on this branch (usually "0 calls, $0.00").
-- **Demo**: the GIF embed.
-
-## 5. Acceptance-test map (source §7)
-
-| Source §7 acceptance test | Story | Test file |
+| Contract from source §7 | Stories | Planned tests |
 | --- | --- | --- |
-| Real source retrieval plus excerpt validation | 2.1, 2.3 | `retriever.live.test.ts`, `excerpt.test.ts` |
-| Fabricated excerpt rejected | 2.3 | `excerpt.test.ts` |
-| Multi-claim fact separated or rejected | 2.2 | `fact-schema.test.ts` |
-| Unit normalization | 2.2 | `normalize.test.ts` |
-| Qualifier-distinguished variants | 2.2, 2.5 | `normalize.test.ts`, `evidence-state.test.ts` |
-| Clarification changes ranking deterministically | 3.2 | `ranking.test.ts` |
-| Duplicate fact earns 0 points | 2.4, 5.1 | `extract.test.ts`, `points.test.ts` |
-| Retried request creates no duplicate events or points | 1.2, 5.1 | `event-store.test.ts`, `points.test.ts` |
-| A valid correction updates two dependent guides with different outcomes | 4.4 | `propagation.test.ts`, `one-correction-two-outcomes.e2e.ts` |
-| An unsupported challenge does not corrupt an established fact | 4.3 | `publish-policy.test.ts` |
-| A genuine contradiction shows as Disputed | 4.3 | `publish-policy.test.ts`, `challenge.e2e.ts` |
-| Historical versions are reproducible | 3.3 | `render.test.ts` |
-| Event replay gives identical facts, rankings, versions, and points | 3.3, 5.1, 7.3 | `replay.test.ts` |
-| Ember timeout and malformed output are handled safely | 1.3, 2.4, 4.2 | `ember-client.test.ts` |
-| Prompt injection in a source cannot override policy | 2.4, 4.2 | `injection.test.ts` |
-| The spend guard blocks calls beyond the envelope | 1.3 | `spend-guard.test.ts` |
-| Every visible control works | 6.3 | `no-dead-controls.e2e.ts` |
+| Real retrieval and excerpt validation | 2.1, 2.3 | `retriever_live.rs`, `excerpt.rs` |
+| Fabricated excerpt rejected | 2.3 | `excerpt.rs` |
+| Compound facts rejected | 2.2 | `fact_schema.rs` |
+| Units normalized, variants/qualifiers separate | 2.2, 2.5 | `normalize.rs`, `evidence_state.rs` |
+| Clarification changes ranking deterministically | 3.1–3.2 | `clarify.rs`, `ranking.rs` |
+| Duplicate fact earns zero points | 2.4, 5.1 | `extract.rs`, `points.rs` |
+| Retried request duplicates neither events nor rewards | 1.2, 5.1 | `event_store.rs`, `points.rs` |
+| One correction, two dependent-guide outcomes | 4.4 | `propagation.rs`, `one-correction-two-outcomes.e2e.ts` |
+| Unsupported challenge leaves assertion untouched; credible unresolved conflict is Disputed | 4.3 | `publish_policy.rs`, `challenge.e2e.ts` |
+| Prior versions and full replay reproduce outputs | 3.3, 5.1, 7.3 | `render.rs`, `replay.rs` |
+| Timeout/malformed output handled without false publications | 1.3, 2.4, 4.2 | `ember_client.rs`, `extract.rs`, `evaluate.rs` |
+| Source injection cannot override policy | 2.4, 4.2 | `injection.rs` |
+| Budget guard refuses out-of-envelope calls | 1.3 | `spend_guard.rs` |
+| Every visible control performs its intended operation | 6.3 | `no-dead-controls.e2e.ts` |
 
-Story 7.3 runs this whole table as one tagged suite (`pnpm test:acceptance`) and writes `docs/acceptance-report.md` for the submission.
+## 5. V1 alignment regressions required in the hackathon
 
-## 6. Ember budget for testing
-
-| Bucket | Cap | Used by |
+| Risk the earlier plan missed | Stories | Planned checks |
 | --- | --- | --- |
-| Spike plus live tests | $0.50 | 1.4, 2.4 live, 4.2 live, 6.2 live |
-| Seed guides (R30) | $7.00 ceiling (expected well under $1) | 7.1 |
-| Demo rehearsal plus recording | $1.00 | 7.4 |
-| Reserve | the rest of $10 | never planned against |
+| Simultaneous corrections and partial projection commits | 1.2, 4.4 | expected-revision conflict, transaction rollback, same-command payload conflict |
+| Double-spend via concurrent calls/retries/unknown usage | 1.3 | atomic reservations, retained uncertain charges, independent retry reservation, prior-spend reconciliation |
+| Treating duplicate domains as independent evidence | 2.1, 2.5 | paraphrased syndication with shared origin cluster does not corroborate |
+| Global product price and stale-price leakage | 2.2, 2.5, 3.2 | retailer/time/currency/condition scoping, expired offer excluded independently of specs |
+| Paying Ember to parse already structured facts | 2.4 | structured input fully covered → zero calls; partial coverage sends gaps only |
+| Missing unknowns or commercial ranking bias | 3.2 | missing hard attribute excludes; missing soft values cannot improve scores; payments never enter rank input |
+| Missing newly eligible products in correction fanout | 3.3, 4.4 | category/predicate invalidation catches a product never cited before |
+| Historical output depends on today's clock or model | 1.2, 3.3, 7.3 | same render/projection hashes at fixed evaluation time with network disabled |
+| Award multiplication or irreversible mistakes | 5.1 | one award per underlying correction; revoke compensation survives replay |
+| Private data or copyrighted snapshots published | 1.3, 2.1, 7.4 | sanitized export reconciliation, rights-aware retention, no raw document/trace in Git |
+| Unsafe public writes or falsely trusted cookie identity | 4.1, 6.3 | read-only public preview; protected mutations/research/trace, origin checks and rate limits |
+| Inaccessible controls or motion | 6.5 | keyboard workflow, labels, visible focus, reduced-motion plus axe |
+| Database loss | 7.3 | SQLite online backup/restore, hash parity and continued appends |
 
-The spend guard enforces these buckets in code. Every live run declares its bucket (`EMBER_BUCKET=spike|seed|demo`), and the guard checks the bucket cap, the $7 guide envelope (extraction for guide building), and the $10 total.
+Story 7.3 combines sections 4–5 into `pnpm test:acceptance` and `docs/acceptance-report.md`. Its offline report lists all required offline cases and flags missing cases. Live evidence is a separate required gate with last-run SHA/time/cost; it is not silently skipped to manufacture a green acceptance report. Optional Ask/leaderboard cuts must explicitly update the approved scope, route inventory and test manifest.
+
+## 6. Live-call budget and source checks
+
+| Bucket | Ceiling | Stories |
+| --- | --- | --- |
+| Spike/provider validation | $0.50 | 1.4, optional approved live checks in 2.4/4.2/6.2 |
+| Guide seeding | $7 ceiling, not a spending target | 7.1 |
+| Rehearsal/recording | $1 | 7.5 |
+| Unallocated reserve | remainder of $10 after actual prior spend/reservations | not planned against |
+
+Every live run needs human approval for that specific run and declares its bucket, even if its implementation story has `hitl = false`. Guide-building calls also count toward the overall $7 guide envelope, irrespective of bucket. The $10 cap includes earlier experiments and failed/retried calls, not just this database's successful calls. Reconcile against the provider dashboard before the first live call and before submission. Worst-case reservations, not optimistic $0.002 estimates, determine whether a call is allowed. Confirm actual organizer rules before spending; story 1.4 records the initial rules/budget check and story 7.4 rechecks publication requirements.
+
+Live source checks may fail because sites changed or blocked retrieval; report that and narrow coverage rather than update fixtures to hide failure. Live provider checks confirm the endpoint/schema, reasoning setting, usage fields and account availability; none has been executed as part of this planning review.

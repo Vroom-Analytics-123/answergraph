@@ -4,8 +4,8 @@ AnswerGraph is our Muse Ember Hackathon entry. The deadline is Wed Dec 2, 2026, 
 
 ## Hard rules
 
-- **Ember only.** The only model is `muse-ember-1.0`, called only through `src/lib/ember/`. No other model, SDK, or fallback.
-- **$10 total cap, including tests.** Never call the real API unless the story is marked `hitl` and you set `EMBER_MODE=live ALLOW_LIVE_EMBER=1 EMBER_BUCKET=<bucket>`. Fake transport is the default everywhere, including CI.
+- **Ember only at application runtime.** The only product model is `muse-ember-1.0`, behind the `DecisionProvider` boundary in `crates/providers/`. No fallback model. This does not select the coding agent's model.
+- **$10 total cap, including tests.** Real API calls require human approval for the specific live run and `EMBER_MODE=live ALLOW_LIVE_EMBER=1 EMBER_BUCKET=<bucket>`, even within a `hitl = false` implementation story. Follow test-strategy §6 for reservations and prior-spend reconciliation. Fake transport is the default everywhere, including CI.
 - **The trace holds only real calls.** Every real call goes through the client, which traces it before its result is used.
 - **No dead controls and no fake data presented as real.** If something can't work yet, don't render it.
 
@@ -13,8 +13,9 @@ AnswerGraph is our Muse Ember Hackathon entry. The deadline is Wed Dec 2, 2026, 
 
 The plan lives in `_bmad-output/initiative-answergraph-ember/`:
 
-- `initiative-answergraph-ember.md` holds the requirements (`R1`–`R30`), constraints, and open decisions.
-- `architecture-answergraph/` holds the shared contracts (`AD-1`–`AD-8`). Follow them; change them only by updating that file in the same PR.
+- `initiative-answergraph-ember.md` holds the requirements (`R1`–`R32`), constraints, and open decisions.
+- `alignment-v1/alignment-v1.md` records the V1 strategy review, deviations, and release gates. The revised Rust-core stack is a proposed baseline; no product implementation exists yet.
+- `architecture-answergraph/` holds the shared contracts (`AD-1`–`AD-10`). Follow them; change them only by updating that file in the same PR.
 - `test-strategy-answergraph/` holds the TDD, GIF, and PR-evidence contract.
 - `tickets/tickets.toml` lists the epics in build order. Each `tickets/epic-*/tickets/tickets.toml` lists the stories, with `tests` (write these first) and `demo` (the PR GIF).
 
@@ -24,9 +25,9 @@ Build one story per session and per PR, named by its ref (for example "story 2.4
 
 Every story follows red → green → refactor → demo → PR (details in the test strategy):
 
-1. Write the story's `tests` first. Run them, see them fail on an assertion, and commit only tests as `test(<story>): ... [red]`. Save the failing output to `.reports/<story>/red.txt`.
+1. Follow the red/green protocol in the test strategy. Missing behavior may fail an assertion or a narrowly identified missing public API; infrastructure failures do not count as red proof. Documentation and behavior-preserving refactors declare their exception instead of inventing a failure.
 2. Write the smallest code that passes (the ladder below). Commit `feat(<story>): ...`.
-3. Refactor with the suite green, review the diff (`/ponytail-review` if installed), and commit `refactor(<story>): ...`.
+3. Review the diff (`/ponytail-review` if installed). If refactoring is needed, keep the suite green and commit `refactor(<story>): ...`; do not create a cleanup-only change when none is needed.
 4. `pnpm demo <story>` writes `docs/demos/<story>.gif`. Commit it.
 5. `pnpm pr:evidence <story>` prints the PR body sections. Open the PR with `.github/pull_request_template.md` filled in.
 
@@ -49,8 +50,8 @@ Solve the whole problem with the least new code. Before writing, read the task a
 ## Commands (after story 1.1)
 
 ```
-pnpm dev                 # app on $PORT
-pnpm test                # vitest (unit + integration)
+pnpm dev                 # supervised Axum + Vite preview on $PORT
+pnpm test                # cargo test --workspace + Node tooling tests
 pnpm e2e                 # playwright, EMBER_MODE=fake
 pnpm demo <story>        # docs/demos/<story>.gif
 pnpm pr:evidence <story> # PR body: tests table, red proof, spend delta, GIF
