@@ -41,6 +41,12 @@ Evidence commands reject stale reports and dirty candidates. Reports under `.rep
 
 CI checks the exact PR head, never enables paid calls, reruns red proof, validates the committed GIF size, exercises demo regeneration and uploads SHA-named reports. `STORY` in the workflow identifies the current story; update it with the next story PR. CI itself has not run until a push/PR is authorized.
 
+## Source registry (story 2.1)
+
+The only acquisition path is the bounded registry in `crates/sources/src/registry.rs`; there is no discovery or web search. Its entries are proposals for the human sanity check that story 2.1 still needs: every entry is `Review::Proposed` with `Rights::Unknown`, so the retriever refuses it (`PendingReview`) and no live acquisition runs. Coverage gaps (for example, a missing independent test or dated retailer offer) are listed per camera instead of invented. Synthetic fixtures are labeled `SYNTHETIC` in their filename and content; no source content is redistributed.
+
+The retriever caches full text privately under the configured cache directory only for `snapshot_ok`. `excerpt_only` text stays in memory, unknown rights are refused, and `data/` is gitignored.
+
 ## Story-scoped checks (after 1.2 tooling)
 
 The CI workflow and local commands take the story from the branch (`story/<ref>`), so parallel story PRs never share a constant; on `main` set `STORY` explicitly. `node scripts/story.ts <branch>` prints the selection.
