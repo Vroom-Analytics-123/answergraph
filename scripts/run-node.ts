@@ -5,6 +5,8 @@ import { inspect } from 'node:util';
 import { relative } from 'node:path';
 
 const started = performance.now();
+const sha = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+const before = execFileSync('git', ['status', '--porcelain'], { encoding: 'utf8' }).trim();
 const files = process.argv.slice(2);
 const tests: { file: string; name: string; status: string; error?: string }[] = [];
 let success = true;
@@ -18,8 +20,8 @@ for await (const event of run({ files: files.length ? files : globSync('scripts/
   }
   if (event.type === 'test:summary') success &&= event.data.success;
 }
-const sha = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
-const dirty = execFileSync('git', ['status', '--porcelain'], { encoding: 'utf8' }).trim() !== '';
+success &&= tests.length > 0;
+const dirty = Boolean(before || execFileSync('git', ['status', '--porcelain'], { encoding: 'utf8' }).trim() || execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim() !== sha);
 const report = { suite: 'node', sha, dirty, command: ['node', 'scripts/run-node.ts', ...files].join(' '), exitCode: success ? 0 : 1, durationMs: performance.now() - started, tests };
 mkdirSync('.reports/current', { recursive: true });
 writeFileSync('.reports/current/node.json', JSON.stringify(report, null, 2));

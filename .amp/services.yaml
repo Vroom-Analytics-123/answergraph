@@ -1,0 +1,7 @@
+services:
+  answergraph:
+    command: corepack pnpm dev
+    health: /
+    portal:
+      title: AnswerGraph
+      description: Story 1.1 scaffold. No guides, writes, or provider calls yet.

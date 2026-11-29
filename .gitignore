@@ -4,6 +4,7 @@ web/dist/
 .reports/
 test-results/
 playwright-report/
+.amp/portals/
 data/
 .env
 .env.*
