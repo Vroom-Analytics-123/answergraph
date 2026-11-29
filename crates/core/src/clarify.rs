@@ -6,6 +6,9 @@
 //! wins over a skip for the same question; an explicitly skipped question keeps its
 //! constraint unset and records an assumption instead; a category outside the keyword
 //! match returns `UnsupportedCategory` with a coverage note rather than a guessed guide.
+//!
+//! Money stays exact: `budget_max_usd_cents` keeps a stated ceiling such as "$999.99"
+//! at 99999 cents, so a $1,000 offer is never admitted by rounding up.
 
 use serde::{Deserialize, Serialize};
 
@@ -60,8 +63,8 @@ pub struct IntentRequest {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Constraints {
     pub category: Category,
-    /// Price ceiling in US dollars; `None` means no price filter.
-    pub budget_max_usd: Option<u32>,
+    /// Price ceiling in US cents, kept exactly as stated; `None` means no price filter.
+    pub budget_max_usd_cents: Option<u64>,
     pub primary_use: Option<PrimaryUse>,
     pub priority: Option<Priority>,
 }
@@ -156,6 +159,17 @@ const CAMERA_WORDS: [&str; 9] = [
 ];
 const VIDEO_WORDS: [&str; 4] = ["video", "vlog", "vlogging", "filming"];
 const PHOTO_WORDS: [&str; 5] = ["photo", "photos", "photography", "stills", "prints"];
+// Only unambiguous phrases count; "mostly video" is a use, not a video-quality priority.
+const PRIORITY_PHRASES: [(Priority, &str); 8] = [
+    (Priority::Portability, "portability"),
+    (Priority::Portability, "portable"),
+    (Priority::Portability, "lightweight"),
+    (Priority::Portability, "light weight"),
+    (Priority::LowLight, "low light"),
+    (Priority::LowLight, "lowlight"),
+    (Priority::ImageQuality, "image quality"),
+    (Priority::VideoQuality, "video quality"),
+];
 
 const ORDER: [QuestionId; 3] = [
     QuestionId::Budget,
@@ -177,9 +191,9 @@ pub fn resolve_intent(request: &IntentRequest) -> Result<IntentResolution, Inten
 
     let mut constraints = Constraints {
         category: Category::Cameras,
-        budget_max_usd: parse_budget(&request.intent),
+        budget_max_usd_cents: parse_budget(&request.intent),
         primary_use: detect_use(&request.intent),
-        priority: None,
+        priority: detect_priority(&request.intent),
     };
 
     // An explicit answer is the shopper's later choice, so it wins over the text.
@@ -238,7 +252,7 @@ fn index_of(id: QuestionId) -> usize {
 
 fn is_supplied(constraints: &Constraints, id: QuestionId) -> bool {
     match id {
-        QuestionId::Budget => constraints.budget_max_usd.is_some(),
+        QuestionId::Budget => constraints.budget_max_usd_cents.is_some(),
         QuestionId::PrimaryUse => constraints.primary_use.is_some(),
         QuestionId::Priority => constraints.priority.is_some(),
     }
@@ -334,7 +348,11 @@ fn apply_answer(constraints: &mut Constraints, answer: &IntentAnswer) -> Result<
     // A declared option without a mapping is a bug, so reject it instead of guessing.
     match answer.question {
         QuestionId::Budget => {
-            constraints.budget_max_usd = option.value.parse().ok();
+            constraints.budget_max_usd_cents = option
+                .value
+                .parse::<u64>()
+                .ok()
+                .and_then(|dollars| dollars.checked_mul(100));
         }
         QuestionId::PrimaryUse => {
             constraints.primary_use = Some(match option.value {
@@ -401,23 +419,40 @@ fn detect_use(intent: &str) -> Option<PrimaryUse> {
     }
 }
 
-/// The largest dollar amount in the text is the ceiling ("$500 to $1,200" means $1,200).
+fn detect_priority(intent: &str) -> Option<Priority> {
+    let haystack = format!(" {} ", words(intent).join(" "));
+    let mut found: Vec<Priority> = Vec::new();
+    for (priority, phrase) in PRIORITY_PHRASES {
+        if haystack.contains(&format!(" {phrase} ")) && !found.contains(&priority) {
+            found.push(priority);
+        }
+    }
+    match found.as_slice() {
+        [priority] => Some(*priority),
+        _ => None,
+    }
+}
+
+/// The largest stated amount is the ceiling ("$500 to $1,200" means $1,200), in cents.
 // shortcut: only "$"/"usd"/"dollars" mark money and "k" is the only scale; upgrade when
 // intents need other currencies or written-out magnitudes.
-fn parse_budget(intent: &str) -> Option<u32> {
+fn parse_budget(intent: &str) -> Option<u64> {
     let bytes = intent.as_bytes();
-    let mut ceiling: Option<u32> = None;
+    let mut ceiling: Option<u64> = None;
     let mut index = 0;
     while index < bytes.len() {
         let dollar = bytes[index] == b'$';
-        if (dollar || bytes[index].is_ascii_digit())
-            && let Some((amount, next)) =
-                read_amount(intent, if dollar { index + 1 } else { index })
-        {
-            if (dollar || has_currency_word(&intent[next..])) && amount > 0 {
-                ceiling = Some(ceiling.map_or(amount, |current| current.max(amount)));
-            }
+        if dollar || bytes[index].is_ascii_digit() {
+            let (amount, next) = read_amount(intent, if dollar { index + 1 } else { index });
+            // Consume the whole token even when it is rejected, so an overflowing amount
+            // is never rescanned from its middle or suffix.
             index = next;
+            if let Some(cents) = amount
+                && (dollar || has_currency_word(&intent[next..]))
+                && cents > 0
+            {
+                ceiling = Some(ceiling.map_or(cents, |current| current.max(cents)));
+            }
             continue;
         }
         index += 1;
@@ -432,7 +467,9 @@ fn has_currency_word(rest: &str) -> bool {
         .any(|word| lower.starts_with(word))
 }
 
-fn read_amount(text: &str, start: usize) -> Option<(u32, usize)> {
+/// Reads one monetary token as cents and always returns the position after it, so a
+/// rejected or overflowing amount is consumed once instead of being rescanned.
+fn read_amount(text: &str, start: usize) -> (Option<u64>, usize) {
     let bytes = text.as_bytes();
     let mut index = start;
     let mut digits = String::new();
@@ -443,31 +480,56 @@ fn read_amount(text: &str, start: usize) -> Option<(u32, usize)> {
         index += 1;
     }
     if digits.is_empty() {
-        return None;
+        return (None, index);
     }
-    let whole: u32 = digits.parse().ok()?;
-    // A fraction only scales with a thousands suffix ("$1.5k"); otherwise it is ignored.
+    let whole = digits.parse::<u64>().ok();
     if index + 1 < bytes.len() && bytes[index] == b'.' && bytes[index + 1].is_ascii_digit() {
-        let mut fraction_end = index + 1;
-        while fraction_end < bytes.len() && bytes[fraction_end].is_ascii_digit() {
-            fraction_end += 1;
+        let mut end = index + 1;
+        while end < bytes.len() && bytes[end].is_ascii_digit() {
+            end += 1;
         }
-        let places = fraction_end - index - 1;
-        let fraction: u32 = text[index + 1..fraction_end].parse().ok()?;
-        if fraction_end < bytes.len()
-            && bytes[fraction_end].eq_ignore_ascii_case(&b'k')
-            && places <= 3
-        {
-            let scaled = whole
-                .checked_mul(1000)?
-                .checked_add(fraction.checked_mul(10u32.pow(3 - places as u32))?)?;
-            return Some((scaled, fraction_end + 1));
+        let fraction = &text[index + 1..end];
+        let places = fraction.len();
+        if end < bytes.len() && bytes[end].eq_ignore_ascii_case(&b'k') {
+            // "1.5k" is 1500 dollars; more than three places is not a thousands form.
+            let cents = if places <= 3 {
+                whole
+                    .and_then(|dollars| dollars.checked_mul(1000))
+                    .and_then(|dollars| {
+                        fraction
+                            .parse::<u64>()
+                            .ok()
+                            .and_then(|thousands| {
+                                thousands.checked_mul(10u64.pow(3 - places as u32))
+                            })
+                            .and_then(|thousands| dollars.checked_add(thousands))
+                    })
+                    .and_then(|dollars| dollars.checked_mul(100))
+            } else {
+                None
+            };
+            return (cents, end + 1);
         }
-        // A fractional dollar ceiling rounds up so a valid price is never excluded.
-        return Some((whole.checked_add(u32::from(fraction > 0))?, fraction_end));
+        // Without a suffix the fraction is sub-dollar, truncated at cent precision.
+        let cents = whole
+            .and_then(|dollars| dollars.checked_mul(100))
+            .and_then(|cents| fraction_cents(fraction).and_then(|part| cents.checked_add(part)));
+        return (cents, end);
     }
     if index < bytes.len() && bytes[index].eq_ignore_ascii_case(&b'k') {
-        return Some((whole.checked_mul(1000)?, index + 1));
+        return (
+            whole.and_then(|dollars| dollars.checked_mul(100_000)),
+            index + 1,
+        );
     }
-    Some((whole, index))
+    (whole.and_then(|dollars| dollars.checked_mul(100)), index)
+}
+
+fn fraction_cents(fraction: &str) -> Option<u64> {
+    let mut cents = 0u64;
+    for (position, digit) in fraction.bytes().take(2).enumerate() {
+        let value = u64::from(digit.checked_sub(b'0')?);
+        cents = cents.checked_add(value * if position == 0 { 10 } else { 1 })?;
+    }
+    Some(cents)
 }
