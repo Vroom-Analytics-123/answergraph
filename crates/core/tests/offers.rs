@@ -19,6 +19,7 @@ fn offer(
         Timestamp::parse(observed_at).unwrap(),
         format!("https://{retailer}.example/sony-a6700"),
     )
+    .unwrap()
 }
 
 #[test]
@@ -84,5 +85,63 @@ fn currency_conversion_never_rewrites_original_evidence() {
     assert_eq!(original.identity(), identity_before);
     assert_eq!(converted.amount, 1099.99);
     assert_eq!(converted.currency, Currency::Usd);
-    assert_ne!(converted, original.money());
+    assert_ne!(converted, original.money().unwrap());
+}
+
+#[test]
+fn rejects_an_offer_without_a_retailer_url_or_valid_price() {
+    let subject = VariantId::new("sony-a6700").unwrap();
+    let money = Money::new(999.99, Currency::Usd).unwrap();
+    let observed = Timestamp::parse("2026-11-28").unwrap();
+
+    assert!(
+        Offer::new(
+            "",
+            subject.clone(),
+            money,
+            OfferCondition::New,
+            observed,
+            "https://example.com/listing"
+        )
+        .is_err()
+    );
+    assert!(
+        Offer::new(
+            "bh",
+            subject.clone(),
+            money,
+            OfferCondition::New,
+            observed,
+            "file:///etc/passwd"
+        )
+        .is_err()
+    );
+    assert!(
+        Offer::new(
+            "bh",
+            subject.clone(),
+            Money {
+                amount: -1.0,
+                currency: Currency::Usd
+            },
+            OfferCondition::New,
+            observed,
+            "https://example.com/listing"
+        )
+        .is_err()
+    );
+    assert!(
+        Offer::new(
+            "bh",
+            subject,
+            Money {
+                amount: f64::NAN,
+                currency: Currency::Usd
+            },
+            OfferCondition::New,
+            observed,
+            "https://example.com/listing"
+        )
+        .is_err()
+    );
 }

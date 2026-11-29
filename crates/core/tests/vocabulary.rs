@@ -18,7 +18,8 @@ fn offers_expire_on_the_price_horizon_while_weight_uses_the_product_lifetime() {
         OfferCondition::New,
         observed,
         "https://adorama.example/sony-a6700",
-    );
+    )
+    .unwrap();
 
     assert!(!offer.is_expired(within));
     assert!(offer.is_expired(beyond));

@@ -91,6 +91,8 @@ impl Fact {
         })
     }
 
+    /// Structural extraction schema; `validate` enforces the predicate value type,
+    /// unit and qualifier scope after the proposal is parsed.
     pub fn schema() -> serde_json::Value {
         serde_json::to_value(schemars::schema_for!(Fact)).expect("the fact schema serializes")
     }

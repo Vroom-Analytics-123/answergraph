@@ -26,6 +26,31 @@ impl OfferCondition {
     }
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub enum OfferError {
+    EmptyRetailer,
+    InvalidUrl,
+    Money(NormalizeError),
+}
+
+impl std::fmt::Display for OfferError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::EmptyRetailer => formatter.write_str("an offer needs a retailer"),
+            Self::InvalidUrl => formatter.write_str("an offer needs an http(s) listing URL"),
+            Self::Money(error) => error.fmt(formatter),
+        }
+    }
+}
+
+impl std::error::Error for OfferError {}
+
+impl From<NormalizeError> for OfferError {
+    fn from(error: NormalizeError) -> Self {
+        Self::Money(error)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Offer {
@@ -46,8 +71,9 @@ impl Offer {
         condition: OfferCondition,
         observed_at: Timestamp,
         url: impl Into<String>,
-    ) -> Self {
-        Self {
+    ) -> Result<Self, OfferError> {
+        let money = Money::new(money.amount, money.currency)?;
+        let offer = Self {
             retailer: retailer.into(),
             subject_id,
             price: money.amount,
@@ -55,18 +81,33 @@ impl Offer {
             condition,
             observed_at,
             url: url.into(),
-        }
+        };
+        offer.validate()?;
+        Ok(offer)
     }
 
-    pub fn money(&self) -> Money {
-        Money {
-            amount: self.price,
-            currency: self.currency,
+    /// Re-check a deserialized or directly constructed record before it enters a guide.
+    pub fn validate(&self) -> Result<(), OfferError> {
+        if self.retailer.trim().is_empty() {
+            return Err(OfferError::EmptyRetailer);
         }
+        let url = self.url.trim();
+        let listing = url
+            .strip_prefix("https://")
+            .or_else(|| url.strip_prefix("http://"));
+        if listing.is_none_or(|rest| rest.is_empty()) || url.contains(char::is_whitespace) {
+            return Err(OfferError::InvalidUrl);
+        }
+        Money::new(self.price, self.currency)?;
+        Ok(())
+    }
+
+    pub fn money(&self) -> Result<Money, NormalizeError> {
+        Money::new(self.price, self.currency)
     }
 
     pub fn converted_price(&self, to: Currency, rate: f64) -> Result<Money, NormalizeError> {
-        self.money().convert(to, rate)
+        self.money()?.convert(to, rate)
     }
 
     pub const fn freshness() -> FreshnessHorizon {
