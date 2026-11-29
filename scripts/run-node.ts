@@ -1,4 +1,5 @@
-import { run } from 'node:test';
+import { run, test } from 'node:test';
+import assert from 'node:assert/strict';
 import { globSync, mkdirSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { inspect } from 'node:util';
@@ -26,3 +27,13 @@ const report = { suite: 'node', sha, dirty, command: ['node', 'scripts/run-node.
 mkdirSync('.reports/current', { recursive: true });
 writeFileSync('.reports/current/node.json', JSON.stringify(report, null, 2));
 process.exitCode = report.exitCode;
+
+test('story selection defaults to the branch, never a hardcoded story', async () => {
+  const { storyFor } = await import('./reports.ts');
+  assert.equal(storyFor({ source: 'branch', branch: 'story/1.2', event: 'pull_request' }), '1.2');
+  assert.equal(storyFor({ source: 'branch', branch: 'story/2.2', event: 'push' }), '2.2');
+  assert.equal(storyFor({ source: 'branch', branch: 'main', event: 'push' }), null, 'main is a merge target: no single story');
+  assert.equal(storyFor({ source: 'branch', branch: 'fix/typo', event: 'pull_request' }), null);
+  assert.equal(storyFor({ source: 'input', value: '3.1' }), '3.1');
+  assert.throws(() => storyFor({ source: 'input', value: 'scaffold' }), /story/i);
+});

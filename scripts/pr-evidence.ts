@@ -6,10 +6,31 @@ import type { SuiteReport } from './reports.ts';
 const repository = 'https://github.com/vroom-analytics-123/answergraph';
 const cell = (value: string) => value.replaceAll('|', '\\|').replaceAll('\n', ' ');
 
+/** Accessor batches may only be reported as green when every selected test ran and passed. */
+export function assertBatchPassed(reports: SuiteReport[]): void {
+  const tests = reports.flatMap(report => report.tests);
+  if (!tests.length) throw new Error('Accessor batch reported no executed tests.');
+  const bad = tests.filter(test => test.status !== 'passed');
+  if (bad.length) throw new Error(`Accessor batch is not green: ${bad.map(test => `${test.name} (${test.status})`).join(', ')}`);
+}
+
+// A story keeps its own wording; the template names what was actually run instead of scaffold boilerplate.
+export const STORY_NOTES: Record<string, { spend: string; skipped: string }> = {
+  '1.2': {
+    spend: '0 real calls, $0.00. Story 1.2 is the event store only; it has no provider client and never calls Ember.',
+    skipped: [
+      '- Fixtures cover the registered v1 event types this story produces (snapshot_retrieved, claim_observed, evidence_linked, claim_assertion_reverted, guide_created, points_awarded, points_revoked). The remaining AD-2 types are registered by the story that produces them.',
+      '- SQLite runs in WAL mode with a single writer connection per store; multi-process writers are tested at 8 threads on one file, not against network storage.',
+      '- CI status and human GIF inspection are not inferred from local results; attach the run/artifact links and the inspection note before opening the PR.',
+    ].join('\n'),
+  },
+};
+
 export function renderEvidence(input: { story: string; sha: string; changedFiles: string[]; reports: SuiteReport[]; red?: { sha: string; output: string }; exception?: { kind: string; reason: string } }): string {
   const { story, sha, changedFiles, reports, red, exception } = input;
+  const notes = STORY_NOTES[story] ?? { spend: 'Fill in the spend delta for this story.', skipped: '- List what was skipped or not checked.' };
   const cases = reports.flatMap(report => report.tests.filter(test => changedFiles.includes(test.file)).map(test => `| ${cell(test.file)} | ${cell(test.name)}${test.variant ? ` [${cell(test.variant)}]` : ''} | ${test.status} | ${sha} |`));
-  return `## Story\n\nStory ${story}\n\n## Demo\n\n![Story ${story} demo](${repository}/blob/${sha}/docs/demos/${story}.gif?raw=true)\n\n## Tests written or affected\n\nAll executed cases in new or modified test files are included (including unchanged cases in those files).\n\n| File | Test | Result | Tested SHA |\n| --- | --- | --- | --- |\n${cases.join('\n')}\n\n## Full suite\n\n${reports.map(report => `- ${report.suite}: \`${report.command}\` — exit ${report.exitCode}; ${counts(report.tests)}; ${(report.durationMs / 1000).toFixed(2)}s; SHA ${report.sha}`).join('\n')}\n\n## Red proof or exception\n\n${red ? `Red commit: ${repository}/commit/${red.sha}\n\n\`\`\`text\n${red.output.trim()}\n\`\`\`` : 'no [red] commit'}${exception ? `\n\n${exception.kind} exception: ${exception.reason}` : ''}\n\nGreen candidate: ${repository}/commit/${sha}\n\n## Ember spend delta\n\n0 real calls, $0.00. No provider implementation exists in story 1.1.\n\n## Skipped / not checked / risks\n\n- Skipped and TODO cases above are not passes. Cargo currently has zero domain tests; later stories add them.\n- CI status and human GIF inspection are not inferred from local results; attach the run/artifact links and inspection note before opening a PR.\n- These are scaffold/tooling checks, not validation of later product features.\n`;
+  return `## Story\n\nStory ${story}\n\n## Demo\n\n![Story ${story} demo](${repository}/blob/${sha}/docs/demos/${story}.gif?raw=true)\n\n## Tests written or affected\n\nAll executed cases in new or modified test files are included (including unchanged cases in those files).\n\n| File | Test | Result | Tested SHA |\n| --- | --- | --- | --- |\n${cases.join('\n')}\n\n## Full suite\n\n${reports.map(report => `- ${report.suite}: \`${report.command}\` — exit ${report.exitCode}; ${counts(report.tests)}; ${(report.durationMs / 1000).toFixed(2)}s; SHA ${report.sha}`).join('\n')}\n\n## Red proof or exception\n\n${red ? `Red commit: ${repository}/commit/${red.sha}\n\n\`\`\`text\n${red.output.trim()}\n\`\`\`` : 'no [red] commit'}${exception ? `\n\n${exception.kind} exception: ${exception.reason}` : ''}\n\nGreen candidate: ${repository}/commit/${sha}\n\n## Ember spend delta\n\n${notes.spend}\n\n## Skipped / not checked / risks\n\n- Skipped and TODO cases above are not passes.\n${notes.skipped}\n`;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -18,14 +39,15 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     if (!/^\d+\.\d+$/.test(story ?? '')) throw new Error('Usage: pnpm pr:evidence <story>');
     if (!existsSync(`.tdd/${story}.json`)) throw new Error('no [red] commit or no-new-behavior exception declaration');
     const manifest = readJson(`.tdd/${story}.json`);
+    // Every input (reports, proof, diff, GIF) comes from this clean HEAD; stale reports are rejected.
     const reports = currentReports(false);
     const changedFiles = git('diff', '--name-only', '--diff-filter=ACMR', manifest.base, 'HEAD').split('\n');
     for (const file of changedFiles.filter(file => /(?:\.test\.ts|\.e2e\.ts)$/.test(file) || (file.endsWith('.rs') && /#\[(?:test|tokio::test)\]|proptest!/.test(readFileSync(file, 'utf8'))))) {
       if (!reports.some(report => report.tests.some(test => test.file === file))) throw new Error(`No executed test identifiers reported for changed test file ${file}.`);
     }
     if (!existsSync(`docs/demos/${story}.gif`)) throw new Error('Generate and inspect the story GIF first.');
-    const proof = existsSync(`.reports/${story}/red.json`) ? readJson(`.reports/${story}/red.json`) : undefined;
     const sha = git('rev-parse', 'HEAD');
+    const proof = existsSync(`.reports/${story}/red.json`) ? readJson(`.reports/${story}/red.json`) : undefined;
     if (!proof || proof.head !== sha) throw new Error('Run red-check at the candidate SHA first.');
     const failure = proof.reports?.flatMap((report: SuiteReport) => report.tests).find((test: any) => test.status === 'failed')?.error
       ?? JSON.stringify(proof.reports?.flatMap((report: SuiteReport) => report.diagnostics ?? [])[0] ?? '');
