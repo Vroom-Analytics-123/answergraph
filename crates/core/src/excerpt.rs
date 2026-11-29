@@ -1,0 +1,425 @@
+//! Story 2.3: does a proposed excerpt occur in the stored snapshot and carry the fact's value?
+//!
+//! Validation is necessary but not truth: it proves the text exists at a locator and states the
+//! value, never that the source entails the claim. Authority and independence still apply (AD-5).
+//! Subject and qualifier checks reject explicit contradictions and unattributable matches; an
+//! unstated model or scope is not guessed in either direction, because the snapshot may simply
+//! not name it.
+
+use crate::fact_schema::{Fact, FactError};
+use crate::normalize::{NormalizeError, normalize_quantity, parse_amount};
+use crate::vocabulary::{Predicate, QualifierKey, Scalar, Unit};
+use std::fmt;
+
+/// Char offsets into the stored snapshot text, plus the exact stored excerpt they span.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SnapshotLocator {
+    pub start: u32,
+    pub end: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ValidatedExcerpt {
+    pub locator: SnapshotLocator,
+    /// The stored text at the locator, with its original case, quotes and whitespace.
+    pub excerpt: String,
+    /// The token in the excerpt that carried the fact's value (`493 g`, `17.4 oz`, `sony e`).
+    pub matched: String,
+}
+
+/// Lowercases, straightens curly quotes and collapses whitespace, so an excerpt compares on its
+/// text rather than its typography.
+pub fn normalize_text(text: &str) -> String {
+    normalized(text).text
+}
+
+struct NormalizedText {
+    text: String,
+    /// Normalized char index -> char index in the original text.
+    offsets: Vec<usize>,
+}
+
+fn normalized(text: &str) -> NormalizedText {
+    let mut text_out = String::new();
+    let mut offsets = Vec::new();
+    let mut pending_space = None;
+    for (index, character) in text.chars().enumerate() {
+        if character.is_whitespace() {
+            if !text_out.is_empty() && pending_space.is_none() {
+                pending_space = Some(index);
+            }
+            continue;
+        }
+        if let Some(space) = pending_space.take() {
+            text_out.push(' ');
+            offsets.push(space);
+        }
+        for mapped in straighten(character).to_lowercase() {
+            text_out.push(mapped);
+            offsets.push(index);
+        }
+    }
+    NormalizedText {
+        text: text_out,
+        offsets,
+    }
+}
+
+fn straighten(character: char) -> char {
+    match character {
+        '\u{2018}' | '\u{2019}' | '\u{201a}' | '\u{201b}' => '\'',
+        '\u{201c}' | '\u{201d}' | '\u{201e}' | '\u{201f}' => '"',
+        other => other,
+    }
+}
+
+pub fn validate_excerpt(fact: &Fact, source_text: &str) -> Result<ValidatedExcerpt, ExcerptError> {
+    fact.validate().map_err(ExcerptError::Fact)?;
+    let stored = normalized(source_text);
+    let proposed = normalized(&fact.source_excerpt);
+    let byte_start = stored
+        .text
+        .find(&proposed.text)
+        .ok_or(ExcerptError::ExcerptNotFound)?;
+    let char_start = stored.text[..byte_start].chars().count();
+    let char_end = char_start + proposed.text.chars().count();
+    // shortcut: snapshot bodies are capped at 2 MB (AD-9), so char offsets fit u32.
+    let start = stored.offsets[char_start] as u32;
+    let end = (stored.offsets[char_end - 1] + 1) as u32;
+    let excerpt: String = source_text
+        .chars()
+        .skip(start as usize)
+        .take((end - start) as usize)
+        .collect();
+
+    reject_wrong_subject(fact, &proposed.text)?;
+    reject_wrong_scope(fact, &proposed.text)?;
+    let matched = match_value(fact, &proposed.text)?;
+
+    Ok(ValidatedExcerpt {
+        locator: SnapshotLocator { start, end },
+        excerpt,
+        matched,
+    })
+}
+
+fn words(text: &str) -> Vec<&str> {
+    text.split(|character: char| !character.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(|word| match word {
+            "batteries" => "battery",
+            "lenses" => "lens",
+            other => other,
+        })
+        .collect()
+}
+
+fn contains_phrase(tokens: &[&str], phrase: &[&str]) -> bool {
+    tokens.windows(phrase.len()).any(|window| window == phrase)
+}
+
+/// Camera model tokens as `a####`: `a6700`, `α6700` and `ILCE-6700` are one model.
+fn model_tokens(text: &str) -> Vec<String> {
+    let tokens = words(text);
+    let mut models = Vec::new();
+    for (index, token) in tokens.iter().enumerate() {
+        if let Some(rest) = token.strip_prefix("ilce") {
+            let digits = if rest.is_empty() {
+                tokens.get(index + 1).copied()
+            } else {
+                Some(rest)
+            };
+            if let Some(digits) = digits.filter(|digits| is_model_digits(digits)) {
+                models.push(format!("a{digits}"));
+            }
+        } else if let Some(digits) = token
+            .strip_prefix('a')
+            .or_else(|| token.strip_prefix('α'))
+            .filter(|digits| is_model_digits(digits))
+        {
+            models.push(format!("a{digits}"));
+        }
+    }
+    models
+}
+
+fn is_model_digits(text: &str) -> bool {
+    text.len() == 4 && text.bytes().all(|byte| byte.is_ascii_digit())
+}
+
+fn reject_wrong_subject(fact: &Fact, excerpt: &str) -> Result<(), ExcerptError> {
+    let subject = model_tokens(fact.subject_id.as_str());
+    if subject.is_empty() {
+        return Ok(());
+    }
+    let mentioned = model_tokens(excerpt);
+    if mentioned.is_empty() || mentioned.iter().all(|model| subject.contains(model)) {
+        return Ok(());
+    }
+    Err(ExcerptError::WrongSubject { mentioned })
+}
+
+#[derive(Clone, Copy)]
+enum Scope {
+    NotStated,
+    Stated(bool),
+    /// Both a positive and a negative phrase occur, so the value cannot be attributed.
+    Ambiguous,
+}
+
+fn reject_wrong_scope(fact: &Fact, excerpt: &str) -> Result<(), ExcerptError> {
+    let tokens = words(excerpt);
+    let battery = scope(
+        &tokens,
+        &[
+            &["including", "battery"],
+            &["with", "battery"],
+            &["battery", "included"],
+        ],
+        &[
+            &["without", "battery"],
+            &["excluding", "battery"],
+            &["no", "battery"],
+            &["battery", "not", "included"],
+        ],
+    );
+    if contradicts(fact.qualifiers.includes_battery, battery) {
+        return Err(ExcerptError::WrongQualifierScope {
+            qualifier: QualifierKey::IncludesBattery,
+        });
+    }
+
+    let lens = scope(
+        &tokens,
+        &[
+            &["including", "lens"],
+            &["with", "lens"],
+            &["lens", "included"],
+            &["kit", "lens"],
+        ],
+        &[
+            &["without", "lens"],
+            &["excluding", "lens"],
+            &["no", "lens"],
+            &["body", "only"],
+        ],
+    );
+    if contradicts(fact.qualifiers.includes_lens, lens) {
+        return Err(ExcerptError::WrongQualifierScope {
+            qualifier: QualifierKey::IncludesLens,
+        });
+    }
+
+    if let Some(standard) = &fact.qualifiers.measurement_standard {
+        let standard = normalize_text(standard);
+        if ["cipa", "jeita"]
+            .iter()
+            .any(|name| tokens.contains(name) && !standard.contains(name))
+        {
+            return Err(ExcerptError::WrongQualifierScope {
+                qualifier: QualifierKey::MeasurementStandard,
+            });
+        }
+    }
+    Ok(())
+}
+
+fn scope(tokens: &[&str], positive: &[&[&str]], negative: &[&[&str]]) -> Scope {
+    let stated = positive
+        .iter()
+        .any(|phrase| contains_phrase(tokens, phrase));
+    let negated = negative
+        .iter()
+        .any(|phrase| contains_phrase(tokens, phrase));
+    match (stated, negated) {
+        (true, false) => Scope::Stated(true),
+        (false, true) => Scope::Stated(false),
+        (true, true) => Scope::Ambiguous,
+        (false, false) => Scope::NotStated,
+    }
+}
+
+fn contradicts(fact: Option<bool>, excerpt: Scope) -> bool {
+    match (fact, excerpt) {
+        (Some(fact), Scope::Stated(excerpt)) => fact != excerpt,
+        // A value under two scopes cannot be attributed to the declared one.
+        (Some(_), Scope::Ambiguous) => true,
+        _ => false,
+    }
+}
+
+fn match_value(fact: &Fact, excerpt: &str) -> Result<String, ExcerptError> {
+    match &fact.value {
+        Scalar::Number(value) => {
+            let expected = normalize_quantity(*value, fact.unit, fact.predicate)
+                .map_err(ExcerptError::Normalize)?;
+            for token in quantity_tokens(excerpt) {
+                let Ok(candidate) = normalize_quantity(token.value, token.unit, fact.predicate)
+                else {
+                    continue;
+                };
+                if candidate == expected {
+                    return Ok(token.text.to_string());
+                }
+            }
+            Err(ExcerptError::ValueMissing {
+                expected: format!("{} {}", expected.value, expected.unit.as_str()),
+            })
+        }
+        Scalar::Text(value) => {
+            let value = normalize_text(value);
+            if !value.is_empty() && excerpt.contains(&value) {
+                Ok(value)
+            } else {
+                Err(ExcerptError::ValueMissing { expected: value })
+            }
+        }
+        Scalar::Bool(value) => match bool_evidence(fact.predicate, *value, excerpt) {
+            Some(phrase) => Ok(phrase.to_string()),
+            None => Err(ExcerptError::ValueMissing {
+                expected: value.to_string(),
+            }),
+        },
+    }
+}
+
+struct QuantityToken<'a> {
+    value: f64,
+    unit: Unit,
+    text: &'a str,
+}
+
+/// Every `number unit` token in normalized text. Numbers inside words or model ids are skipped.
+fn quantity_tokens(text: &str) -> Vec<QuantityToken<'_>> {
+    let bytes = text.as_bytes();
+    let mut tokens = Vec::new();
+    let mut index = 0;
+    while index < bytes.len() {
+        if !bytes[index].is_ascii_digit() {
+            index += 1;
+            continue;
+        }
+        let preceded_by_word = text[..index]
+            .chars()
+            .next_back()
+            .is_some_and(|character| character.is_alphanumeric() || matches!(character, '-' | '/'));
+        if preceded_by_word {
+            index += 1;
+            continue;
+        }
+        let number_start = index;
+        while index < bytes.len() && matches!(bytes[index], b'0'..=b'9' | b'.' | b',') {
+            index += 1;
+        }
+        let number_end = index;
+        while index < bytes.len() && bytes[index] == b' ' {
+            index += 1;
+        }
+        let unit_start = index;
+        while index < bytes.len() && bytes[index].is_ascii_alphabetic() {
+            index += 1;
+        }
+        let Ok(value) = parse_amount(&text[number_start..number_end]) else {
+            continue;
+        };
+        let Some(unit) = unit_for(&text[unit_start..index]) else {
+            continue;
+        };
+        tokens.push(QuantityToken {
+            value,
+            unit,
+            text: &text[number_start..index],
+        });
+    }
+    tokens
+}
+
+fn unit_for(token: &str) -> Option<Unit> {
+    Some(match token {
+        "g" | "gram" | "grams" => Unit::Gram,
+        "mg" | "milligram" | "milligrams" => Unit::Milligram,
+        "kg" | "kilogram" | "kilograms" => Unit::Kilogram,
+        "oz" | "ounce" | "ounces" => Unit::Ounce,
+        "lb" | "lbs" | "pound" | "pounds" => Unit::Pound,
+        "mm" | "millimeter" | "millimeters" | "millimetre" | "millimetres" => Unit::Millimeter,
+        "cm" | "centimeter" | "centimeters" | "centimetre" | "centimetres" => Unit::Centimeter,
+        "m" | "meter" | "meters" | "metre" | "metres" => Unit::Meter,
+        "in" | "inch" | "inches" => Unit::Inch,
+        "ft" | "foot" | "feet" => Unit::Foot,
+        "shot" | "shots" => Unit::Shot,
+        "mp" | "megapixel" | "megapixels" => Unit::Megapixel,
+        "fps" => Unit::Fps,
+        "stop" | "stops" => Unit::Stop,
+        _ => return None,
+    })
+}
+
+/// shortcut: WeatherSealed is the only boolean predicate; add its phrase table with the next one.
+fn bool_evidence(predicate: Predicate, value: bool, excerpt: &str) -> Option<&'static str> {
+    if predicate != Predicate::WeatherSealed {
+        return None;
+    }
+    let tokens = words(excerpt);
+    let negated = tokens
+        .iter()
+        .any(|token| matches!(*token, "not" | "no" | "without" | "none"));
+    let sealed = tokens.contains(&"weather")
+        && tokens
+            .iter()
+            .any(|token| matches!(*token, "sealed" | "sealing" | "resistant" | "resistance"));
+    match (value, sealed, negated) {
+        (true, true, false) => Some("weather-sealed"),
+        (false, _, true) => Some("not weather-sealed"),
+        _ => None,
+    }
+}
+
+#[derive(Debug)]
+pub enum ExcerptError {
+    Fact(FactError),
+    Normalize(NormalizeError),
+    ExcerptNotFound,
+    WrongSubject { mentioned: Vec<String> },
+    WrongQualifierScope { qualifier: QualifierKey },
+    ValueMissing { expected: String },
+}
+
+impl fmt::Display for ExcerptError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Fact(error) => error.fmt(formatter),
+            Self::Normalize(error) => error.fmt(formatter),
+            Self::ExcerptNotFound => {
+                formatter.write_str("the excerpt does not occur in the stored snapshot")
+            }
+            Self::WrongSubject { mentioned } => write!(
+                formatter,
+                "the excerpt names {}, not the fact's subject",
+                mentioned.join(", ")
+            ),
+            Self::WrongQualifierScope { qualifier } => write!(
+                formatter,
+                "the excerpt's {} scope contradicts the fact or is ambiguous",
+                qualifier.as_str()
+            ),
+            Self::ValueMissing { expected } => write!(
+                formatter,
+                "the excerpt does not state the fact's value ({expected})"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for ExcerptError {}
+
+impl From<FactError> for ExcerptError {
+    fn from(error: FactError) -> Self {
+        Self::Fact(error)
+    }
+}
+
+impl From<NormalizeError> for ExcerptError {
+    fn from(error: NormalizeError) -> Self {
+        Self::Normalize(error)
+    }
+}
