@@ -34,6 +34,9 @@ function requireValue(value: string | undefined, flag: string) {
 
 const escape = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 
+/** Case names are Rust paths and snake_case: break them after ::, _ and - instead of mid-word. */
+const wrapName = (text: string) => escape(text).replaceAll(/(::|_|-)/g, '$1<wbr>');
+
 export type Panel = { slug: string; kind: 'browser' | 'report'; title: string; command: string; html: string };
 
 /** A report panel lists every executed case of one suite, then its counts; nothing is silently dropped. */
@@ -52,7 +55,7 @@ export function renderPanel(story: string, report: SuiteReport, title: string): 
       <div class="total">${tests.filter(test => test.status === 'passed').length} passed</div>
       <small>${counts(tests)} · exit ${report.exitCode} · ${report.sha.slice(0, 12)}</small>
       <h2>Executed cases (${tests.length})</h2>
-      <ul>${tests.map(test => `<li>${status(test)} · ${escape(test.name)}${test.variant ? ` <small>[${escape(test.variant)}]</small>` : ''}</li>`).join('')}</ul>
+      <ul>${tests.map(test => `<li>${status(test)} · ${wrapName(test.name)}${test.variant ? ` <small>[${escape(test.variant)}]</small>` : ''}</li>`).join('')}</ul>
       <footer>Tested SHA ${report.sha.slice(0, 12)}<br>0 real calls · $0.00<br>This report is test evidence, not product data.</footer>
     </section>`,
   };
@@ -81,7 +84,7 @@ export function renderSummary(story: string, reports: SuiteReport[], head: strin
   };
 }
 
-const STYLE = `<style>*{box-sizing:border-box}body{margin:0;padding:28px 26px;background:#f5f5ef;color:#172e29;font-family:Arial,sans-serif;font-size:14px;line-height:1.5}header{font-weight:700;border-bottom:1px solid #d6dcd3;padding-bottom:18px}small{display:block;color:#596962;font-size:11px}h1{font-size:30px;line-height:1.1;letter-spacing:-1px;margin:26px 0 14px}h2{font-size:16px;margin-top:24px}ul{padding:0;list-style:none}li{padding:8px 0;border-bottom:1px solid #d6dcd3;overflow-wrap:anywhere;font-size:13px}.label{margin-top:26px;font-size:10px;text-transform:uppercase;letter-spacing:1px;color:#596962}.total{font-size:40px;font-weight:600;margin:12px 0 0}p{margin:8px 0 16px}.pass{color:#326a52}.fail{color:#a33}footer{margin-top:26px;font-size:11px;color:#596962}</style>`;
+const STYLE = `<style>*{box-sizing:border-box}body{margin:0;padding:28px 26px;background:#f5f5ef;color:#172e29;font-family:Arial,sans-serif;font-size:14px;line-height:1.5}header{font-weight:700;border-bottom:1px solid #d6dcd3;padding-bottom:18px}small{display:block;color:#596962;font-size:11px}h1{font-size:30px;line-height:1.1;letter-spacing:-1px;margin:26px 0 14px}h2{font-size:16px;margin-top:24px}ul{padding:0;list-style:none}li{padding:8px 0;border-bottom:1px solid #d6dcd3;overflow-wrap:break-word;word-break:normal;hyphens:manual;font-size:13px}.label{margin-top:26px;font-size:10px;text-transform:uppercase;letter-spacing:1px;color:#596962}.total{font-size:40px;font-weight:600;margin:12px 0 0}p{margin:8px 0 16px}.pass{color:#326a52}.fail{color:#a33}footer{margin-top:26px;font-size:11px;color:#596962}</style>`;
 
 function pageHtml(panel: Panel) {
   return `<!doctype html><html lang="en"><meta charset="utf-8"><title>${escape(panel.title)}</title>${STYLE}${panel.html}</html>`;
