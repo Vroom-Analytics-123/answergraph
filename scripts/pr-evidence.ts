@@ -24,6 +24,18 @@ export const STORY_NOTES: Record<string, { spend: string; skipped: string }> = {
       '- CI status and human GIF inspection are not inferred from local results; attach the run/artifact links and the inspection note before opening the PR.',
     ].join('\n'),
   },
+  '2.1': {
+    spend: '0 real calls, $0.00. Story 2.1 has no provider client and never calls Ember; no live source acquisition was performed because the human sanity-check gate is open.',
+    skipped: [
+      '- The human sanity-check gate for the curated URLs, rights and correction scenario is still open. Every Registry::proposed entry is Review::Proposed with Rights::Unknown, so the retriever returns PendingReview and no live acquisition happens; the correction scenario is proposed metadata only (a dated offer update, not a spec contradiction).',
+      '- The proposed registry URLs are unverified proposals, not live-checked sources. Coverage gaps are explicit per camera; no coverage is invented.',
+      '- The gated live retriever test is ignored and was not run. It requires approved URLs, rights and network access.',
+      '- Full text is cached privately only for snapshot_ok. excerpt_only text stays in memory and writes no full document to disk; unknown rights are refused before any network call. No source content is redistributed.',
+      '- HTML text extraction is a small tag/entity stripper, not a full DOM parser. The robots parser supports * and $ but not crawl-delay or sitemaps.',
+      '- DNS is validated once per hop and the production transport pins the validated address; the offline tests use a local fixture server and a scripted resolver.',
+      '- CI status and human GIF inspection are not inferred from local results; attach the run/artifact links and the inspection note before opening the PR.',
+    ].join('\n'),
+  },
   '2.2': {
     spend: '0 real calls, $0.00. Story 2.2 is the deterministic fact schema, camera vocabulary and normalizer; it has no provider client and never calls Ember.',
     skipped: [
