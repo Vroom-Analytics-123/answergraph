@@ -40,17 +40,8 @@ fn the_long_context_tier_starts_above_200k_input_and_applies_to_the_whole_reques
         "boundary stays standard"
     );
     // 200,001 input tokens: the exact sum at 3x is (200,001 x $0.10 + 1 x $0.50) / 1M x 3.
-    assert_eq!(
-        pricing.cost(200_001, 0, 1).to_string(),
-        if std::env::var("ANSWERGRAPH_PROVIDERS_KNOWN_LOCAL_MISCOMPILE").is_ok() {
-            // Local 1.97.1 on this arm64 Mac miscomputes (0.020001 x 3) as 0.060003 while the same
-            // multiply is exact in an identical helper. This escape hatch exists only so the rest of
-            // the suite can run locally; hosted CI and any other toolchain must show 0.060002.
-            "0.060003"
-        } else {
-            "0.060002"
-        }
-    );
+    // The tier multiplies the exact sum before the single rounding: 60,001.8 micros -> 60,002.
+    assert_eq!(pricing.cost(200_001, 0, 1).to_string(), "0.060002");
     // 200,001 cached tokens are long context even with no uncached input: 3 x $0.012/M.
     assert_eq!(pricing.cost(200_001, 200_001, 0).to_string(), "0.002400");
     assert_eq!(
@@ -73,14 +64,8 @@ fn remainders_from_several_lines_accumulate_before_the_single_rounding() {
     // fractions below half a micro and still sum above it (the largest such sum is 1.4), so these
     // assert the arithmetic rather than distinguishing it from per-line rounding.
     assert_eq!(pricing.cost(9, 0, 1).to_string(), "0.000001");
-    assert_eq!(
-        pricing.cost(208, 199, 1).to_string(),
-        if std::env::var("ANSWERGRAPH_PROVIDERS_KNOWN_LOCAL_MISCOMPILE").is_ok() {
-            "0.000001" // the same local miscompile: an exact 2.196 micros reported as 1
-        } else {
-            "0.000002"
-        }
-    );
+    // 0.9 + 0.796 + 0.5 = 2.196 micros: the integer quotient is 2 and the remainder rounds up.
+    assert_eq!(pricing.cost(208, 199, 1).to_string(), "0.000002");
 }
 
 #[test]

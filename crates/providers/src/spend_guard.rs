@@ -657,8 +657,11 @@ impl Ledger {
             .unwrap_or_default()
     }
 
-    /// Claims the exact call so only one racing caller can send it. `Claim::Started` carries the
-    /// call id the winner must reserve and trace under; `Claim::Finished` replays a stored result.
+    /// Claims the exact call so only one caller can send it. `Claim::Started` carries the call id
+    /// the winner must reserve and trace under; `Claim::Finished` replays a stored result; a call
+    /// whose send is still reserved is `Claim::InFlight`. A claim with no stored result and no
+    /// live send ended without one (a refusal, or a result that could not be stored), so the
+    /// identical call may be claimed and sent again.
     pub fn claim(&self, fingerprint: &str) -> rusqlite::Result<Claim> {
         let now = self.now() as i64;
         self.with(|connection| {
@@ -679,6 +682,45 @@ impl Ledger {
                 });
             }
             if let Some((call_id, None, _)) = existing {
+                // The replay record is missing. The call is still in flight only while one of its
+                // attempts has a reservation and has not been finished; otherwise the call ended
+                // (a refusal, or a result that could not be stored), and answering it means
+                // sending it again, traced anew. A stored result always wins, above.
+                // A live send holds its own row lock until it finishes: its reservation row is
+                // written with the attempt and only its `finish` updates it, so a racing reader
+                // sees this call as in flight until then.
+                let unfinished: i64 = transaction.query_row(
+                    "SELECT COUNT(*) FROM attempts a JOIN reservations r ON r.share = a.share
+                     WHERE a.call_id = ?1 AND r.state = 'reserved'",
+                    params![call_id],
+                    |row| row.get(0),
+                )?;
+                if unfinished == 0 {
+                    transaction.execute(
+                        "DELETE FROM dedupe WHERE call_id = ?1",
+                        params![call_id],
+                    )?;
+                    let call_id = Claim::Started {
+                        call_id: format!("{call_id}-again"),
+                    };
+                    let started = match call_id {
+                        Claim::Started { call_id } => call_id,
+                        _ => unreachable!(),
+                    };
+                    transaction.execute(
+                        "INSERT INTO dedupe (call_id, fingerprint) VALUES (?1, ?2)",
+                        params![started, fingerprint],
+                    )?;
+                    transaction.execute("INSERT INTO trace_ids (id) VALUES (NULL)", [])?;
+                    let trace_id = format!("trc-{:012x}", transaction.last_insert_rowid());
+                    transaction.execute(
+                        "INSERT INTO attempts (call_id, trace_id, share, attempt, purpose, bucket, started_at, finished_at, outcome)
+                         VALUES (?1, ?2, NULL, 0, 'claim', 'none', ?3, ?3, 'claimed')",
+                        params![started, trace_id, now],
+                    )?;
+                    transaction.commit()?;
+                    return Ok(Claim::Started { call_id: started });
+                }
                 transaction.commit()?;
                 return Ok(Claim::InFlight(call_id));
             }
@@ -742,6 +784,20 @@ impl Ledger {
                 .optional()
                 .map(Option::flatten)
         })
+    }
+
+    /// Every request that actually left the process, refusals and replays excluded. The operator
+    /// trace reports it as the fake-mode request counter.
+    pub fn network_requests(&self) -> u32 {
+        self.with(|connection| {
+            let count: u32 = connection.query_row(
+                "SELECT COUNT(*) FROM attempts WHERE share IS NOT NULL AND outcome <> 'claimed'",
+                [],
+                |row| row.get(0),
+            )?;
+            Ok(count)
+        })
+        .unwrap_or(0)
     }
 
     /// How many attempts of this call reached the network.

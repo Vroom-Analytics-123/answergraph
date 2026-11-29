@@ -1,6 +1,8 @@
 mod spend_guard;
 
-use answergraph_providers::ember_client::{EmberClient, Request, Transport, TransportError};
+use answergraph_providers::ember_client::{
+    Approval, EmberClient, Request, Transport, TransportError,
+};
 use answergraph_providers::spend_guard::{Ledger, Usage};
 use serde_json::{Value, json};
 use std::path::Path;
@@ -92,6 +94,7 @@ fn request<'a>(cap: &'a str, call_key: &'a str) -> Request<'a> {
         reasoning_effort: Some("minimal"),
         call_key,
         cap,
+        approval: Approval::Scripted,
     }
 }
 
@@ -114,7 +117,7 @@ fn advance_to(ledger: &Ledger, unix_seconds: u64) {
 
 /// A client whose ledger is opened at the test's current clock.
 fn client_at(path: impl AsRef<Path>, script: Arc<Script>) -> EmberClient<Arc<Script>> {
-    EmberClient::scripted(script, current_clock_ledger(path), pricing(), "fake-key")
+    EmberClient::new(script, current_clock_ledger(path), pricing(), "fake-key")
 }
 
 /// Opens the trace and, when the test has set one, its clock too (tests run single-threaded).
@@ -299,13 +302,15 @@ fn a_call_without_live_approval_fails_before_reaching_the_transport() {
         std::env::remove_var("ALLOW_LIVE_EMBER");
     }
     // The gate is the network boundary: a live client must not reach a transport it may not use.
-    let live = EmberClient::live(
+    let mut live_request = request("1.00", "live-1");
+    live_request.approval = Approval::Live;
+    let live = EmberClient::new(
         Arc::clone(&script),
         current_clock_ledger(&path),
         pricing(),
         "fake-key",
     );
-    let refused = live.send(&request("1.00", "live-1"));
+    let refused = live.send(&live_request);
     unsafe {
         match &mode_before {
             Some(value) => std::env::set_var("EMBER_MODE", value),
@@ -323,6 +328,42 @@ fn a_call_without_live_approval_fails_before_reaching_the_transport() {
     );
     assert_eq!(calls(&script), 0, "no network call");
     assert_eq!(ledger.totals().committed().to_string(), "0.000000");
+
+    // A socket transport is refused at the boundary itself, with every live gate satisfied: the
+    // request approved a scripted call, and the transport cannot widen that.
+    unsafe {
+        std::env::set_var("EMBER_MODE", "live");
+        std::env::set_var("ALLOW_LIVE_EMBER", "1");
+        std::env::set_var("EMBER_BUCKET", "guide");
+    }
+    let http = EmberClient::new(
+        answergraph_providers::ember_client::HttpTransport,
+        current_clock_ledger(&path),
+        pricing(),
+        "fake-key",
+    );
+    // A fresh call key: a replay of the first call's stored refusal would not test the boundary.
+    let mut socket_request = live_request.clone();
+    socket_request.call_key = "live-http";
+    socket_request.approval = Approval::Scripted;
+    let blocked = http.send(&socket_request);
+    unsafe {
+        match &mode_before {
+            Some(value) => std::env::set_var("EMBER_MODE", value),
+            None => std::env::remove_var("EMBER_MODE"),
+        }
+        std::env::remove_var("ALLOW_LIVE_EMBER");
+        std::env::remove_var("EMBER_BUCKET");
+    }
+    assert_eq!(
+        blocked.error.as_deref(),
+        Some("approval_required"),
+        "{blocked:?}"
+    );
+    assert!(
+        blocked.refused && blocked.trace_id.is_none(),
+        "nothing was traced or sent"
+    );
 }
 
 #[test]
@@ -531,6 +572,133 @@ fn two_clients_on_one_trace_keep_distinct_immutable_trace_rows() {
         "the first attempt is unchanged by the later client"
     );
     assert_eq!(first.rows().unwrap().len(), 2, "both attempts are traced");
+}
+
+/// The domain schema the core actually generates for a fact: schemars puts every named type in
+/// `$defs`, refers to it with `$ref`, and writes a scalar as `anyOf` and an optional field as a
+/// `["boolean", "null"]` type union. The client must validate that shape, not pass it through.
+const FACT_SCHEMA: &str = r##"{"$defs":{"Predicate":{"enum":["weight","battery_shots_cipa","sensor_megapixels","max_video_fps4k","max_video_fps1080","continuous_fps","ibis_stops","screen_size","lens_mount","weather_sealed","sensor_format"],"type":"string"},"Qualifiers":{"additionalProperties":false,"properties":{"includes_battery":{"type":["boolean","null"]},"includes_lens":{"type":["boolean","null"]},"measurement_standard":{"type":["string","null"]}},"type":"object"},"Scalar":{"anyOf":[{"format":"double","type":"number"},{"type":"boolean"},{"type":"string"}]},"Timestamp":{"type":"string"},"Unit":{"enum":["g","mg","kg","oz","lb","mm","cm","m","in","ft","shots","mp","fps","stops","usd","none"],"type":"string"},"VariantId":{"type":"string"}},"$schema":"https://json-schema.org/draft/2020-12/schema","additionalProperties":false,"description":"One extracted source fact.","properties":{"observed_at":{"$ref":"#/$defs/Timestamp"},"predicate":{"$ref":"#/$defs/Predicate"},"qualifiers":{"$ref":"#/$defs/Qualifiers"},"source_excerpt":{"type":"string"},"source_id":{"type":"string"},"subject_id":{"$ref":"#/$defs/VariantId"},"unit":{"$ref":"#/$defs/Unit"},"value":{"$ref":"#/$defs/Scalar"}},"required":["subject_id","predicate","value","unit","qualifiers","source_id","source_excerpt","observed_at"],"title":"Fact","type":"object"}"##;
+
+fn fact(subject: &str, value: Value) -> Value {
+    json!({
+        "subject_id": subject, "predicate": "weight", "value": value, "unit": "g",
+        "qualifiers": { "includes_battery": null, "includes_lens": null, "measurement_standard": null },
+        "source_id": "src-1", "source_excerpt": "weight 493 g", "observed_at": "2026-11-29T00:00:00Z"
+    })
+}
+
+fn schema_response(text: Value) -> Value {
+    text_response(&text.to_string())
+}
+
+fn fact_request<'a>(schema: &str, call_key: &'a str) -> Request<'a> {
+    let mut request = request("1.00", call_key);
+    request.schema_name = "Fact";
+    request.schema = serde_json::from_str(schema).unwrap();
+    request
+}
+
+#[test]
+fn the_domain_schema_is_fully_validated_including_defs_refs_unions_and_nested_fields() {
+    let (_dir, path) = temp_trace();
+    let valid = fact("variant-1", json!(493));
+    let cases: [(&str, Value); 6] = [
+        ("valid", fact("variant-1", json!(493))),
+        ("boolean scalar", fact("variant-1", json!(true))),
+        ("predicate outside the enum", {
+            let mut fact = fact("variant-1", json!(493));
+            fact["predicate"] = json!("weight_guess");
+            fact
+        }),
+        ("value of no union branch", fact("variant-1", json!([493]))),
+        ("unknown nested qualifier", {
+            let mut fact = fact("variant-1", json!(493));
+            fact["qualifiers"]["waterproof"] = json!(true);
+            fact
+        }),
+        ("wrong union member type", {
+            let mut fact = fact("variant-1", json!(493));
+            fact["qualifiers"]["includes_lens"] = json!("yes");
+            fact
+        }),
+    ];
+    let script = replies(
+        cases
+            .iter()
+            .map(|(_, value)| Reply::Ok(schema_response(value.clone())))
+            .collect(),
+    );
+    let mut outcomes = vec![];
+    for (index, (label, _)) in cases.iter().enumerate() {
+        outcomes.push((
+            *label,
+            client_at(&path, Arc::clone(&script))
+                .send(&fact_request(FACT_SCHEMA, &format!("schema-{index}"))),
+        ));
+    }
+    assert_eq!(
+        outcomes[0].1.output.as_ref(),
+        Some(&valid),
+        "the real schema's own shape validates: {:?}",
+        outcomes[0].1
+    );
+    assert!(
+        outcomes[1].1.ok,
+        "a boolean is a valid Scalar: {:?}",
+        outcomes[1].1
+    );
+    for (label, outcome) in &outcomes[2..] {
+        assert_eq!(
+            outcome.error.as_deref(),
+            Some("malformed_output"),
+            "{label}: {outcome:?}"
+        );
+    }
+    let rows = open(&path, 1_767_000_000).rows().unwrap();
+    assert_eq!(
+        rows.iter().filter(|row| row.outcome == "ok").count(),
+        2,
+        "only the two valid facts are accepted"
+    );
+
+    // A required field is refused on a fresh ledger: the breaker above would answer first here.
+    let (missing_dir, missing_path) = temp_trace();
+    open(&missing_path, 1_767_000_000);
+    let mut missing = fact("variant-1", json!(493));
+    missing.as_object_mut().unwrap().remove("observed_at");
+    let script = replies(vec![Reply::Ok(schema_response(missing))]);
+    let outcome = client_at(&missing_path, Arc::clone(&script))
+        .send(&fact_request(FACT_SCHEMA, "schema-missing"));
+    assert_eq!(
+        outcome.error.as_deref(),
+        Some("malformed_output"),
+        "{outcome:?}"
+    );
+    drop(missing_dir);
+}
+
+#[test]
+fn an_unsupported_or_unresolvable_schema_construct_fails_closed() {
+    let (_dir, path) = temp_trace();
+    // A keyword the contract does not implement, an external `$ref`, and a missing local target.
+    let unsupported = r#"{"type":"object","properties":{"ok":{"type":"boolean"}},"dependentRequired":{"ok":["other"]},"required":["ok"]}"#;
+    let external = r#"{"$ref":"https://example.com/schema.json"}"#;
+    let missing =
+        r##"{"type":"object","properties":{"ok":{"$ref":"#/$defs/Missing"}},"required":["ok"]}"##;
+    let script = replies(vec![
+        Reply::Ok(schema_response(json!({"ok": true}))),
+        Reply::Ok(schema_response(json!({"ok": true}))),
+        Reply::Ok(schema_response(json!({"ok": true}))),
+    ]);
+    for (index, schema) in [unsupported, external, missing].iter().enumerate() {
+        let outcome = client_at(&path, Arc::clone(&script))
+            .send(&fact_request(schema, &format!("unsupported-{index}")));
+        assert_eq!(
+            outcome.error.as_deref(),
+            Some("malformed_output"),
+            "{schema}: {outcome:?}"
+        );
+    }
 }
 
 #[test]

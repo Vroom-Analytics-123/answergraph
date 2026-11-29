@@ -47,6 +47,9 @@ pub struct Request<'a> {
     /// The request's own conservative dollar ceiling; `$10` and `$7` always apply, and a cap may
     /// only tighten them.
     pub cap: &'a str,
+    /// What the caller believes it is allowed to do. The client never widens it: a network
+    /// transport always needs [`Approval::Live`] and the live environment gates.
+    pub approval: Approval,
 }
 
 /// A provider answer the caller's schema accepted.
@@ -80,6 +83,10 @@ pub struct Outcome {
     pub replayed: bool,
     /// This call cost a second network attempt after the first attempt's answer was lost.
     pub retried: bool,
+    /// The result was returned but not stored for replay, so an identical later call will be
+    /// sent (and spend) again. The attempt itself is durably traced either way.
+    #[serde(default)]
+    pub cache_write_failed: bool,
 }
 
 impl Outcome {
@@ -94,6 +101,7 @@ impl Outcome {
             refused: true,
             replayed: false,
             retried: false,
+            cache_write_failed: false,
         }
     }
 }
@@ -109,11 +117,17 @@ pub enum TransportError {
 
 /// The byte-level transport. Tests and fake mode implement it; only [`HttpTransport`] uses sockets.
 pub trait Transport {
+    /// Whether `send` can open a socket. The client refuses to send through such a transport
+    /// unless the live gates pass, so choosing a constructor can never enable a live call.
+    const NETWORK: bool = false;
     fn send(&self, url: &str, key: &str, body: &str) -> Result<Value, TransportError>;
 }
 
-/// So one scripted transport can be shared between a test's client and its assertions.
+/// So one scripted transport can be shared between a test's client and its assertions. The
+/// wrapper reports the inner transport's reach, so wrapping a socket transport cannot hide it.
 impl<T: Transport + ?Sized> Transport for std::sync::Arc<T> {
+    const NETWORK: bool = T::NETWORK;
+
     fn send(&self, url: &str, key: &str, body: &str) -> Result<Value, TransportError> {
         (**self).send(url, key, body)
     }
@@ -123,6 +137,8 @@ impl<T: Transport + ?Sized> Transport for std::sync::Arc<T> {
 pub struct HttpTransport;
 
 impl Transport for HttpTransport {
+    const NETWORK: bool = true;
+
     fn send(&self, url: &str, key: &str, body: &str) -> Result<Value, TransportError> {
         let client = reqwest::blocking::Client::builder()
             .timeout(REQUEST_TIMEOUT)
@@ -156,9 +172,9 @@ pub trait DecisionProvider {
     fn propose(&self, request: &Request<'_>) -> Result<Proposal, Outcome>;
 }
 
-/// How a client may reach the real endpoint. [`Approval::check`] is evaluated at the network
+/// How a call may reach the real endpoint. [`Approval::check`] is evaluated at the network
 /// boundary on every attempt, so no earlier decision can let an unapproved call through.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Approval {
     /// Tests: a scripted or in-process transport that never reaches the endpoint.
     Scripted,
@@ -220,28 +236,13 @@ pub struct EmberClient<T: Transport> {
     ledger: Ledger,
     pricing: Pricing,
     redactor: Redactor,
-    approval: Approval,
     key: Option<String>,
 }
 
 impl<T: Transport> EmberClient<T> {
-    /// A scripted client: its transport is used directly and the live gates do not apply.
-    pub fn scripted(transport: T, ledger: Ledger, pricing: Pricing, key: &str) -> Self {
-        Self::with_approval(transport, ledger, pricing, key, Approval::Scripted)
-    }
-
-    /// The client that may reach the real endpoint when the live gates pass at send time.
-    pub fn live(transport: T, ledger: Ledger, pricing: Pricing, key: &str) -> Self {
-        Self::with_approval(transport, ledger, pricing, key, Approval::Live)
-    }
-
-    fn with_approval(
-        transport: T,
-        ledger: Ledger,
-        pricing: Pricing,
-        key: &str,
-        approval: Approval,
-    ) -> Self {
+    /// A client for the given transport. Approval is the request's, never the constructor's: a
+    /// network transport still needs [`Approval::Live`] and the live gates at every attempt.
+    pub fn new(transport: T, ledger: Ledger, pricing: Pricing, key: &str) -> Self {
         let redactor = Redactor::default();
         redactor.remember(key);
         Self {
@@ -249,7 +250,6 @@ impl<T: Transport> EmberClient<T> {
             ledger,
             pricing,
             redactor,
-            approval,
             key: Some(key.to_owned()),
         }
     }
@@ -284,9 +284,19 @@ impl<T: Transport> EmberClient<T> {
         format!("{}|{}", request.call_key, Self::body(request))
     }
 
+    /// The gate at the network boundary, judged for this attempt: a transport that can open a
+    /// socket always needs the caller's [`Approval::Live`] and the environment gates, whatever
+    /// constructor was used, so choosing the transport can never widen the request's approval.
+    fn boundary(&self, bucket: &str, approval: Approval) -> Result<(), &'static str> {
+        if T::NETWORK && approval != Approval::Live {
+            return Err("approval_required");
+        }
+        approval.check(bucket)
+    }
+
     /// Claim, reserve, trace, send, validate, retry once within its own reservation, settle.
     pub fn send(&self, request: &Request<'_>) -> Outcome {
-        if let Err(error) = self.approval.check(request.bucket) {
+        if let Err(error) = self.boundary(request.bucket, request.approval) {
             return Outcome::stopped(error, None);
         }
         let caps = match Caps::tighten(request.cap, GUIDE_CAP) {
@@ -314,7 +324,7 @@ impl<T: Transport> EmberClient<T> {
         if self.ledger.circuit_open() {
             return self.refuse(&call_id, request, "circuit_open");
         }
-        let first = match self.attempt(&call_id, request, &caps) {
+        let mut outcome = match self.attempt(&call_id, request, &caps) {
             Ok(attempted) => attempted.settle(self, &call_id),
             // A local refusal of the first attempt is traced like any other refusal.
             Err(Failure::Stopped(error)) => return self.refuse(&call_id, request, error),
@@ -324,25 +334,24 @@ impl<T: Transport> EmberClient<T> {
                     let mut outcome = attempted.settle(self, &call_id);
                     outcome.network_free_retries = 1;
                     outcome.retried = true;
-                    self.remember(&call_id, &fingerprint, &outcome);
-                    return outcome;
+                    outcome
                 }
                 Err(Failure::Stopped(error)) => {
-                    self.finish_refused(&call_id, request, &fingerprint, error)
+                    return self.finish_refused(&call_id, request, &fingerprint, error);
                 }
                 Err(second) => {
                     let mut outcome = second.outcome(true);
                     outcome.retried = true;
                     outcome.network_attempts = self.ledger.network_attempts(&call_id);
-                    self.finish_failed(&call_id, &fingerprint, outcome)
+                    outcome
                 }
             },
             Err(failure) => {
                 return self.finish_failed(&call_id, &fingerprint, failure.outcome(false));
             }
         };
-        self.remember(&call_id, &fingerprint, &first);
-        first
+        self.remember(&call_id, &fingerprint, &mut outcome);
+        outcome
     }
 
     /// A local refusal of a claimed call (breaker or budget): traced, no reservation, no network.
@@ -351,7 +360,11 @@ impl<T: Transport> EmberClient<T> {
             .ledger
             .refused(call_id, request.purpose, request.bucket)
             .ok();
-        Outcome::stopped(error, trace_id)
+        let mut outcome = Outcome::stopped(error, trace_id);
+        // A refusal is a final answer: store it, so the next identical call replays it instead of
+        // looking like a call that is still in flight.
+        self.remember(call_id, &Self::fingerprint(request), &mut outcome);
+        outcome
     }
 
     /// A refused retry after a lost first attempt: its own refusal row, consuming the retry.
@@ -366,24 +379,28 @@ impl<T: Transport> EmberClient<T> {
             .ledger
             .retry_refused(call_id, request.purpose, request.bucket)
             .ok();
-        let outcome = Outcome::stopped(error, trace_id);
-        self.remember(call_id, fingerprint, &outcome);
+        let mut outcome = Outcome::stopped(error, trace_id);
+        self.remember(call_id, fingerprint, &mut outcome);
         outcome
     }
 
-    fn finish_failed(&self, call_id: &str, fingerprint: &str, outcome: Outcome) -> Outcome {
+    fn finish_failed(&self, call_id: &str, fingerprint: &str, mut outcome: Outcome) -> Outcome {
         if outcome.trace_id.is_some() {
-            self.remember(call_id, fingerprint, &outcome);
+            self.remember(call_id, fingerprint, &mut outcome);
         }
         outcome
     }
 
-    fn remember(&self, call_id: &str, fingerprint: &str, outcome: &Outcome) {
-        let stored = serde_json::to_string(outcome).unwrap_or_default();
+    /// Stores the outcome for replay. A failure here does not invalidate the durable attempt
+    /// trace or the settled spend; it only means a later identical call is sent again, so the
+    /// caller is told with `cache_write_failed` rather than a claim that everything persisted.
+    fn remember(&self, call_id: &str, fingerprint: &str, outcome: &mut Outcome) {
+        let stored = serde_json::to_string(&*outcome).unwrap_or_default();
         let trace_id = outcome.trace_id.as_deref().unwrap_or_default();
-        let _ = self
+        outcome.cache_write_failed = self
             .ledger
-            .remember(call_id, fingerprint, trace_id, &stored);
+            .remember(call_id, fingerprint, trace_id, &stored)
+            .is_err();
     }
 
     /// One network attempt under its own reservation: the durable trace row comes first.
@@ -410,7 +427,7 @@ impl<T: Transport> EmberClient<T> {
                 _ => Failure::Stopped("budget_exhausted"),
             })?;
         // The gate is re-checked at the boundary, for the reservation's bucket, on every attempt.
-        if let Err(error) = self.approval.check(&reservation.bucket) {
+        if let Err(error) = self.boundary(&reservation.bucket, request.approval) {
             return Err(Failure::Stopped(error));
         }
         let Ok(trace_id) = self.ledger.begin(&reservation, request.purpose) else {
@@ -482,6 +499,7 @@ impl Attempted {
             refused: false,
             replayed: false,
             retried: false,
+            cache_write_failed: false,
         }
     }
 }
@@ -526,6 +544,7 @@ impl Failure {
             refused: false,
             replayed: false,
             retried: false,
+            cache_write_failed: false,
         }
     }
 }
@@ -593,81 +612,239 @@ fn complete_usage(usage: &Value) -> Option<Usage> {
     })
 }
 
-/// Validates the JSON Schema subset the client sends: object root with required keys, declared
-/// types, array item types and bounds, `additionalProperties: false`, and enum members. Provider
-/// output is untrusted input.
+/// The keywords this client's schema contract understands. Anything else is refused, so a
+/// schemars-generated schema with a construct this does not implement can never validate by
+/// accident: the proposal fails as malformed instead of passing unvalidated.
+const SUPPORTED_KEYWORDS: [&str; 22] = [
+    "$schema",
+    "$id",
+    "$defs",
+    "$comment",
+    "$ref",
+    "title",
+    "description",
+    "default",
+    "deprecated",
+    "examples",
+    "readOnly",
+    "writeOnly",
+    "type",
+    "enum",
+    "const",
+    "properties",
+    "required",
+    "minItems",
+    "maxItems",
+    "minLength",
+    "minimum",
+    "maximum",
+];
+/// Structural keywords, checked separately because their arguments are subschemas.
+const STRUCTURAL_KEYWORDS: [&str; 8] = [
+    "items",
+    "additionalProperties",
+    "anyOf",
+    "oneOf",
+    "allOf",
+    "not",
+    "if",
+    "patternProperties",
+];
+
+/// Validates a proposal against the request's schema. Provider output is untrusted input.
+///
+/// Supports the draft 2020-12 subset a schemars schema for a plain data type uses: object
+/// properties with `required` and `additionalProperties: false`, arrays with `items` and item
+/// bounds, the string/number/integer/boolean types (a type may be a union), `enum`, `const`,
+/// numeric bounds, and `$ref` into `$defs` with `anyOf`/`oneOf`/`allOf`. Any other keyword or an
+/// unresolvable `$ref` is a violation, never a silent pass.
 fn validate(value: &Value, schema: &Value) -> Result<(), String> {
+    validate_at(value, schema, schema, 0)
+}
+
+fn validate_at(value: &Value, schema: &Value, root: &Value, depth: usize) -> Result<(), String> {
+    if depth > 32 {
+        return Err("schema_violation: schema nests too deeply".to_owned());
+    }
+    let Value::Object(schema) = schema else {
+        // `true` accepts anything; `false` and non-objects accept nothing.
+        return match schema {
+            Value::Bool(true) => Ok(()),
+            _ => Err("schema_violation: unsupported schema".to_owned()),
+        };
+    };
+    for keyword in schema.keys() {
+        if SUPPORTED_KEYWORDS.contains(&keyword.as_str())
+            || STRUCTURAL_KEYWORDS.contains(&keyword.as_str())
+        {
+            continue;
+        }
+        // Annotations such as `format` do not constrain; every other unknown keyword might.
+        if keyword.starts_with("x-") || keyword == "format" {
+            continue;
+        }
+        return Err(format!("schema_violation: unsupported keyword {keyword}"));
+    }
+    if let Some(reference) = schema.get("$ref") {
+        let target = resolve_reference(root, reference.as_str().unwrap_or_default())
+            .ok_or_else(|| "schema_violation: unresolvable $ref".to_owned())?;
+        // A reference is validated on its own; siblings of `$ref` (a description) do not change it.
+        return validate_at(value, target, root, depth + 1);
+    }
+    if let Some(branches) = schema.get("allOf").and_then(Value::as_array) {
+        for branch in branches {
+            validate_at(value, branch, root, depth + 1)?;
+        }
+    }
+    if let Some(branches) = schema
+        .get("anyOf")
+        .or_else(|| schema.get("oneOf"))
+        .and_then(Value::as_array)
+    {
+        let matching = branches
+            .iter()
+            .filter(|branch| validate_at(value, branch, root, depth + 1).is_ok())
+            .count();
+        if matching == 0 {
+            return Err("schema_violation: no union branch matches".to_owned());
+        }
+        if schema.contains_key("oneOf") && matching > 1 {
+            return Err("schema_violation: more than one oneOf branch matches".to_owned());
+        }
+    }
     if let Some(members) = schema.get("enum").and_then(Value::as_array)
         && !members.contains(value)
     {
         return Err("schema_violation: value outside enum".to_owned());
     }
-    match schema.get("type").and_then(Value::as_str) {
-        Some("object") => {
-            let Value::Object(object) = value else {
-                return Err("schema_violation: expected object".to_owned());
-            };
-            for required in schema
-                .get("required")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-            {
-                if !object.contains_key(required.as_str().unwrap_or_default()) {
-                    return Err("schema_violation: missing required key".to_owned());
+    if let Some(expected) = schema.get("const")
+        && expected != value
+    {
+        return Err("schema_violation: value is not the const".to_owned());
+    }
+    let kinds: Vec<&str> = match schema.get("type") {
+        Some(Value::String(kind)) => vec![kind.as_str()],
+        Some(Value::Array(kinds)) => kinds.iter().filter_map(Value::as_str).collect(),
+        _ => vec![],
+    };
+    if !kinds.is_empty() && !kinds.iter().any(|kind| matches_type(value, kind)) {
+        return Err(format!("schema_violation: expected {}", kinds.join(" or ")));
+    }
+    if kinds.contains(&"object") || schema.contains_key("properties") {
+        validate_object(value, schema, root, depth)?;
+    }
+    if kinds.contains(&"array") || schema.contains_key("items") {
+        validate_array(value, schema, root, depth)?;
+    }
+    if let Some(Value::String(kind)) = schema.get("type") {
+        match kind.as_str() {
+            "number" => within_bounds(schema, value.as_f64().unwrap_or_default())?,
+            "integer" => {
+                if value.as_f64().is_some_and(|number| number.fract() != 0.0) {
+                    return Err("schema_violation: expected integer".to_owned());
+                }
+                within_bounds(schema, value.as_f64().unwrap_or_default())?;
+            }
+            "string" => {
+                if let Some(minimum) = schema.get("minLength").and_then(Value::as_u64)
+                    && value
+                        .as_str()
+                        .is_none_or(|text| (text.chars().count() as u64) < minimum)
+                {
+                    return Err("schema_violation: string too short".to_owned());
                 }
             }
-            let properties = schema.get("properties").and_then(Value::as_object);
-            if schema.get("additionalProperties").and_then(Value::as_bool) == Some(false) {
-                for key in object.keys() {
-                    if properties.is_some_and(|properties| !properties.contains_key(key)) {
-                        return Err("schema_violation: unexpected key".to_owned());
-                    }
-                }
-            }
-            for (key, property) in properties.into_iter().flatten() {
-                if let Some(item) = object.get(key) {
-                    validate(item, property)?;
-                }
-            }
-            Ok(())
+            _ => {}
         }
-        Some("array") => {
-            let Value::Array(items) = value else {
-                return Err("schema_violation: expected array".to_owned());
-            };
-            if let Some(minimum) = schema.get("minItems").and_then(Value::as_u64)
-                && (items.len() as u64) < minimum
-            {
-                return Err("schema_violation: too few items".to_owned());
-            }
-            for item in items {
-                if let Some(items_schema) = schema.get("items") {
-                    validate(item, items_schema)?;
-                }
-            }
-            Ok(())
-        }
-        Some("string") if !value.is_string() => Err("schema_violation: expected string".to_owned()),
-        Some("integer") => match value.as_f64() {
-            Some(number) if number.fract() == 0.0 => within_bounds(schema, number),
-            _ => Err("schema_violation: expected integer".to_owned()),
-        },
-        Some("number") => match value.as_f64() {
-            Some(number) => within_bounds(schema, number),
-            None => Err("schema_violation: expected number".to_owned()),
-        },
-        Some("boolean") if !value.is_boolean() => {
-            Err("schema_violation: expected boolean".to_owned())
-        }
-        Some(kind) if !matches!(kind, "string" | "boolean" | "object" | "array") => {
-            Err(format!("schema_violation: unsupported type {kind}"))
-        }
-        _ => Ok(()),
+    }
+    Ok(())
+}
+
+fn matches_type(value: &Value, kind: &str) -> bool {
+    match kind {
+        "object" => value.is_object(),
+        "array" => value.is_array(),
+        "string" => value.is_string(),
+        "boolean" => value.is_boolean(),
+        "null" => value.is_null(),
+        "number" => value.is_number(),
+        "integer" => value.as_f64().is_some_and(|number| number.fract() == 0.0),
+        _ => false,
     }
 }
 
-fn within_bounds(schema: &Value, value: f64) -> Result<(), String> {
+fn validate_object(
+    value: &Value,
+    schema: &serde_json::Map<String, Value>,
+    root: &Value,
+    depth: usize,
+) -> Result<(), String> {
+    let Value::Object(object) = value else {
+        return Err("schema_violation: expected object".to_owned());
+    };
+    for required in schema
+        .get("required")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        if !object.contains_key(required.as_str().unwrap_or_default()) {
+            return Err("schema_violation: missing required key".to_owned());
+        }
+    }
+    let properties = schema.get("properties").and_then(Value::as_object);
+    if schema.get("additionalProperties").and_then(Value::as_bool) == Some(false) {
+        for key in object.keys() {
+            if properties.is_none_or(|properties| !properties.contains_key(key)) {
+                return Err("schema_violation: unexpected key".to_owned());
+            }
+        }
+    }
+    for (key, property) in properties.into_iter().flatten() {
+        if let Some(item) = object.get(key) {
+            validate_at(item, property, root, depth + 1)?;
+        }
+    }
+    Ok(())
+}
+
+fn validate_array(
+    value: &Value,
+    schema: &serde_json::Map<String, Value>,
+    root: &Value,
+    depth: usize,
+) -> Result<(), String> {
+    let Value::Array(items) = value else {
+        return Err("schema_violation: expected array".to_owned());
+    };
+    if let Some(minimum) = schema.get("minItems").and_then(Value::as_u64)
+        && (items.len() as u64) < minimum
+    {
+        return Err("schema_violation: too few items".to_owned());
+    }
+    if let Some(maximum) = schema.get("maxItems").and_then(Value::as_u64)
+        && (items.len() as u64) > maximum
+    {
+        return Err("schema_violation: too many items".to_owned());
+    }
+    if let Some(item_schema) = schema.get("items") {
+        for item in items {
+            validate_at(item, item_schema, root, depth + 1)?;
+        }
+    }
+    Ok(())
+}
+
+/// A local JSON pointer such as `#/$defs/Fact`, resolved against the schema document.
+fn resolve_reference<'a>(root: &'a Value, reference: &str) -> Option<&'a Value> {
+    let pointer = reference.strip_prefix('#')?;
+    if !pointer.is_empty() && !pointer.starts_with('/') {
+        return None;
+    }
+    root.pointer(pointer)
+}
+
+fn within_bounds(schema: &serde_json::Map<String, Value>, value: f64) -> Result<(), String> {
     if let Some(minimum) = schema.get("minimum").and_then(Value::as_f64)
         && value < minimum
     {
