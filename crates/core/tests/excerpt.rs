@@ -381,9 +381,9 @@ fn states_subject_attribution_instead_of_silently_accepting_an_unattributed_exce
         "Lens mount: Canon RF",
     );
     let validated = validate_excerpt(&mount, CANON).expect("the mount row names the brand");
-    assert_ne!(
+    assert_eq!(
         validated.attribution,
-        SubjectAttribution::Confirmed,
+        SubjectAttribution::BrandOnly,
         "a brand alone is not model attribution"
     );
 
