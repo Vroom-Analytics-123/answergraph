@@ -34,6 +34,9 @@ function requireValue(value: string | undefined, flag: string) {
 
 const escape = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 
+/** Case names are Rust paths and snake_case: break them after ::, _ and - instead of mid-word. */
+const wrapName = (text: string) => escape(text).replaceAll(/(::|_|-)/g, '$1<wbr>');
+
 export type Panel = { slug: string; kind: 'browser' | 'report'; title: string; command: string; html: string };
 
 /** A report panel lists every executed case of one suite, then its counts; nothing is silently dropped. */
@@ -52,7 +55,7 @@ export function renderPanel(story: string, report: SuiteReport, title: string): 
       <div class="total">${tests.filter(test => test.status === 'passed').length} passed</div>
       <small>${counts(tests)} · exit ${report.exitCode} · ${report.sha.slice(0, 12)}</small>
       <h2>Executed cases (${tests.length})</h2>
-      <ul>${tests.map(test => `<li>${status(test)} · ${escape(test.name)}${test.variant ? ` <small>[${escape(test.variant)}]</small>` : ''}</li>`).join('')}</ul>
+      <ul>${tests.map(test => `<li>${status(test)} · ${wrapName(test.name)}${test.variant ? ` <small>[${escape(test.variant)}]</small>` : ''}</li>`).join('')}</ul>
       <footer>Tested SHA ${report.sha.slice(0, 12)}<br>0 real calls · $0.00<br>This report is test evidence, not product data.</footer>
     </section>`,
   };
