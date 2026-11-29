@@ -34,6 +34,19 @@ export const STORY_NOTES: Record<string, { spend: string; skipped: string }> = {
       '- CI status and human GIF inspection are not inferred from local results; attach the run/artifact links and the inspection note before opening the PR.',
     ].join('\n'),
   },
+  '3.2': {
+    spend: '0 real calls, $0.00. Story 3.2 is the deterministic ranking engine: the core has no provider dependency and rank never calls Ember.',
+    skipped: [
+      '- ranking@1 scores one predicate per criterion (IBIS stops for low light, sensor megapixels for image quality, 4K fps for video quality). That is a fixed proxy, not a measured low-light, dynamic-range or image-quality result, and the module says so.',
+      '- Ranking reads AD-3 selected assertions: the value comes from the assertion\'s claim id, or from the explicit `last_accepted` claim when it is disputed. Observation time never selects a claim, so the evidence policy owns that decision; a policy that omits `last_accepted` leaves the scope unknown.',
+      '- Comparison scopes are per predicate. ranking@1 defaults to the documented body weight (battery included, lens excluded) and to the unqualified scope for other predicates; a guide whose sources declare a measurement standard must pin it with `RankingRequest::with_scope`. Different standards and with/without-battery or lens weights are never merged.',
+      '- The weight hard limit is a caller-supplied input; the clarification engine does not ask for it yet, so a later guide story must pass it explicitly. Unknown hard attributes exclude.',
+      '- ranking@1 has no API route, renderer or UI in this story: the candidate set, scopes, weights, cutoff, coverage and best-among-evaluated explanation are returned by the core for the renderer and guide page.',
+      '- The zero-Ember-call evidence is structural (the core links no provider) plus repeated-ranking equality; a runtime call counter arrives with the browser flow.',
+      '- The committed GIF was recorded at a9c89a8 before the final origin/main integration; it shows cargo 88, node 23 and e2e 2 (113 passed), which are the same totals at the PR head, and the head evidence is in the PR table and CI artifact rather than re-recorded into the GIF.',
+      '- CI status and human GIF inspection are not inferred from local results; attach the run/artifact links and the inspection note before opening the PR.',
+    ].join('\n'),
+  },
   '2.2': {
     spend: '0 real calls, $0.00. Story 2.2 is the deterministic fact schema, camera vocabulary and normalizer; it has no provider client and never calls Ember.',
     skipped: [
