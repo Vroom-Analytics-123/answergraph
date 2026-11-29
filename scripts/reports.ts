@@ -78,6 +78,8 @@ export function runnerInvocation(command: string[]): { suite: 'cargo' | 'node' |
   if (rest[0] === 'scripts/run-suite.ts') {
     // run-suite.ts supports exactly `test|cargo|e2e`; `node` is not a mode.
     if (!['test', 'cargo', 'e2e'].includes(rest[1])) throw new Error(`run-suite.ts has no ${rest[1]} mode; use scripts/run-node.ts for Node tests`);
+    // `test` runs cargo and node and `e2e` runs Playwright: neither writes the <suite>.json a red proof needs.
+    if (rest[1] !== 'cargo') throw new Error(`A red proof declares a single suite; use 'cargo' with name filters, not '${rest[1]}'`);
     // Cargo name filters narrow the run and the runner writes cargo-filtered.json; `cargo` alone is full.
     return cargoFilters(command).length ? { suite: 'cargo', report: 'cargo-filtered.json', mode: 'names' } : { suite: 'cargo', report: 'cargo.json', mode: 'full' };
   }
