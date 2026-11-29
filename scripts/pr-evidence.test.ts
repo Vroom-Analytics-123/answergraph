@@ -34,3 +34,21 @@ test('reports no [red] commit instead of inventing red evidence', async () => {
   assert.match(text, /no \[red\] commit/);
   assert.match(text, /not checked/i);
 });
+
+test('declares the tested commit for the candidate SHA and the base for changed files', async () => {
+  const { evidenceInputs, testedSha } = await import('./pr-evidence.ts');
+  assert.equal(testedSha({ at: 'head', checkedOut: 'aaa' }), 'aaa');
+  assert.equal(testedSha({ at: 'base', checkedOut: 'aaa' }), 'bbb');
+  assert.equal(testedSha({ at: 'aaa', checkedOut: 'bbb' }), 'aaa');
+  const inputs = evidenceInputs({ base: 'bbb', tested: { at: 'head', checkedOut: 'aaa' }, story: '1.2' });
+  assert.deepEqual(inputs, { story: '1.2', sha: 'aaa', base: 'bbb' });
+});
+
+test('fails red accessor reports unless every selected test passed', async () => {
+  const { assertBatchPassed } = await import('./pr-evidence.ts');
+  const report = (tests: TestCase[], exitCode = 0) => ({ suite: 'cargo', sha: 'abc', dirty: false, command: 'cargo test', exitCode, durationMs: 1, tests });
+  assert.throws(() => assertBatchPassed([report([{ file: 'a.rs', name: 'accessor_shows', status: 'failed' }], 1)]), /accessor_shows/);
+  assert.throws(() => assertBatchPassed([report([{ file: 'a.rs', name: 'accessor_shows', status: 'skipped' }])]), /skipped/);
+  assert.throws(() => assertBatchPassed([report([])]), /no executed/i);
+  assert.doesNotThrow(() => assertBatchPassed([report([{ file: 'a.rs', name: 'accessor_shows', status: 'passed' }])]));
+});
