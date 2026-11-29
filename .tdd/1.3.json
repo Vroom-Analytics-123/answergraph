@@ -80,7 +80,7 @@
     {
       "suite": "cargo",
       "file": "crates/providers/tests/ember_client.rs",
-      "name": "repeated_failures_open_a_circuit_that_closes_after_its_bounded_reset",
+      "name": "the_circuit_opens_after_repeated_failures_and_its_reset_is_bounded_on_the_injected_clock",
       "failure": {
         "kind": "missing-api",
         "code": "E0432",
@@ -110,7 +110,7 @@
   ],
   "provenance": {
     "red": "bd9135c",
-    "note": "Replayed directly against the original clean red commit as its providers package: every declared case failed because answergraph_providers::spend_guard and answergraph_providers::ember_client did not exist (E0432/E0433). 53ef1b0 is preserved unchanged but is not replayable: its parent already implements those APIs."
+    "note": "Replayed directly against the original clean red commit as its providers package: every declared case failed because answergraph_providers::spend_guard and answergraph_providers::ember_client did not exist (E0432/E0433). 53ef1b0 is preserved unchanged but is not replayable: its parent already implements those APIs. Case names are those of the red revision; a later refactor renamed one and the manifest follows the red."
   },
   "revision_cases": [
     "crates/providers/tests/no_other_models.rs production_request_code_can_only_select_muse_ember",
