@@ -55,6 +55,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "answergraph-extract"
+version = "0.1.0"
+dependencies = [
+ "answergraph-core",
+ "answergraph-providers",
+ "answergraph-sources",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "answergraph-providers"
 version = "0.1.0"
 dependencies = [

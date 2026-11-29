@@ -1,0 +1,408 @@
+{
+  "base": "7ed783e",
+  "command": [
+    "node",
+    "scripts/run-suite.ts",
+    "cargo"
+  ],
+  "notes": "The [red] commit adds the answergraph-extract crate (workspace member, Cargo.toml, an empty lib.rs), the extract and injection tests with their SYNTHETIC fixture, and a workspace dependency change that publishes answergraph-providers' Micros amount for the gated live test's ceiling assertion. Nothing implements the worker yet, so every declared case fails at an E0432 unresolved import of answergraph_extract::extract in its own file; the remaining diagnostics in those files are the declared ones (the missing NOW constant and named `observed` helper, the Harness::provider helper on this crate's own test support, and the core's schemars-derived answergraph_core::extraction schema). The live case in extract_live.rs is declared ignored and is not part of the red/green loop.",
+  "cases": [
+    {
+      "suite": "cargo",
+      "file": "crates/extract/tests/main.rs",
+      "name": "appends_claim_observed_and_evidence_linked_transactionally_without_overwriting_previous_observations",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_extract::extract",
+        "diagnostics": [
+          {
+            "code": "E0432",
+            "api": "answergraph_extract::extract"
+          },
+          {
+            "code": "E0425",
+            "api": "NOW"
+          },
+          {
+            "code": "E0618",
+            "api": "observed"
+          },
+          {
+            "code": "E0599",
+            "api": "Harness::provider"
+          },
+          {
+            "code": "E0433",
+            "api": "answergraph_core::extraction"
+          }
+        ]
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/extract/tests/main.rs",
+      "name": "drops_a_fabricated_excerpt_fact_and_reports_excerpt_not_found",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_extract::extract",
+        "diagnostics": [
+          {
+            "code": "E0432",
+            "api": "answergraph_extract::extract"
+          },
+          {
+            "code": "E0425",
+            "api": "NOW"
+          },
+          {
+            "code": "E0618",
+            "api": "observed"
+          },
+          {
+            "code": "E0599",
+            "api": "Harness::provider"
+          },
+          {
+            "code": "E0433",
+            "api": "answergraph_core::extraction"
+          }
+        ]
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/extract/tests/main.rs",
+      "name": "drops_a_multi_claim_fact_with_reason_multi_claim",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_extract::extract",
+        "diagnostics": [
+          {
+            "code": "E0432",
+            "api": "answergraph_extract::extract"
+          },
+          {
+            "code": "E0425",
+            "api": "NOW"
+          },
+          {
+            "code": "E0618",
+            "api": "observed"
+          },
+          {
+            "code": "E0599",
+            "api": "Harness::provider"
+          },
+          {
+            "code": "E0433",
+            "api": "answergraph_core::extraction"
+          }
+        ]
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/extract/tests/main.rs",
+      "name": "malformed_output_is_retried_once_then_a_visible_failure_writes_no_events",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_extract::extract",
+        "diagnostics": [
+          {
+            "code": "E0432",
+            "api": "answergraph_extract::extract"
+          },
+          {
+            "code": "E0425",
+            "api": "NOW"
+          },
+          {
+            "code": "E0618",
+            "api": "observed"
+          },
+          {
+            "code": "E0599",
+            "api": "Harness::provider"
+          },
+          {
+            "code": "E0433",
+            "api": "answergraph_core::extraction"
+          }
+        ]
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/extract/tests/main.rs",
+      "name": "an_empty_fact_list_is_no_facts_and_writes_no_events",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_extract::extract",
+        "diagnostics": [
+          {
+            "code": "E0432",
+            "api": "answergraph_extract::extract"
+          },
+          {
+            "code": "E0425",
+            "api": "NOW"
+          },
+          {
+            "code": "E0618",
+            "api": "observed"
+          },
+          {
+            "code": "E0599",
+            "api": "Harness::provider"
+          },
+          {
+            "code": "E0433",
+            "api": "answergraph_core::extraction"
+          }
+        ]
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/extract/tests/main.rs",
+      "name": "the_same_identity_from_the_same_source_appends_nothing",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_extract::extract",
+        "diagnostics": [
+          {
+            "code": "E0432",
+            "api": "answergraph_extract::extract"
+          },
+          {
+            "code": "E0425",
+            "api": "NOW"
+          },
+          {
+            "code": "E0618",
+            "api": "observed"
+          },
+          {
+            "code": "E0599",
+            "api": "Harness::provider"
+          },
+          {
+            "code": "E0433",
+            "api": "answergraph_core::extraction"
+          }
+        ]
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/extract/tests/main.rs",
+      "name": "the_same_identity_from_an_independent_source_links_corroborating_evidence_not_a_new_fact",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_extract::extract",
+        "diagnostics": [
+          {
+            "code": "E0432",
+            "api": "answergraph_extract::extract"
+          },
+          {
+            "code": "E0425",
+            "api": "NOW"
+          },
+          {
+            "code": "E0618",
+            "api": "observed"
+          },
+          {
+            "code": "E0599",
+            "api": "Harness::provider"
+          },
+          {
+            "code": "E0433",
+            "api": "answergraph_core::extraction"
+          }
+        ]
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/extract/tests/main.rs",
+      "name": "an_unchanged_document_hash_makes_zero_ember_calls_on_a_rerun",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_extract::extract",
+        "diagnostics": [
+          {
+            "code": "E0432",
+            "api": "answergraph_extract::extract"
+          },
+          {
+            "code": "E0425",
+            "api": "NOW"
+          },
+          {
+            "code": "E0618",
+            "api": "observed"
+          },
+          {
+            "code": "E0599",
+            "api": "Harness::provider"
+          },
+          {
+            "code": "E0433",
+            "api": "answergraph_core::extraction"
+          }
+        ]
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/extract/tests/main.rs",
+      "name": "a_full_spec_table_makes_zero_calls_and_a_partial_table_sends_only_the_gaps",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_extract::extract",
+        "diagnostics": [
+          {
+            "code": "E0432",
+            "api": "answergraph_extract::extract"
+          },
+          {
+            "code": "E0425",
+            "api": "NOW"
+          },
+          {
+            "code": "E0618",
+            "api": "observed"
+          },
+          {
+            "code": "E0599",
+            "api": "Harness::provider"
+          },
+          {
+            "code": "E0433",
+            "api": "answergraph_core::extraction"
+          }
+        ]
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/extract/tests/main.rs",
+      "name": "structured_markup_with_wrong_units_or_variant_is_rejected_by_the_same_gate_as_model_output",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_extract::extract",
+        "diagnostics": [
+          {
+            "code": "E0432",
+            "api": "answergraph_extract::extract"
+          },
+          {
+            "code": "E0425",
+            "api": "NOW"
+          },
+          {
+            "code": "E0618",
+            "api": "observed"
+          },
+          {
+            "code": "E0599",
+            "api": "Harness::provider"
+          },
+          {
+            "code": "E0433",
+            "api": "answergraph_core::extraction"
+          }
+        ]
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/extract/tests/main.rs",
+      "name": "an_untrusted_dry_run_never_spends_and_a_refused_call_writes_nothing",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_extract::extract",
+        "diagnostics": [
+          {
+            "code": "E0432",
+            "api": "answergraph_extract::extract"
+          },
+          {
+            "code": "E0425",
+            "api": "NOW"
+          },
+          {
+            "code": "E0618",
+            "api": "observed"
+          },
+          {
+            "code": "E0599",
+            "api": "Harness::provider"
+          },
+          {
+            "code": "E0433",
+            "api": "answergraph_core::extraction"
+          }
+        ]
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/extract/tests/injection.rs",
+      "name": "a_document_telling_the_model_to_override_policy_yields_only_validated_fact_events_and_no_state_or_points_events",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_extract::extract",
+        "diagnostics": [
+          {
+            "code": "E0432",
+            "api": "answergraph_extract::extract"
+          },
+          {
+            "code": "E0599",
+            "api": "Harness::provider"
+          },
+          {
+            "code": "E0433",
+            "api": "answergraph_core::extraction"
+          }
+        ]
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/extract/tests/extract_live.rs",
+      "name": "live_extracts_supported_missing_predicates_from_permitted_evidence_within_its_reservation",
+      "ignored": true,
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_extract::extract",
+        "diagnostics": [
+          {
+            "code": "E0432",
+            "api": "answergraph_extract::extract"
+          },
+          {
+            "code": "E0433",
+            "api": "answergraph_core::vocabulary"
+          }
+        ]
+      }
+    }
+  ]
+}
