@@ -1,0 +1,272 @@
+{
+  "base": "5eef72ec748b34cb470dbb72bce5fcc962d2d0c4",
+  "red": "e428b8444f401362738411e7973f353fe52c8677",
+  "command": [
+    "node",
+    "scripts/run-suite.ts",
+    "cargo"
+  ],
+  "notes": "The sources crate has no public modules at red, so the tests fail with E0432 for answergraph_sources::registry and answergraph_sources::retriever. retriever.rs imports both modules; its first declared case covers the registry diagnostic because red-check matches diagnostics by file, code and message, not by case name. The live retriever test is added with the green implementation and is never part of the red loop.",
+  "cases": [
+    {
+      "suite": "cargo",
+      "file": "crates/sources/tests/registry.rs",
+      "name": "every_evaluated_camera_has_classified_sources_with_publishers_and_origin_clusters",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_sources::registry"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/sources/tests/registry.rs",
+      "name": "missing_coverage_is_explicit_for_each_camera",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_sources::registry"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/sources/tests/registry.rs",
+      "name": "the_proposed_registry_is_pending_human_review_with_unknown_rights",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_sources::registry"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/sources/tests/registry.rs",
+      "name": "unknown_rights_never_permit_retention_or_redistribution",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_sources::registry"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/sources/tests/registry.rs",
+      "name": "the_correction_scenario_is_a_proposed_offer_update_not_a_spec_contradiction",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_sources::registry"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/sources/tests/registry.rs",
+      "name": "only_registered_hosts_are_allowlisted",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_sources::registry"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/sources/tests/retriever.rs",
+      "name": "policy",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_sources::registry"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/sources/tests/retriever.rs",
+      "name": "rejects_a_host_not_in_the_registry_allowlist",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_sources::retriever"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/sources/tests/retriever.rs",
+      "name": "rejects_a_hostname_resolving_to_loopback_private_link_local_or_metadata_addresses",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_sources::retriever"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/sources/tests/retriever.rs",
+      "name": "rejects_a_redirect_from_an_allowlisted_host_to_a_private_ip",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_sources::retriever"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/sources/tests/retriever.rs",
+      "name": "rejects_a_body_over_two_megabytes_without_buffering_it_all",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_sources::retriever"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/sources/tests/retriever.rs",
+      "name": "strips_script_style_and_nav_and_returns_readable_text",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_sources::retriever"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/sources/tests/retriever.rs",
+      "name": "the_sha256_of_normalized_text_is_stable_across_fetches",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_sources::retriever"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/sources/tests/retriever.rs",
+      "name": "a_second_retrieval_is_served_from_cache_with_no_network_call",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_sources::retriever"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/sources/tests/retriever.rs",
+      "name": "appends_snapshot_retrieved_with_url_ts_hash_bytes_fetch_ms_and_rights",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_sources::retriever"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/sources/tests/retriever.rs",
+      "name": "rejects_credentials_non_web_schemes_and_non_web_ports",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_sources::retriever"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/sources/tests/retriever.rs",
+      "name": "resolves_once_per_hop_to_prevent_dns_rebinding",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_sources::retriever"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/sources/tests/retriever.rs",
+      "name": "blocks_redirect_loops",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_sources::retriever"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/sources/tests/retriever.rs",
+      "name": "rejects_a_decompression_bomb",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_sources::retriever"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/sources/tests/retriever.rs",
+      "name": "obeys_the_timeout_cap",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_sources::retriever"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/sources/tests/retriever.rs",
+      "name": "obeys_the_redirect_cap",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_sources::retriever"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/sources/tests/retriever.rs",
+      "name": "obeys_robots_restrictions",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_sources::retriever"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/sources/tests/retriever.rs",
+      "name": "rights_excerpt_only_never_exports_a_full_document_or_writes_one_to_disk",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_sources::retriever"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/sources/tests/retriever.rs",
+      "name": "unknown_rights_are_not_fetched_or_cached",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_sources::retriever"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/sources/tests/retriever.rs",
+      "name": "pending_review_sources_are_never_fetched",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_sources::retriever"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/sources/tests/retriever.rs",
+      "name": "http_transport_connects_to_the_validated_address",
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_sources::retriever"
+      }
+    }
+  ]
+}
