@@ -391,9 +391,10 @@ fn concurrent_identical_calls_send_once() {
     assert_eq!(Ledger::open(&path).unwrap().network_requests(), 1);
 }
 
-/// A retry after a lost answer is a second reservation and a second trace row, not a free call.
+/// A timeout is retried once, with its own reservation and its own trace row; two timeouts end
+/// the call with its own reservation kept, and no third attempt is made.
 #[test]
-fn a_timeout_is_retried_once_with_its_own_reservation() {
+fn a_timeout_costs_a_second_reservation_and_never_a_third_attempt() {
     struct Flaky {
         calls: AtomicUsize,
         response: Value,
@@ -428,14 +429,21 @@ fn a_timeout_is_retried_once_with_its_own_reservation() {
     let recovered = client.send(&request());
     assert!(recovered.ok, "{recovered:?}");
     assert_eq!(recovered.network_attempts, 2);
+    assert!(recovered.retried && recovered.network_free_retries == 1);
     let rows = Ledger::open(&path).unwrap().rows().unwrap();
     assert_eq!(rows.len(), 2, "{rows:?}");
     assert_eq!(
         rows.iter().filter(|row| row.outcome == "timeout").count(),
         1
     );
+    assert_eq!(
+        rows.iter().filter(|row| row.retry).count(),
+        1,
+        "the second row is the retry"
+    );
+    assert_eq!(Ledger::open(&path).unwrap().network_requests(), 2);
 
-    // Two timeouts exhaust the single retry; the call is reported, not hidden.
+    // Two timeouts exhaust the single retry; the call is reported with its reservation kept.
     let mut second = request();
     second.call_key = "dead-call";
     let dead = EmberClient::new(
@@ -451,5 +459,15 @@ fn a_timeout_is_retried_once_with_its_own_reservation() {
         "both timeouts reached the network"
     );
     assert_eq!(outcome.network_free_retries, 1);
-    assert_eq!(Ledger::open(&path).unwrap().rows().unwrap().len(), 2 + 2);
+    let rows = Ledger::open(&path).unwrap().rows().unwrap();
+    assert_eq!(rows.len(), 4, "two attempts of each call, each traced");
+    // Both of the dead call's attempts timed out, so both keep their worst case; the recovered
+    // call's first timeout is still uncertain even though its retry succeeded.
+    assert_eq!(
+        rows.iter()
+            .filter(|row| row.uncertain_since.is_some())
+            .count(),
+        3,
+        "every timeout keeps its reservation"
+    );
 }
