@@ -17,7 +17,7 @@ fn offers_expire_on_the_price_horizon_while_weight_uses_the_product_lifetime() {
         Money::new(999.99, Currency::Usd).unwrap(),
         OfferCondition::New,
         observed,
-        "https://adorama.example/sony-a6700".into(),
+        "https://adorama.example/sony-a6700",
     );
 
     assert!(!offer.is_expired(within));

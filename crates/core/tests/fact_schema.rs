@@ -106,7 +106,7 @@ fn rejects_an_array_value() {
     let error = Fact::parse(&fact_with("\"value\": 493", "\"value\": [493, 26]"))
         .expect_err("an array is not one atomic claim value");
     assert!(
-        error.to_string().contains("invalid type"),
+        matches!(error, FactError::Json(_)) && error.to_string().contains("Scalar"),
         "the array must fail scalar deserialization, got {error}"
     );
 }
