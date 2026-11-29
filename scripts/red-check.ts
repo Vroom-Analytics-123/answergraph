@@ -6,7 +6,20 @@ import { pathToFileURL } from 'node:url';
 import { currentReports, git, readJson, runnerInvocation } from './reports.ts';
 import type { Diagnostic, SuiteReport, TestCase } from './reports.ts';
 
-const matchesDiagnostic = (declared: any, diagnostic: Diagnostic) => declared.suite === 'cargo' && declared.failure.kind === 'missing-api' && ['E0425', 'E0432', 'E0433', 'E0599'].includes(declared.failure.code) && diagnostic.file === declared.file && diagnostic.code === declared.failure.code && diagnostic.message.includes(`\`${declared.failure.api}\``);
+/**
+ * A diagnostic proves a declared missing API only when it is the declared error, in the declared
+ * file, and names the declared path: either as an unresolved import or as rustc's "cannot find
+ * `name` in `path`" for the same missing module. Nothing else matches.
+ */
+export function matchesDiagnostic(declared: any, diagnostic: Diagnostic): boolean {
+  if (declared.suite !== 'cargo' || declared.failure.kind !== 'missing-api') return false;
+  if (!['E0425', 'E0432', 'E0433', 'E0599'].includes(declared.failure.code)) return false;
+  if (diagnostic.file !== declared.file || diagnostic.code !== declared.failure.code) return false;
+  const api: string = declared.failure.api;
+  const parent = api.split('::').slice(0, -1).join('::');
+  const name = api.split('::').at(-1);
+  return diagnostic.message.includes(`\`${api}\``) || (parent && name && diagnostic.message.includes(`\`${name}\` in \`${parent}\``));
+}
 
 export function integrationTarget(file: string): { manifestPath: string; testName: string } {
   const match = /^crates\/([^/]+)\/tests\/([^/]+)\.rs$/.exec(file);
