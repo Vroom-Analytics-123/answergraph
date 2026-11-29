@@ -12,7 +12,6 @@ jobs:
     env:
       EMBER_MODE: fake
       ALLOW_LIVE_EMBER: '0'
-      STORY: '1.1'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -26,6 +25,12 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps chromium
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      # The story comes from the branch (story/<ref>), so parallel story PRs never share a constant.
+      - name: Select the story to check
+        run: |
+          STORY="$(node scripts/story.ts "${{ github.head_ref || github.ref_name }}")"
+          echo "STORY=$STORY" >> "$GITHUB_ENV"
+          echo "Checking story $STORY"
       - run: pnpm check
       - run: pnpm test
       - run: pnpm e2e
