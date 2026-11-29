@@ -18,7 +18,7 @@ export function matchesDiagnostic(declared: any, diagnostic: Diagnostic): boolea
   const api: string = declared.failure.api;
   const parent = api.split('::').slice(0, -1).join('::');
   const name = api.split('::').at(-1);
-  return diagnostic.message.includes(`\`${api}\``) || (parent && name && diagnostic.message.includes(`\`${name}\` in \`${parent}\``));
+  return diagnostic.message.includes(`\`${api}\``) || Boolean(parent && name && diagnostic.message.includes(`\`${name}\` in \`${parent}\``));
 }
 
 export function integrationTarget(file: string): { manifestPath: string; testName: string } {
