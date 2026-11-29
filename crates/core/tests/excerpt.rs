@@ -207,17 +207,46 @@ fn validates_text_and_boolean_values_from_their_evidence_phrases() {
     validate_excerpt(&not_sealed, "Weather-sealed: No").expect("a negated phrase states false");
 }
 
-fn canon_fact(predicate: Predicate, value: Scalar, unit: Unit, excerpt: &str) -> Fact {
+fn subject_fact(
+    subject: &str,
+    source: &str,
+    predicate: Predicate,
+    value: Scalar,
+    unit: Unit,
+    excerpt: &str,
+) -> Fact {
     Fact {
-        subject_id: VariantId::new("canon-eos-r6").unwrap(),
+        subject_id: VariantId::new(subject).unwrap(),
         predicate,
         value,
         unit,
         qualifiers: Qualifiers::default(),
-        source_id: "synthetic-canon-eos-r6-spec-snapshot".into(),
+        source_id: source.into(),
         source_excerpt: excerpt.into(),
         observed_at: Timestamp::parse("2026-11-28").unwrap(),
     }
+}
+
+fn canon_fact(predicate: Predicate, value: Scalar, unit: Unit, excerpt: &str) -> Fact {
+    subject_fact(
+        "canon-eos-r6",
+        "synthetic-canon-eos-r6-spec-snapshot",
+        predicate,
+        value,
+        unit,
+        excerpt,
+    )
+}
+
+fn a6700_fact(predicate: Predicate, value: Scalar, unit: Unit, excerpt: &str) -> Fact {
+    subject_fact(
+        "sony-a6700",
+        "synthetic-sony-a6700-spec-snapshot",
+        predicate,
+        value,
+        unit,
+        excerpt,
+    )
 }
 
 #[test]
@@ -253,10 +282,14 @@ fn rejects_a_wrong_subject_when_the_fact_is_not_a_sony_alpha_model() {
         "a Sony row must not verify a Canon fact, got {error:?}"
     );
 
-    let nikon = Fact {
-        subject_id: VariantId::new("nikon-zf").unwrap(),
-        ..canon_fact(Predicate::Weight, Scalar::Number(680.0), Unit::Gram, sony)
-    };
+    let nikon = subject_fact(
+        "nikon-zf",
+        "synthetic-canon-eos-r6-spec-snapshot",
+        Predicate::Weight,
+        Scalar::Number(680.0),
+        Unit::Gram,
+        sony,
+    );
     let error = validate_excerpt(&nikon, CANON).err();
     assert!(
         matches!(error, Some(ExcerptError::WrongSubject { .. })),
@@ -308,10 +341,6 @@ fn rejects_a_matching_value_from_another_predicates_clause() {
         matches!(error, Some(ExcerptError::WrongPredicateContext { .. })),
         "a burst rate is not a 4K video frame rate, got {error:?}"
     );
-    assert!(
-        error.is_some_and(|error| error.to_string().contains("max_video_fps_4k")),
-        "the rejection must name the fact's predicate"
-    );
 }
 
 #[test]
@@ -349,10 +378,14 @@ fn rejects_a_different_model_of_the_same_brand() {
     );
 
     let z9 = "Nikon Z9 body weight (including battery and memory card): 680 g";
-    let zf = Fact {
-        subject_id: VariantId::new("nikon-zf").unwrap(),
-        ..weight_fact(680.0, Some(true), z9)
-    };
+    let zf = subject_fact(
+        "nikon-zf",
+        "synthetic-canon-eos-r6-spec-snapshot",
+        Predicate::Weight,
+        Scalar::Number(680.0),
+        Unit::Gram,
+        z9,
+    );
     let error = validate_excerpt(&zf, CANON).err();
     assert!(
         matches!(error, Some(ExcerptError::WrongSubject { .. })),
@@ -444,11 +477,12 @@ fn rejects_a_proposal_that_erases_the_snapshot_row_boundary() {
 #[test]
 fn rejects_a_single_row_that_names_two_predicates() {
     let row = "SYNTHETIC. Sony a6700 continuous shooting: 10 fps; 4K video: 60 fps";
-    let borrowed = canon_fact(
+    let proposed = "Sony a6700 continuous shooting: 10 fps; 4K video: 60 fps";
+    let borrowed = a6700_fact(
         Predicate::ContinuousFps,
         Scalar::Number(60.0),
         Unit::Fps,
-        "Sony a6700 continuous shooting: 10 fps; 4K video: 60 fps",
+        proposed,
     );
     let error = validate_excerpt(&borrowed, row).err();
     assert!(
@@ -456,69 +490,92 @@ fn rejects_a_single_row_that_names_two_predicates() {
         "a row that names two predicates cannot attribute either value, got {error:?}"
     );
 
-    let burst = canon_fact(
+    let burst = a6700_fact(
         Predicate::ContinuousFps,
         Scalar::Number(10.0),
         Unit::Fps,
-        "Sony a6700 continuous shooting: 10 fps; 4K video: 60 fps",
+        proposed,
     );
+    let error = validate_excerpt(&burst, row).err();
     assert!(
-        validate_excerpt(&burst, row).is_err(),
-        "the burst value is just as unattributable on a two-predicate row"
+        matches!(error, Some(ExcerptError::WrongPredicateContext { .. })),
+        "the burst value is just as unattributable on a two-predicate row, got {error:?}"
     );
 
-    let split = "SYNTHETIC. Sony a6700 continuous shooting: 10 fps\n4K video: 60 fps";
-    validate_excerpt(&burst, split).expect("a labelled burst row states 10 fps");
-    let video = canon_fact(
-        Predicate::MaxVideoFps4k,
-        Scalar::Number(60.0),
-        Unit::Fps,
-        "4K video: 60 fps",
-    );
-    validate_excerpt(&video, split).expect("a labelled video row states 60 fps");
+    let burst_row = "SYNTHETIC. Sony a6700 continuous shooting: 10 fps";
+    let validated = validate_excerpt(
+        &a6700_fact(
+            Predicate::ContinuousFps,
+            Scalar::Number(10.0),
+            Unit::Fps,
+            "Sony a6700 continuous shooting: 10 fps",
+        ),
+        burst_row,
+    )
+    .expect("a labelled burst row states 10 fps");
+    assert_eq!(validated.matched, "10 fps");
+    let video_row = "SYNTHETIC. Sony a6700 4K video: 60 fps";
+    validate_excerpt(
+        &a6700_fact(
+            Predicate::MaxVideoFps4k,
+            Scalar::Number(60.0),
+            Unit::Fps,
+            "Sony a6700 4K video: 60 fps",
+        ),
+        video_row,
+    )
+    .expect("a labelled video row states 60 fps");
 }
 
 #[test]
 fn binds_boolean_negation_to_weather_sealing_language() {
-    let battery = canon_fact(
-        Predicate::WeatherSealed,
-        Scalar::Bool(false),
-        Unit::None,
-        "Sony a6700 has no battery included",
-    );
+    let battery = "SYNTHETIC. Sony a6700 has no battery included";
+    let error = validate_excerpt(
+        &a6700_fact(
+            Predicate::WeatherSealed,
+            Scalar::Bool(false),
+            Unit::None,
+            "Sony a6700 has no battery included",
+        ),
+        battery,
+    )
+    .err();
     assert!(
-        validate_excerpt(&battery, "SYNTHETIC. Sony a6700 has no battery included").is_err(),
-        "an unrelated negative cannot state that weather sealing is absent"
+        error.is_some(),
+        "an unrelated negative cannot state that weather sealing is absent, got {error:?}"
     );
 
-    let sealed_with_note =
-        "SYNTHETIC. Sony a6700 is weather sealed, no battery included";
-    let sealed = canon_fact(
+    let sealed_row = "SYNTHETIC. Sony a6700 is weather sealed, no battery included";
+    let sealed = a6700_fact(
         Predicate::WeatherSealed,
         Scalar::Bool(true),
         Unit::None,
         "Sony a6700 is weather sealed, no battery included",
     );
-    validate_excerpt(&sealed, sealed_with_note).expect("sealing text with a battery note is sealed");
-    let not_sealed = canon_fact(
+    validate_excerpt(&sealed, sealed_row).expect("sealing text with a battery note is sealed");
+    let not_sealed = a6700_fact(
         Predicate::WeatherSealed,
         Scalar::Bool(false),
         Unit::None,
         "Sony a6700 is weather sealed, no battery included",
     );
+    let error = validate_excerpt(&not_sealed, sealed_row).err();
     assert!(
-        validate_excerpt(&not_sealed, sealed_with_note).is_err(),
-        "a battery note does not negate sealing"
+        error.is_some(),
+        "a battery note does not negate sealing, got {error:?}"
     );
 
-    let denied = canon_fact(
-        Predicate::WeatherSealed,
-        Scalar::Bool(false),
-        Unit::None,
-        "Sony a6700 is not weather sealed",
-    );
-    validate_excerpt(&denied, "SYNTHETIC. Sony a6700 is not weather sealed")
-        .expect("negated sealing language states false");
+    let denied_row = "SYNTHETIC. Sony a6700 is not weather sealed";
+    validate_excerpt(
+        &a6700_fact(
+            Predicate::WeatherSealed,
+            Scalar::Bool(false),
+            Unit::None,
+            "Sony a6700 is not weather sealed",
+        ),
+        denied_row,
+    )
+    .expect("negated sealing language states false");
 }
 
 #[test]

@@ -118,9 +118,13 @@ pub fn validate_excerpt(fact: &Fact, source_text: &str) -> Result<ValidatedExcer
         .take((end - start) as usize)
         .collect();
 
-    let attribution = check_subject(fact, &proposed.text)?;
-    reject_wrong_scope(fact, &proposed.text)?;
-    let matched = match_value(fact, &proposed.text, &proposed.breaks)?;
+    // Context comes from the stored excerpt, never from the proposal's spacing: a proposal that
+    // joins two snapshot rows must not erase their boundary. Typography still compares loosely
+    // because the located text normalizes the same way as the proposal.
+    let located = normalized(&excerpt);
+    let attribution = check_subject(fact, &located.text)?;
+    reject_wrong_scope(fact, &located.text)?;
+    let matched = match_value(fact, &located.text, &located.breaks)?;
 
     Ok(ValidatedExcerpt {
         locator: SnapshotLocator { start, end },
@@ -166,25 +170,51 @@ const CAMERA_BRANDS: &[&str] = &[
     "sony",
 ];
 
-fn identity_tokens(text: &str) -> Vec<String> {
-    text.split(|character: char| !character.is_alphanumeric())
-        .filter(|token| !token.is_empty())
-        .map(|token| match token.strip_prefix('α') {
-            Some(rest) => format!("a{rest}"),
-            None => token.to_string(),
-        })
-        .collect()
-}
-
 fn has_digit(token: &str) -> bool {
     token.bytes().any(|byte| byte.is_ascii_digit())
+}
+
+fn is_brand(token: &str) -> bool {
+    CAMERA_BRANDS.contains(&token)
+}
+
+/// Identifier tokens: a word plus the hyphenated piece after it while that piece is not a
+/// brand, so `zv-e10`, `x-t5` and `ILCE-6700` are one token and `Sony ZV` stays two words.
+fn identity_tokens(text: &str) -> Vec<String> {
+    let mut tokens: Vec<String> = Vec::new();
+    for word in text.split(|character: char| !character.is_alphanumeric()) {
+        let parts: Vec<String> = word
+            .split('-')
+            .filter(|part| !part.is_empty())
+            .map(|part| part.replace('α', "a").to_lowercase())
+            .collect();
+        if parts.is_empty() {
+            continue;
+        }
+        let mut joined = parts[0].clone();
+        for part in &parts[1..] {
+            if has_digit(&joined) || is_brand(part) {
+                tokens.push(joined);
+                joined = part.clone();
+            } else {
+                joined.push_str(part);
+            }
+        }
+        tokens.push(joined);
+    }
+    tokens
+}
+
+fn is_model_digits(text: &str) -> bool {
+    !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit())
 }
 
 /// Model tokens as they appear, so `a6700`, `α6700` and `ILCE-6700` are one model.
 fn model_tokens(text: &str) -> Vec<String> {
     let tokens = identity_tokens(text);
     let mut models = Vec::new();
-    for (index, token) in tokens.iter().enumerate() {
+    for index in 0..tokens.len() {
+        let token: &str = tokens[index].as_str();
         if let Some(rest) = token.strip_prefix("ilce") {
             let digits = if rest.is_empty() {
                 tokens.get(index + 1).map(String::as_str)
@@ -194,30 +224,36 @@ fn model_tokens(text: &str) -> Vec<String> {
             if let Some(digits) = digits.filter(|digits| is_model_digits(digits)) {
                 models.push(format!("a{digits}"));
             }
-        } else if token.starts_with(|character: char| character.is_ascii_alphabetic())
-            && has_digit(token)
-        {
-            models.push(token.clone());
+        } else if is_model_token(token) {
+            models.push(token.to_string());
         }
     }
     models
 }
 
-fn is_model_digits(text: &str) -> bool {
-    !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit())
+/// A model token is letters followed by digits (`a6700`, `r6`, `zve10`, `xt5`).
+fn is_model_token(token: &str) -> bool {
+    let (prefix, digits) = split_model(token);
+    !prefix.is_empty() && !digits.is_empty()
+}
+
+fn split_model(model: &str) -> (&str, &str) {
+    let split = model
+        .find(|character: char| character.is_ascii_digit())
+        .unwrap_or(model.len());
+    (&model[..split], &model[split..])
 }
 
 /// The subject's own model designators: its digit-bearing tokens, or the last token for ids
 /// such as `nikon-zf` whose model carries no digits.
 fn subject_designators(subject_id: &str) -> Vec<String> {
     let tokens = identity_tokens(subject_id);
-    let models: Vec<String> = tokens
-        .iter()
-        .filter(|token| {
-            token.starts_with(|character: char| character.is_ascii_alphabetic()) && has_digit(token)
-        })
-        .cloned()
-        .collect();
+    let mut models: Vec<String> = Vec::new();
+    for token in &tokens {
+        if has_digit(token) || (token.len() > 4 && !is_brand(token)) {
+            models.push(token.clone());
+        }
+    }
     if models.is_empty() {
         tokens.last().cloned().into_iter().collect()
     } else {
@@ -232,13 +268,6 @@ fn model_conflicts(subject: &str, model: &str) -> bool {
     subject_prefix == model_prefix && subject_digits != model_digits
 }
 
-fn split_model(model: &str) -> (&str, &str) {
-    let split = model
-        .find(|character: char| character.is_ascii_digit())
-        .unwrap_or(model.len());
-    (&model[..split], &model[split..])
-}
-
 /// Rejects an excerpt that names another brand or a different model of the fact's subject, and
 /// reports how far the excerpt identifies the subject. Identity comes from the variant id, so no
 /// per-model catalog is needed. A brand alone is `BrandOnly`, never model confirmation.
@@ -250,43 +279,40 @@ fn check_subject(fact: &Fact, excerpt: &str) -> Result<SubjectAttribution, Excer
     let mentioned = identity_tokens(excerpt);
     let designators = subject_designators(subject_id);
     let models = model_tokens(excerpt);
-    let brands: Vec<&String> = mentioned
-        .iter()
-        .filter(|token| CAMERA_BRANDS.contains(&token.as_str()))
-        .collect();
 
-    let mut foreign: Vec<String> = brands
-        .iter()
-        .filter(|brand| subject_brand.is_some() && Some(brand.as_str()) != subject_brand)
-        .map(|brand| (*brand).clone())
-        .collect();
-    foreign.extend(
-        models
+    let mut foreign: Vec<String> = Vec::new();
+    for token in &mentioned {
+        if is_brand(token) && subject_brand.is_some() && Some(token.as_str()) != subject_brand {
+            foreign.push(token.clone());
+        }
+    }
+    for model in &models {
+        if designators
             .iter()
-            .filter(|model| {
-                designators
-                    .iter()
-                    .any(|designator| model_conflicts(designator, model))
-            })
-            .cloned(),
-    );
+            .any(|designator| model_conflicts(designator, model))
+        {
+            foreign.push(model.clone());
+        }
+    }
     if !foreign.is_empty() {
         foreign.dedup();
         return Err(ExcerptError::WrongSubject { mentioned: foreign });
     }
 
-    let brand_stated = brands
+    let brand_stated = mentioned
         .iter()
-        .any(|brand| Some(brand.as_str()) == subject_brand);
-    let model_stated = designators
+        .any(|token| is_brand(token) && Some(token.as_str()) == subject_brand);
+    let exact = models
         .iter()
-        .any(|designator| models.contains(designator) || mentioned.contains(designator));
-    if model_stated {
-        return Ok(SubjectAttribution::Confirmed);
-    }
-    // The subject's brand with some other model token: the row belongs to a different camera.
-    if brand_stated && !models.is_empty() {
+        .any(|model| designators.iter().any(|designator| model == designator));
+    // Any other model token beside the subject's brand names another camera; a partial token
+    // (`e` for `e10`) is not exact either.
+    let other_model = models.iter().any(|model| !designators.contains(model));
+    if brand_stated && !models.is_empty() && !(exact && !other_model) {
         return Err(ExcerptError::WrongSubject { mentioned: models });
+    }
+    if exact {
+        return Ok(SubjectAttribution::Confirmed);
     }
     if brand_stated {
         return Ok(SubjectAttribution::BrandOnly);
@@ -415,6 +441,7 @@ fn foreign_predicate(
     text: &str,
     breaks: &[usize],
     index: usize,
+    number_len: usize,
 ) -> Option<Predicate> {
     let start = breaks
         .iter()
@@ -427,20 +454,41 @@ fn foreign_predicate(
         .copied()
         .find(|&offset| offset >= index)
         .unwrap_or(text.len());
-    let tokens = words(&text[start..end]);
-    let labelled = |predicate: Predicate| {
-        PREDICATE_TERMS
-            .iter()
-            .find(|(candidate, _)| *candidate == predicate)
-            .is_some_and(|(_, terms)| tokens.iter().any(|token| terms.contains(token)))
-    };
-    if labelled(fact) {
-        return None;
-    }
-    PREDICATE_TERMS
+    // Only the row's own words count; a label belongs to the row its words sit on.
+    let labels_before: Vec<&str> = words(&text[start..index]);
+    let labels_after: Vec<&str> = words(&text[index + number_len..end]);
+    let raw_before: Vec<&str> = text[start..index]
+        .split(|character: char| !character.is_alphanumeric())
+        .filter(|piece| !piece.is_empty())
+        .collect();
+    let raw_after: Vec<&str> = text[index + number_len..end]
+        .split(|character: char| !character.is_alphanumeric())
+        .filter(|piece| !piece.is_empty())
+        .collect();
+    let labels: Vec<Predicate> = PREDICATE_TERMS
         .iter()
+        .filter(|(_, terms)| {
+            let labelled = |tokens: &[&str]| {
+                tokens.iter().enumerate().any(|(position, token)| {
+                    terms.contains(token)
+                        // Numeric labels ("4k", "1080") are units in practice, so a magnitude
+                        // followed by a unit stays a value ("1080 oz"), never a label.
+                        && tokens
+                            .get(position + 1)
+                            .is_none_or(|next| !(has_digit(token) && unit_for(next).is_some()))
+                })
+            };
+            labelled(&labels_before)
+                || labelled(&labels_after)
+                || ["1080", "4k"].iter().any(|tag| {
+                    terms.contains(tag) && (raw_before.contains(tag) || raw_after.contains(tag))
+                })
+        })
         .map(|(predicate, _)| *predicate)
-        .find(|predicate| labelled(*predicate))
+        .collect();
+    // A row naming any other predicate is ambiguous, even when it also names the fact's own
+    // label: the value cannot be bound to one of two labels on the same row.
+    labels.into_iter().find(|label| *label != fact)
 }
 
 fn match_value(fact: &Fact, excerpt: &str, breaks: &[usize]) -> Result<String, ExcerptError> {
@@ -457,7 +505,13 @@ fn match_value(fact: &Fact, excerpt: &str, breaks: &[usize]) -> Result<String, E
                 if candidate != expected {
                     continue;
                 }
-                match foreign_predicate(fact.predicate, excerpt, breaks, token.start) {
+                match foreign_predicate(
+                    fact.predicate,
+                    excerpt,
+                    breaks,
+                    token.start,
+                    token.text.len(),
+                ) {
                     None => return Ok(token.text.to_string()),
                     Some(predicate) => foreign = Some(predicate),
                 }
@@ -568,16 +622,29 @@ fn bool_evidence(predicate: Predicate, value: bool, excerpt: &str) -> Option<&'s
     if predicate != Predicate::WeatherSealed {
         return None;
     }
+    // Negation counts only next to sealing language, so "no battery included" is not a denial.
     let tokens = words(excerpt);
-    let negated = tokens
+    let sealing = |token: &str| matches!(token, "sealed" | "sealing" | "resistant" | "resistance");
+    let subject = |token: &str| sealing(token) || token == "weather";
+    let negations = ["not", "no", "without", "none"];
+    let negates = |token: &str| negations.contains(&token);
+    let label = tokens.iter().position(|token| subject(token));
+    // "not weather sealed", "no weather sealing": negation directly before sealing language.
+    let denied = tokens.iter().enumerate().any(|(index, token)| {
+        negates(token) && tokens.get(index + 1).is_some_and(|next| subject(next))
+    });
+    // "Weather sealed: No": a trailing negation answers the row's own sealing label.
+    let answer = tokens
         .iter()
-        .any(|token| matches!(*token, "not" | "no" | "without" | "none"));
-    let sealed = tokens.contains(&"weather")
-        && tokens
-            .iter()
-            .any(|token| matches!(*token, "sealed" | "sealing" | "resistant" | "resistance"));
-    match (value, sealed, negated) {
-        (true, true, false) => Some("weather-sealed"),
+        .rposition(|token| subject(token))
+        .is_some_and(|index| {
+            !tokens[index + 1..].is_empty()
+                && tokens[index + 1..].iter().all(|token| negates(token))
+        });
+    let stated = label.is_some() && !denied && !answer;
+    let negated = denied || answer;
+    match (value, stated, negated) {
+        (true, true, _) => Some("weather-sealed"),
         (false, _, true) => Some("not weather-sealed"),
         _ => None,
     }
