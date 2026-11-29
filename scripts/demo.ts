@@ -118,10 +118,11 @@ async function main() {
   mkdirSync('docs/demos', { recursive: true });
   const webBuild = spawnSync(process.execPath, ['node_modules/vite/bin/vite.js', 'build', 'web'], { stdio: 'inherit' });
   if (webBuild.status !== 0) throw new Error('Vite build failed.');
-  const build = spawnSync('cargo', ['build', '--locked', '-p', 'answergraph-api'], { stdio: 'inherit' });
+  const traceFixture = story === '1.3';
+  const build = spawnSync('cargo', ['build', '--locked', '-p', 'answergraph-api', ...(traceFixture ? ['--example', 'trace_fixture'] : [])], { stdio: 'inherit' });
   if (build.status !== 0) throw new Error('Axum build failed.');
   const browser = await chromium.launch();
-  const server = spawn('target/debug/answergraph-api', [], { stdio: 'inherit', env: { ...process.env, PORT: '4174', EMBER_MODE: 'fake', ALLOW_LIVE_EMBER: '0', ...env } });
+  const server = spawn(traceFixture ? 'target/debug/examples/trace_fixture' : 'target/debug/answergraph-api', [], { stdio: 'inherit', env: { ...process.env, PORT: '4174', EMBER_MODE: 'fake', ALLOW_LIVE_EMBER: '0', ...env } });
   const serverClosed = once(server, 'exit');
   try {
     let ready = false;
@@ -138,33 +139,58 @@ async function main() {
       const desktop = await browser.newPage({ viewport: { width: 1280, height: 900 } });
       await desktop.goto(`http://127.0.0.1:4174${args.path}`);
       await desktop.screenshot({ path: `${directory}/home-desktop.png` });
+      if (traceFixture) {
+        await desktop.goto('http://127.0.0.1:4174/trace');
+        await desktop.getByRole('alert').waitFor();
+        await desktop.screenshot({ path: `${directory}/trace-denied-desktop.png`, fullPage: true });
+        await desktop.getByLabel('Operator token').fill('e2e-fixture-operator-token');
+        await desktop.getByRole('button', { name: 'Sign in', exact: true }).click();
+        await desktop.getByRole('table').waitFor();
+        await desktop.screenshot({ path: `${directory}/trace-ready-desktop.png`, fullPage: true });
+      }
       await desktop.close();
     }
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, recordVideo: { dir: `${directory}/video`, size: { width: 390, height: 844 } } });
     const recordingStarted = performance.now();
     const page = await context.newPage();
     const pages: string[] = [];
-    if (args.capture) await page.goto(`http://127.0.0.1:4174${args.path}`);
+    if (traceFixture) {
+      await page.goto('http://127.0.0.1:4174/trace');
+      await page.getByRole('alert').waitFor();
+      await page.screenshot({ path: `${directory}/trace-denied-phone.png`, fullPage: true });
+      await wait(2000);
+      await page.getByLabel('Operator token').fill('e2e-fixture-operator-token');
+      await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+      await page.getByRole('table').waitFor();
+      await page.screenshot({ path: `${directory}/trace-ready-phone.png`, fullPage: true });
+      await wait(2000);
+      const downloaded = page.waitForEvent('download');
+      await page.getByRole('button', { name: 'Export JSONL' }).click();
+      await downloaded;
+      await page.getByText('Export ready: answergraph-trace.jsonl', { exact: true }).waitFor();
+      await wait(2000);
+    }
+    else if (args.capture) await page.goto(`http://127.0.0.1:4174${args.path}`);
     else {
       // The home page opens the story; a story-specific route is a deliberate --capture instead.
       await page.goto('http://127.0.0.1:4174/');
       await page.getByRole('heading', { name: 'AnswerGraph', exact: true }).waitFor();
     }
-    pages.push(args.capture ? args.path : '/');
+    pages.push(traceFixture ? '/trace' : args.capture ? args.path : '/');
     await wait(3000);
-    const leadInSeconds = ((performance.now() - recordingStarted) / 1000 + 0.2).toFixed(3);
+    const leadInSeconds = traceFixture ? '0' : ((performance.now() - recordingStarted) / 1000 + 0.2).toFixed(3);
     const shown = args.panel ? panels.filter(panel => panel.slug === args.panel) : panels;
     for (const panel of shown) await record(panel, page, directory, 4);
     if (!args.capture) {
       const all = currentReports();
       await record(renderSummary(story, all, sha, pages.length, shown.length), page, directory, 5);
-      await writeFileSync(`${directory}/demo.json`, JSON.stringify({ sha, path: args.path, env: Object.keys(env), panels: shown.map(panel => panel.slug), viewport: '390x844' }, null, 2));
+      await writeFileSync(`${directory}/demo.json`, JSON.stringify({ sha, path: traceFixture ? '/trace' : args.path, env: Object.keys(env), panels: shown.map(panel => panel.slug), viewport: '390x844' }, null, 2));
     }
     const video = await context.pages()[0]?.video()?.path();
     await context.close();
     if (!video) throw new Error('Playwright recorded no video.');
     const output = args.check ? `${directory}/demo.gif` : `docs/demos/${story}.gif`;
-    const conversion = spawnSync('ffmpeg', ['-y', '-ss', leadInSeconds, '-i', video, '-t', '25', '-vf', 'tpad=stop_mode=clone:stop_duration=2,fps=8,scale=390:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=96[p];[b][p]paletteuse=dither=bayer:bayer_scale=5', '-loop', '0', output], { encoding: 'utf8' });
+    const conversion = spawnSync('ffmpeg', ['-y', '-ss', leadInSeconds, '-i', video, '-t', traceFixture ? '32' : '25', '-vf', 'tpad=stop_mode=clone:stop_duration=2,fps=8,scale=390:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=96[p];[b][p]paletteuse=dither=bayer:bayer_scale=5', '-loop', '0', output], { encoding: 'utf8' });
     if (conversion.status !== 0) throw new Error(`ffmpeg failed: ${conversion.stderr}`);
     const bytes = statSync(output).size;
     if (bytes >= 8_000_000) throw new Error(`GIF exceeds 8 MB: ${bytes} bytes.`);

@@ -5,7 +5,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .parse()?;
     let listener = tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).await?;
     println!("AnswerGraph listening on {}", listener.local_addr()?);
-    axum::serve(listener, answergraph_api::app())
+    axum::serve(listener, answergraph_api::app_from_env()?)
         .with_graceful_shutdown(async {
             let _ = tokio::signal::ctrl_c().await;
         })

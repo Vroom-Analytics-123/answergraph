@@ -2,14 +2,27 @@
 //!
 //! The route must expose the typed clarification contract the UI (3.5) calls.
 
-use answergraph_api::app;
+use answergraph_api::{Config, app};
+use answergraph_providers::trace;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use serde_json::Value;
+use std::sync::Arc;
 use tower::ServiceExt;
 
 async fn post(body: &str) -> (StatusCode, Value) {
-    let response = app()
+    let root = tempfile::tempdir().unwrap();
+    let application = app(Config {
+        web: root.path().join("web"),
+        mode: trace::Mode::Fake,
+        ledger: Arc::new(
+            answergraph_providers::spend_guard::Ledger::open(root.path().join("trace.db")).unwrap(),
+        ),
+        operator_token: None,
+        trace_dir: root.path().join("trace"),
+        clock: Arc::new(|| 1_767_000_000),
+    });
+    let response = application
         .oneshot(
             Request::builder()
                 .method("POST")
