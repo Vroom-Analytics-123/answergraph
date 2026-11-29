@@ -1,0 +1,131 @@
+{
+  "base": "673611e7cfea4f4579517d077e4feed3786100d0",
+  "red": "0d4a46342379a86da9bbddca249a1acb0740d6a2",
+  "command": [
+    "node",
+    "scripts/run-suite.ts",
+    "cargo"
+  ],
+  "cases": [
+    {
+      "suite": "cargo",
+      "file": "crates/providers/tests/ember_cost.rs",
+      "name": "standard_tier_prices_input_cached_input_and_output_separately",
+      "failure": {
+        "kind": "missing-api",
+        "api": "answergraph_providers::spend_guard",
+        "code": "E0432"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/providers/tests/ember_cost.rs",
+      "name": "the_long_context_tier_starts_above_200k_input_and_applies_to_the_whole_request",
+      "failure": {
+        "kind": "missing-api",
+        "api": "answergraph_providers::spend_guard",
+        "code": "E0432"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/providers/tests/spend_guard.rs",
+      "name": "concurrent_operators_of_one_ledger_use_disjoint_shares_and_remaining_budget",
+      "failure": {
+        "kind": "missing-api",
+        "api": "answergraph_providers::spend_guard",
+        "code": "E0432"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/providers/tests/spend_guard.rs",
+      "name": "prior_spend_is_reported_separately_and_never_available_to_new_calls",
+      "failure": {
+        "kind": "missing-api",
+        "api": "answergraph_providers::spend_guard",
+        "code": "E0432"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/providers/tests/ember_client.rs",
+      "name": "a_failure_is_traced_before_it_is_returned",
+      "failure": {
+        "kind": "missing-api",
+        "api": "answergraph_providers::ember_client",
+        "code": "E0432"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/providers/tests/ember_client.rs",
+      "name": "fake_transport_never_opens_the_default_trace_database",
+      "failure": {
+        "kind": "missing-api",
+        "api": "answergraph_providers::ember_client",
+        "code": "E0432"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/providers/tests/ember_client.rs",
+      "name": "a_timeout_is_retried_once_with_its_own_reservation",
+      "failure": {
+        "kind": "missing-api",
+        "api": "answergraph_providers::ember_client",
+        "code": "E0432"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/providers/tests/ember_client.rs",
+      "name": "repeated_failures_open_a_circuit_that_closes_after_its_bounded_reset",
+      "failure": {
+        "kind": "missing-api",
+        "api": "answergraph_providers::ember_client",
+        "code": "E0432"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/providers/tests/ember_client.rs",
+      "name": "a_call_without_live_approval_fails_before_reaching_the_transport",
+      "failure": {
+        "kind": "missing-api",
+        "api": "answergraph_providers::ember_client",
+        "code": "E0432"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/providers/tests/ember_client.rs",
+      "name": "the_export_keeps_usage_and_linkage_while_excluding_credentials_and_private_text",
+      "failure": {
+        "kind": "missing-api",
+        "api": "answergraph_providers::ember_client",
+        "code": "E0432"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/api/tests/trace_api.rs",
+      "name": "a_page_request_without_a_session_cannot_read_trace_data",
+      "failure": {
+        "kind": "missing-api",
+        "api": "answergraph_providers::spend_guard",
+        "code": "E0432"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/api/tests/trace_api.rs",
+      "name": "an_operator_sees_rows_totals_against_both_caps_and_a_fake_mode_banner",
+      "failure": {
+        "kind": "missing-api",
+        "api": "answergraph_providers::spend_guard",
+        "code": "E0432"
+      }
+    }
+  ]
+}
