@@ -71,6 +71,22 @@ export const STORY_NOTES: Record<string, { spend: string; skipped: string }> = {
       '- CI status and human GIF inspection are not inferred from local results; attach the run/artifact links and the inspection note before opening the PR.',
     ].join('\n'),
   },
+  '2.3': {
+    spend: '0 real calls, $0.00. Story 2.3 is the deterministic excerpt validator; it has no provider client and never calls Ember.',
+    skipped: [
+      '- Excerpt presence is not truth verification: validation proves the text occurs at a locator and carries the value. Claim-type authority, independence and the evidence state remain story 2.5\'s policy.',
+      '- Context is read from the located snapshot text, never the proposal: a proposal that joins two rows cannot erase their boundary, and typography still compares loosely because both sides normalize alike.',
+      '- A row naming any other predicate is rejected as `WrongPredicateContext` even when it also names the fact\'s own label; a single-labelled row or an unlabelled row still passes. Numeric labels (`4k`, `1080`) count only when not followed by a unit, so `1080 oz` is a weight.',
+      '- Subject identity is derived from the variant id (brand plus model designators: digit-bearing tokens, or the last token for ids such as `nikon-zf`), with a closed camera-brand list. `Confirmed` needs the subject\'s exact model token; the brand alone is `BrandOnly`; any other model token beside the brand (another brand, another model, a comparison row, or an accessory code such as `NP-FZ100`) is rejected as `WrongSubject`. An excerpt with no identity is `NotStated`.',
+      '- Weather-sealing negation is bound to sealing language: `is not weather sealed` and `Weather-sealed: No` state false, while `no battery included` alone states nothing.',
+      '- Qualifier checks remain bounded to battery, lens and measurement-standard phrases, and an excerpt that states no scope is accepted as far as provenance is concerned.',
+      '- An excerpt that names two models or states both battery scopes is rejected because the value cannot be attributed to the fact, even when one of them matches.',
+      '- Value matching understands the closed camera unit aliases and US-style grouped numbers. Other spellings such as "1 234 g" are not parsed and report a value miss.',
+      '- Boolean evidence has a phrase table only for weather_sealed, the vocabulary\'s only boolean predicate; a future boolean predicate reports a value miss until its phrases are added.',
+      '- No retriever, registry, extraction worker, evidence-state policy, UI or browser flow in this story. Story 2.4 consumes validate_excerpt and maps its errors to drop or quarantine reasons.',
+      '- CI status and human GIF inspection are not inferred from local results; attach the run/artifact links and the inspection note before opening the PR.',
+    ].join('\n'),
+  },
 };
 
 export function renderEvidence(input: { story: string; sha: string; changedFiles: string[]; reports: SuiteReport[]; red?: { sha: string; output: string }; exception?: { kind: string; reason: string } }): string {
@@ -88,7 +104,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const manifest = readJson(`tdd/${story}.json`);
     // Every input (reports, proof, diff, GIF) comes from this clean HEAD; stale reports are rejected.
     const reports = currentReports(false);
-    const changedFiles = git('diff', '--name-only', '--diff-filter=ACMR', manifest.base, 'HEAD').split('\n');
+    const changedFiles = git('diff', '--name-only', '--diff-filter=ACMR', manifest.diff_base ?? manifest.base, 'HEAD').split('\n');
     for (const file of changedFiles.filter(file => /(?:\.test\.ts|\.e2e\.ts)$/.test(file) || (file.endsWith('.rs') && /#\[(?:test|tokio::test)\]|proptest!/.test(readFileSync(file, 'utf8'))))) {
       if (!reports.some(report => report.tests.some(test => test.file === file))) throw new Error(`No executed test identifiers reported for changed test file ${file}.`);
     }
