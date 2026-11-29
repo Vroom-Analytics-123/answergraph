@@ -5,7 +5,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
-import { assertionFailure, compileDiagnostics, integrationTarget, packageReplay } from './red-check.ts';
+import { assertionFailure, compileDiagnostics, integrationTarget, matchesDiagnostic, packageReplay } from './red-check.ts';
 
 const script = resolve('scripts/red-check.ts');
 const runner = resolve('scripts/run-node.ts');
@@ -379,4 +379,15 @@ test('assertionFailure accepts harness assertions and rejects a generic panic', 
   assert.equal(assertionFailure('assertion', 'panicked at src/lib.rs:1:\nboom'), false);
   assert.equal(assertionFailure('assertion', 'thread panicked at src/lib.rs:1:1:\nboom'), false);
   assert.equal(assertionFailure('missing-api', 'assertion `left == right` failed'), false);
+});
+
+test('a missing module matches its import and its "cannot find" form, and nothing else', () => {
+  const declared = { suite: 'cargo', file: 'a.rs', failure: { kind: 'missing-api', code: 'E0432', api: 'providers::spend_guard' } };
+  const found = (code: string, file: string, message: string) => matchesDiagnostic(declared, { code, file, message });
+  assert.equal(found('E0432', 'a.rs', 'unresolved import `providers::spend_guard`'), true);
+  assert.equal(found('E0433', 'a.rs', 'cannot find `spend_guard` in `providers`'), false, 'the code must match');
+  const find = { ...declared, failure: { ...declared.failure, code: 'E0433' } };
+  assert.equal(matchesDiagnostic(find, { code: 'E0433', file: 'a.rs', message: 'cannot find `spend_guard` in `providers`' }), true);
+  assert.equal(matchesDiagnostic(find, { code: 'E0433', file: 'b.rs', message: 'cannot find `spend_guard` in `providers`' }), false, 'the file must match');
+  assert.equal(matchesDiagnostic(find, { code: 'E0433', file: 'a.rs', message: 'cannot find `other` in `providers`' }), false);
 });
