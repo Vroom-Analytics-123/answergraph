@@ -28,9 +28,10 @@ export const STORY_NOTES: Record<string, { spend: string; skipped: string }> = {
     spend: '0 real calls, $0.00. Story 3.2 is the deterministic ranking engine: the core has no provider dependency and rank never calls Ember.',
     skipped: [
       '- ranking@1 scores one predicate per criterion (IBIS stops for low light, sensor megapixels for image quality, 4K fps for video quality). That is a fixed proxy, not a measured low-light, dynamic-range or image-quality result, and the module says so.',
-      '- Qualified claims (battery-included weight, measurement standard) are never merged into the unqualified scope ranking reads, so such a product ranks with that criterion unknown rather than borrowed.',
+      '- Ranking reads AD-3 selected assertions: the value comes from the assertion\'s claim id, or from the explicit `last_accepted` claim when it is disputed. Observation time never selects a claim, so the evidence policy owns that decision; a policy that omits `last_accepted` leaves the scope unknown.',
+      '- Comparison scopes are per predicate. ranking@1 defaults to the documented body weight (battery included, lens excluded) and to the unqualified scope for other predicates; a guide whose sources declare a measurement standard must pin it with `RankingRequest::with_scope`. Different standards and with/without-battery or lens weights are never merged.',
       '- The weight hard limit is a caller-supplied input; the clarification engine does not ask for it yet, so a later guide story must pass it explicitly. Unknown hard attributes exclude.',
-      '- ranking@1 has no API route, renderer or UI in this story: the candidate set, weights, cutoff, coverage and best-among-evaluated explanation are returned by the core for the renderer and guide page.',
+      '- ranking@1 has no API route, renderer or UI in this story: the candidate set, scopes, weights, cutoff, coverage and best-among-evaluated explanation are returned by the core for the renderer and guide page.',
       '- The zero-Ember-call evidence is structural (the core links no provider) plus repeated-ranking equality; a runtime call counter arrives with the browser flow.',
       '- CI status and human GIF inspection are not inferred from local results; attach the run/artifact links and the inspection note before opening the PR.',
     ].join('\n'),
