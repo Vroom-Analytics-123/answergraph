@@ -105,7 +105,10 @@ function replayPackage(story: string, checkout: string, red: string, replay: { p
   writeFileSync(`.reports/${story}/replay.txt`, output.split('\n').filter(line => !line.startsWith('{')).join('\n'));
   const sha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: checkout, encoding: 'utf8' }).trim();
   const dirty = Boolean(execFileSync('git', ['status', '--porcelain'], { cwd: checkout, encoding: 'utf8' }).trim());
-  if (sha !== red || dirty) throw new Error(`Package replay is not attributable to the clean red SHA ${red}.`);
+  if (sha !== red || dirty) {
+    const changes = dirty ? execFileSync('git', ['status', '--porcelain'], { cwd: checkout, encoding: 'utf8' }).trim() : '';
+    throw new Error(`Package replay is not attributable to the clean red SHA ${red}: HEAD ${sha}${changes ? `, changed: ${changes.split('\n').join('; ')}` : ''}.`);
+  }
   if (result.status === 0) throw new Error(`Package ${replay.package} already passes at red ${red}.`);
   const status = new Map([...output.matchAll(/^test (.+) \.\.\. (ok|FAILED|ignored)/gm)].map(match => [match[1], match[2]]));
   const diagnostics = compileDiagnostics(stdout);
