@@ -1,37 +1,101 @@
-//! Story 1.2: replay model, byte-for-byte parity, and the replay hash as a property test.
-//! The projection shape here is a test-owned stand-in; story 3.3 replays real renderers.
+//! Story 1.2: replay, restore and the replay hash as a property test.
+//! Every expectation here is folded from the events by test-owned code; the store's own hash is
+//! only ever compared against those folds, never reused as an expected value.
 
 use answergraph_core::{EventStore, NewEvent, hash_json};
 use proptest::prelude::*;
-use serde_json::{Map, json};
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
 
-/// A test-owned fold: selected assertion (last observation wins), claim count, award sum.
-fn fold(store: &EventStore) -> serde_json::Value {
-    let mut assertions = Map::new();
-    let mut claims = std::collections::BTreeSet::new();
-    let mut awarded = 0;
-    for event in store.read_all().unwrap() {
-        match event.event_type.as_str() {
-            "claim_observed" => {
-                claims.insert(event.payload["claim_id"].as_str().unwrap().to_owned());
-                if event.payload.get("assertion").is_some() {
-                    assertions.insert(event.payload["subject"].as_str().unwrap().to_owned(), event.payload["value"].clone());
-                }
-            }
-            "points_awarded" => awarded += event.payload["points"].as_i64().unwrap(),
-            _ => {}
+/// Immutable observations by claim id: a claim's identity is its observation, not the assertion it backs.
+fn claims(store: &EventStore) -> BTreeMap<String, Value> {
+    let mut claims = BTreeMap::new();
+    for event in store
+        .read_all()
+        .unwrap()
+        .iter()
+        .filter(|event| event.event_type == "claim_observed")
+    {
+        let key = event.payload["claim_id"].as_str().unwrap().to_owned();
+        claims.insert(key, json!({ "subject": event.payload["subject"], "predicate": event.payload["predicate"], "value": event.payload["value"], "unit": event.payload.get("unit").cloned().unwrap_or(Value::Null) }));
+    }
+    claims
+}
+
+/// The selected assertion per key: for the last claim observed with that assertion, its claim, value and
+/// declared qualifiers (empty when absent). State stays a status input, outside the hash. An observation
+/// without an assertion selects nothing.
+fn assertions(store: &EventStore) -> BTreeMap<String, Value> {
+    let mut assertions = BTreeMap::new();
+    for event in store
+        .read_all()
+        .unwrap()
+        .iter()
+        .filter(|event| event.event_type == "claim_observed")
+    {
+        if let Some(assertion) = event.payload.get("assertion") {
+            let key = assertion["key"]
+                .as_str()
+                .unwrap_or_else(|| event.payload["claim_id"].as_str().unwrap())
+                .to_owned();
+            assertions.insert(key, json!({
+                "claim_id": event.payload["claim_id"],
+                "value": event.payload["value"],
+                "qualifiers": event.payload.get("qualifiers").cloned().unwrap_or_else(|| json!({})),
+            }));
         }
     }
-    json!({ "assertions": assertions, "claims": claims.len(), "awarded": awarded })
+    assertions
+}
+
+/// The contribution ledger derived only from the events: one entry per stored award event id, settled to
+/// zero by every revocation that names it. A revocation's `compensates` is an event id.
+fn ledger(store: &EventStore) -> BTreeMap<String, Value> {
+    let events = store.read_all().unwrap();
+    let mut ledger = BTreeMap::new();
+    for event in events
+        .iter()
+        .filter(|event| event.event_type == "points_awarded")
+    {
+        ledger.insert(event.id.clone(), json!({ "actor_ref": event.payload["actor_ref"], "claim_id": event.payload["claim_id"], "decision_id": event.payload["decision_id"], "points": event.payload["points"] }));
+    }
+    for event in events
+        .iter()
+        .filter(|event| event.event_type == "points_revoked")
+    {
+        let award = event.payload["compensates"]
+            .as_str()
+            .expect("a revocation names the award it compensates");
+        let entry = ledger
+            .get_mut(award)
+            .unwrap_or_else(|| panic!("revocation names {award:?}, which is not a stored award"));
+        entry["points"] = json!(0);
+    }
+    ledger
+}
+
+fn list(map: BTreeMap<String, Value>) -> Value {
+    Value::Array(
+        map.into_iter()
+            .map(|(key, value)| json!([key, value]))
+            .collect(),
+    )
+}
+
+/// What replaying these events from empty must produce, ignoring guide dependencies (none here).
+fn expected(store: &EventStore) -> Value {
+    json!({ "assertions": list(assertions(store)), "claims": list(claims(store)), "contributions": list(ledger(store)), "dependencies": [] })
 }
 
 fn write_scripted(store: &EventStore) {
-    let subjects = ["camera-a", "camera-b", "camera-c", "camera-d"];
-    for (index, subject) in subjects.iter().enumerate() {
+    for (index, subject) in ["camera-a", "camera-b", "camera-c", "camera-d"]
+        .iter()
+        .enumerate()
+    {
         store
             .append(
                 "claims/claim/c1",
-                None,
+                Some(index as i64),
                 vec![NewEvent::new(
                     "claim_observed",
                     json!({ "claim_id": "c1", "subject": subject, "predicate": "battery_life_hours", "value": 10 + index, "unit": "h", "assertion": { "key": subject, "state": "sourced" } }),
@@ -40,11 +104,17 @@ fn write_scripted(store: &EventStore) {
             )
             .unwrap();
     }
+    // Award and its revocation are one command, so the revocation can name the award's stable id.
     store
-        .append("contributions/usr_1", None, vec![NewEvent::new("points_awarded", json!({ "actor_ref": "usr_1", "claim_id": "c1", "decision_id": "d1", "points": 10, "reason": "new_claim" }))], "award-1")
-        .unwrap();
-    store
-        .append("contributions/usr_1", None, vec![NewEvent::new("points_revoked", json!({ "actor_ref": "usr_1", "award_id": "ev-1", "reason": "duplicate_claim", "compensates": "ev-1" }))], "revoke-1")
+        .append(
+            "contributions/usr_1",
+            None,
+            vec![
+                NewEvent::new("points_awarded", json!({ "actor_ref": "usr_1", "claim_id": "c1", "decision_id": "d1", "points": 10, "reason": "new_claim" })),
+                NewEvent::new("points_revoked", json!({ "actor_ref": "usr_1", "award_id": "award-1#0", "reason": "duplicate_claim", "compensates": "award-1#0" })),
+            ],
+            "award-1",
+        )
         .unwrap();
 }
 
@@ -54,20 +124,62 @@ fn replay_applies_the_same_fold_that_produced_the_recorded_hash_and_the_jsonl_wr
     let path = directory.path().join("events.db");
     let store = EventStore::open(&path).unwrap();
     write_scripted(&store);
-    // The stored hash must be a hash of the test-owned fold, not of an internal notion of state.
-    assert_eq!(store.projection_hash().unwrap(), hash_json(&fold(&store)));
-    assert_eq!(fold(&store)["awarded"], 0);
+    assert_eq!(
+        ledger(&store)["award-1#0"]["points"],
+        0,
+        "a revocation settles its award to zero"
+    );
+    // Four observations of one claim id are one immutable observation; four assertion keys are four selections.
+    assert_eq!(claims(&store).len(), 1);
+    assert_eq!(assertions(&store).len(), 4);
+    assert_eq!(assertions(&store)["camera-a"]["value"], 10);
+    let expected = expected(&store);
+    let replay = store.replay_to(store.high_watermark()).unwrap().hash;
+    assert_eq!(
+        replay,
+        hash_json(&expected),
+        "replay contradicts the events\nexpected {expected}"
+    );
+    assert_eq!(
+        store.projection_hash().unwrap(),
+        hash_json(&expected),
+        "the online projection contradicts the events\nactual {}",
+        store.debug_online_snapshot()
+    );
 
     let copy = directory.path().join("copy.db");
     EventStore::restore_from_jsonl(&copy, &store.dump_jsonl().unwrap()).unwrap();
     let restored = EventStore::open(&copy).unwrap();
-    assert_eq!(restored.projection_hash().unwrap(), store.projection_hash().unwrap());
+    assert_eq!(
+        restored.projection_hash().unwrap(),
+        hash_json(&expected),
+        "the restored projection contradicts the events"
+    );
+    assert_eq!(
+        restored.replay_to(restored.high_watermark()).unwrap().hash,
+        hash_json(&expected)
+    );
     assert_eq!(restored.dump_jsonl().unwrap(), store.dump_jsonl().unwrap());
-    assert_eq!(restored.claim_count().unwrap(), 4);
-    assert_eq!(restored.replay_to(restored.high_watermark()).unwrap().hash, store.projection_hash().unwrap());
-    // Restored stores keep appending with fresh sequences after the watermark.
-    let appended = restored.append("contributions/usr_1", None, vec![NewEvent::new("points_awarded", json!({ "actor_ref": "usr_1", "claim_id": "c1", "decision_id": "d2", "points": 25, "reason": "correction" }))], "after-restore").unwrap();
-    assert_eq!(appended[0].seq, 6);
+    // claim_count counts selected assertions whose claim exists: four keys, one claim id.
+    assert_eq!(
+        restored.claim_count().unwrap(),
+        1,
+        "four observations share one claim id"
+    );
+    // A restored store keeps appending after the watermark with the same identities.
+    let appended = restored
+        .append(
+            "contributions/after-restore",
+            None,
+            vec![NewEvent::new("points_awarded", json!({ "actor_ref": "usr_1", "claim_id": "c1", "decision_id": "d2", "points": 25, "reason": "correction" }))],
+            "after-restore",
+        )
+        .unwrap();
+    assert_eq!(
+        appended[0].seq, 7,
+        "the restored store continues after its six restored events"
+    );
+    assert_eq!(ledger(&restored)["after-restore#0"]["points"], 25);
 }
 
 #[test]
@@ -81,7 +193,10 @@ fn append_only_history_cannot_be_rewritten() {
         "UPDATE commands SET request_hash = 'x' WHERE id = (SELECT id FROM commands LIMIT 1)",
         "DELETE FROM commands",
     ] {
-        assert!(store.execute_arbitrary(sql).is_err(), "append-only history accepted: {sql}");
+        assert!(
+            store.execute_arbitrary(sql).is_err(),
+            "append-only history accepted: {sql}"
+        );
     }
     assert_eq!(store.read_all().unwrap().len(), 6);
 }
@@ -89,28 +204,55 @@ fn append_only_history_cannot_be_rewritten() {
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(24))]
 
+    /// Random interleavings of observations and awards: replay, the online projection and a fresh
+    /// restore must all agree with the test-owned fold, at any time and in any order.
     #[test]
     fn replay_hash_depends_on_event_order_not_on_time_or_insertion_accidents(
-        appends in proptest::collection::vec((any::<bool>(), 1i64..4i64, 100i64..400i64), 1..6),
+        appends in proptest::collection::vec((any::<bool>(), 0i64..4i64, 1i64..97i64), 1..8),
     ) {
         let store = EventStore::open_in_memory().unwrap();
-        let mut expected = std::collections::BTreeMap::<String, i64>::new();
+        // Proptest may repeat an identical case; each repeat is a fresh command, never an idempotent retry.
+        // A per-run id keeps keys distinct even when proptest reruns the same shrinking input.
+        let case = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+        // One stream per append: revisions are the contract of their own test, not what this property varies.
+        let mut claim_keys = std::collections::BTreeSet::new();
+        let mut selection = BTreeMap::<String, i64>::new();
+        let mut awarded = Vec::<(i64, String)>::new();
         for (index, (is_claim, subject, value)) in appends.iter().enumerate() {
+            let stream = format!("case/{index}");
             if *is_claim {
+                // Repeated subjects are the same assertion key; distinct observations still keep distinct claim ids.
                 let subject = format!("camera-{subject}");
-                // Later observations of one subject supersede earlier ones.
-                expected.insert(subject.clone(), *value);
-                store.append("claims/claim/c1", None, vec![NewEvent::new("claim_observed", json!({ "claim_id": "c1", "subject": subject, "predicate": "battery_life_hours", "value": value, "unit": "h", "assertion": { "key": subject, "state": "sourced" } }))], &format!("k{index}")).unwrap();
+                let claim_id = format!("claim-{index}");
+                store.append(&stream, Some(0), vec![NewEvent::new("claim_observed", json!({ "claim_id": claim_id, "subject": subject, "predicate": "battery_life_hours", "value": value, "unit": "h", "assertion": { "key": subject, "state": "sourced" } }))], &format!("k{case}-{index}")).unwrap();
+                claim_keys.insert(claim_id.clone());
+                selection.insert(subject, *value);
             } else {
-                let actor = format!("usr_{subject}");
-                let card = json!({ "actor_ref": actor, "claim_id": "c1", "decision_id": format!("d{index}"), "points": value - 200, "reason": "correction" });
-                store.append("contributions/usr_1", None, vec![NewEvent::new("points_awarded", card)], &format!("k{index}")).unwrap();
+                let decision = format!("d{}", index % 2);
+                store.append(&stream, Some(0), vec![NewEvent::new("points_awarded", json!({ "actor_ref": format!("usr_{decision}"), "claim_id": "claim-0", "decision_id": decision, "points": value, "reason": "correction" }))], &format!("k{case}-{index}")).unwrap();
+                awarded.push((*value, decision));
             }
         }
-        let snapshot = fold(&store);
-        prop_assert_eq!(&snapshot["assertions"], &serde_json::to_value(&expected).unwrap());
+        let expected = expected(&store);
+        // Every observation survives under its own claim id; selection keeps the last value per assertion key.
+        let observed = expected["claims"].as_array().unwrap().iter().map(|row| row[0].as_str().unwrap().to_owned()).collect::<std::collections::BTreeSet<_>>();
+        prop_assert_eq!(observed, claim_keys.clone(), "claims");
+        let selected = expected["assertions"].as_array().unwrap().iter().map(|row| (row[0].as_str().unwrap().to_owned(), row[1]["value"].as_i64().unwrap())).collect::<BTreeMap<_, _>>();
+        prop_assert_eq!(selected, selection.clone(), "selection");
+        let mut net = BTreeMap::new();
+        for row in expected["contributions"].as_array().unwrap() {
+            net.insert(row[0].as_str().unwrap().to_owned(), row[1]["points"].as_i64().unwrap());
+        }
+        // Every award id is its own entry; proptest may repeat an identical case, so count distinct ids.
+        let ids = store.read_all().unwrap().into_iter().filter(|event| event.event_type == "points_awarded").map(|event| event.id).collect::<std::collections::BTreeSet<_>>();
+        prop_assert_eq!(net.len(), ids.len(), "one entry per award: entries {:?} ids {:?}", net, ids);
+        prop_assert_eq!(net.values().copied().sum::<i64>(), awarded.iter().map(|(points, _)| points).sum::<i64>());
         let replayed = store.replay_to(store.high_watermark()).unwrap();
-        prop_assert_eq!(replayed.hash, hash_json(&snapshot));
-        prop_assert_eq!(replayed.hash, store.projection_hash().unwrap());
+        prop_assert_eq!(replayed.hash, hash_json(&expected));
+        prop_assert_eq!(store.projection_hash().unwrap(), hash_json(&expected));
+        let directory = tempfile::tempdir().unwrap();
+        let copy = directory.path().join("copy.db");
+        EventStore::restore_from_jsonl(&copy, &store.dump_jsonl().unwrap()).unwrap();
+        prop_assert_eq!(EventStore::open(&copy).unwrap().projection_hash().unwrap(), hash_json(&expected));
     }
 }
