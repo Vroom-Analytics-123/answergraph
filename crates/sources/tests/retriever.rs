@@ -72,11 +72,23 @@ fn fixture_retriever<R: Resolver>(
     resolver: R,
     policy: FetchPolicy,
 ) -> Retriever<FixtureTransport, R> {
+    fixture_retriever_at(registry, store, cache, T0, transport, resolver, policy)
+}
+
+fn fixture_retriever_at<R: Resolver>(
+    registry: Registry,
+    store: Arc<EventStore>,
+    cache: &Path,
+    now_ms: i64,
+    transport: FixtureTransport,
+    resolver: R,
+    policy: FetchPolicy,
+) -> Retriever<FixtureTransport, R> {
     Retriever::with_parts(
         registry,
         store,
         cache.to_path_buf(),
-        Arc::new(FixedClock::new(T0)) as Arc<dyn Clock>,
+        Arc::new(FixedClock::new(now_ms)) as Arc<dyn Clock>,
         policy,
         transport,
         resolver,
@@ -876,8 +888,7 @@ async fn pending_review_sources_are_never_fetched() {
     assert_eq!(std::fs::read_dir(cache.path()).unwrap().count(), 0);
 }
 
-#[tokio::test]
-async fn http_transport_connects_to_the_validated_address() {
+async fn hello_through_http_transport() {
     let server = FixtureServer::start(vec![Route::ok("/article", "text/plain", "hello")]);
     let url = Url::parse(&format!(
         "http://fixture.test:{}/article",
@@ -901,4 +912,214 @@ async fn http_transport_connects_to_the_validated_address() {
         .unwrap()
         .concat();
     assert_eq!(body, b"hello");
+}
+
+#[tokio::test]
+async fn http_transport_connects_to_the_validated_address() {
+    hello_through_http_transport().await;
+}
+
+#[test]
+fn proxy_environment_cannot_redirect_the_pinned_transport() {
+    let mut command = std::process::Command::new(std::env::current_exe().unwrap());
+    command.args([
+        "proxy_environment_child",
+        "--exact",
+        "--ignored",
+        "--nocapture",
+    ]);
+    for name in [
+        "HTTP_PROXY",
+        "http_proxy",
+        "HTTPS_PROXY",
+        "https_proxy",
+        "ALL_PROXY",
+        "all_proxy",
+    ] {
+        command.env(name, "http://127.0.0.1:9");
+    }
+    command.env("NO_PROXY", "").env("no_proxy", "");
+    let output = command.output().unwrap();
+    assert!(
+        output.status.success(),
+        "child failed under proxy env:\n{}\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+#[tokio::test]
+#[ignore = "run by proxy_environment_cannot_redirect_the_pinned_transport in an isolated process"]
+async fn proxy_environment_child() {
+    hello_through_http_transport().await;
+}
+
+#[tokio::test]
+async fn robots_specific_group_is_not_merged_with_wildcard_rules() {
+    let cache = TempDir::new().unwrap();
+    let server = FixtureServer::start(vec![
+        Route::ok(
+            "/robots.txt",
+            "text/plain",
+            "User-agent: AnswerGraphBot\nDisallow: /specific\n\nUser-agent: *\nDisallow: /wildcard\n",
+        ),
+        Route::ok("/specific", "text/html", FIXTURE),
+        Route::ok("/wildcard", "text/html", FIXTURE),
+    ]);
+    let transport = FixtureTransport::new(server.addr());
+    let retriever = fixture_retriever(
+        registry(vec![source(
+            "https://fixture.test/",
+            Rights::SnapshotOk,
+            Review::Approved,
+        )]),
+        store(T0),
+        cache.path(),
+        transport,
+        FixtureResolver::new(vec![PUBLIC]),
+        policy(),
+    );
+
+    let error = retriever
+        .retrieve("https://fixture.test/specific")
+        .await
+        .unwrap_err();
+    assert!(matches!(error, FetchError::RobotsDisallowed(_)), "{error}");
+    retriever
+        .retrieve("https://fixture.test/wildcard")
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn robots_consecutive_user_agents_share_their_rules() {
+    let cache = TempDir::new().unwrap();
+    let server = FixtureServer::start(vec![
+        Route::ok(
+            "/robots.txt",
+            "text/plain",
+            "User-agent: Googlebot\nUser-agent: AnswerGraphBot\nDisallow: /private\n",
+        ),
+        Route::ok("/private/secret", "text/html", FIXTURE),
+    ]);
+    let transport = FixtureTransport::new(server.addr());
+    let retriever = fixture_retriever(
+        registry(vec![source(
+            "https://fixture.test/",
+            Rights::SnapshotOk,
+            Review::Approved,
+        )]),
+        store(T0),
+        cache.path(),
+        transport,
+        FixtureResolver::new(vec![PUBLIC]),
+        policy(),
+    );
+
+    let error = retriever
+        .retrieve("https://fixture.test/private/secret")
+        .await
+        .unwrap_err();
+    assert!(matches!(error, FetchError::RobotsDisallowed(_)), "{error}");
+}
+
+#[tokio::test]
+async fn robots_matches_the_query_string() {
+    let cache = TempDir::new().unwrap();
+    let server = FixtureServer::start(vec![
+        Route::ok(
+            "/robots.txt",
+            "text/plain",
+            "User-agent: *\nDisallow: /private?token=\n",
+        ),
+        Route::ok("/private", "text/html", FIXTURE),
+    ]);
+    let transport = FixtureTransport::new(server.addr());
+    let retriever = fixture_retriever(
+        registry(vec![source(
+            "https://fixture.test/",
+            Rights::SnapshotOk,
+            Review::Approved,
+        )]),
+        store(T0),
+        cache.path(),
+        transport,
+        FixtureResolver::new(vec![PUBLIC]),
+        policy(),
+    );
+
+    let error = retriever
+        .retrieve("https://fixture.test/private?token=abc")
+        .await
+        .unwrap_err();
+    assert!(matches!(error, FetchError::RobotsDisallowed(_)), "{error}");
+    retriever
+        .retrieve("https://fixture.test/private")
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_second_retriever_records_a_new_snapshot_provenance_after_restart() {
+    let first_cache = TempDir::new().unwrap();
+    let second_cache = TempDir::new().unwrap();
+    let server = FixtureServer::start(vec![
+        Route::ok("/robots.txt", "text/plain", ROBOTS_ALLOW),
+        Route::ok("/article", "text/html", FIXTURE),
+    ]);
+    let store = store(T0);
+    let first = fixture_retriever_at(
+        registry(vec![source(
+            "https://fixture.test/",
+            Rights::ExcerptOnly,
+            Review::Approved,
+        )]),
+        store.clone(),
+        first_cache.path(),
+        T0,
+        FixtureTransport::new(server.addr()),
+        FixtureResolver::new(vec![PUBLIC]),
+        policy(),
+    );
+    let second = fixture_retriever_at(
+        registry(vec![source(
+            "https://fixture.test/",
+            Rights::ExcerptOnly,
+            Review::Approved,
+        )]),
+        store.clone(),
+        second_cache.path(),
+        T0 + 1_000,
+        FixtureTransport::new(server.addr()),
+        FixtureResolver::new(vec![PUBLIC]),
+        policy(),
+    );
+
+    let first_document = first
+        .retrieve("https://fixture.test/article")
+        .await
+        .unwrap();
+    let second_document = second
+        .retrieve("https://fixture.test/article")
+        .await
+        .unwrap();
+    assert_eq!(first_document.snapshot_id(), second_document.snapshot_id());
+    assert_ne!(
+        first_document.retrieved_at(),
+        second_document.retrieved_at()
+    );
+
+    let events = store.read_all().unwrap();
+    assert_eq!(events.len(), 2, "events: {events:?}");
+    assert_eq!(events[0].stream_rev, 1);
+    assert_eq!(events[1].stream_rev, 2);
+    assert_ne!(
+        events[0].payload["retrieved_at"],
+        events[1].payload["retrieved_at"]
+    );
+    assert!(
+        events
+            .iter()
+            .all(|event| event.payload["rights"] == "excerpt_only")
+    );
 }
