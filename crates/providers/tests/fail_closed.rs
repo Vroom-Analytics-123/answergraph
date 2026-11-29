@@ -63,7 +63,18 @@ fn request() -> Request<'static> {
         reasoning_effort: None,
         call_key: "probe-call",
         cap: "10.00",
+        approval: Approval::Scripted,
     }
+}
+
+/// The reviewed blocker (from the reviewer's probe): the tier must round once, after the exact
+/// sum is multiplied, not round the standard total and then multiply it.
+#[test]
+fn the_long_context_tier_rounds_once_after_the_exact_sum_is_multiplied() {
+    // (200,001 x $0.10 + 1 x $0.50) / 1M x 3 = 60,001.8 microdollars -> 60,002, not 60,003.
+    assert_eq!(pricing().cost(200_001, 0, 1).to_string(), "0.060002");
+    // 0.9 + 0.796 + 0.5 = 2.196 microdollars carries the 2, not 1.
+    assert_eq!(pricing().cost(208, 199, 1).to_string(), "0.000002");
 }
 
 /// The reviewed blocker: a request cap above the published `$10` ceiling left the guard with a
@@ -90,7 +101,7 @@ fn a_request_cap_cannot_widen_the_ten_dollar_ceiling() {
         .prior_spend("9.999999", "SYNTHETIC prior spend")
         .unwrap();
     let transport = Script::answering(response());
-    let client = EmberClient::scripted(transport.clone(), ledger, pricing(), "fake-key");
+    let client = EmberClient::new(transport.clone(), ledger, pricing(), "fake-key");
     let mut raised = request();
     raised.cap = "100.00";
     let outcome = client.send(&raised);
@@ -102,6 +113,42 @@ fn a_request_cap_cannot_widen_the_ten_dollar_ceiling() {
     assert_eq!(transport.calls(), 0);
 }
 
+/// A result whose replay record cannot be stored is still a real, traced, settled answer; it is
+/// reported as not replayable rather than as a persistence failure or a silent success.
+#[test]
+fn an_unstorable_replay_record_is_reported_and_the_attempt_stays_traced() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("trace.db");
+    let ledger = Ledger::open(&path).unwrap();
+    // A database that accepts claims and attempts but cannot finish the dedupe update.
+    rusqlite::Connection::open(&path)
+        .unwrap()
+        .execute_batch("CREATE TRIGGER block_remember BEFORE UPDATE ON dedupe BEGIN SELECT RAISE(FAIL, 'dedupe blocked'); END;")
+        .unwrap();
+    let transport = Script::answering(response());
+    let client = EmberClient::new(transport.clone(), ledger, pricing(), "fake-key");
+    let outcome = client.send(&request());
+    assert!(
+        outcome.ok,
+        "the answer is real and handed back: {outcome:?}"
+    );
+    assert!(
+        outcome.cache_write_failed,
+        "the caller is told the result is not replayable"
+    );
+    assert!(outcome.trace_id.is_some());
+    let rows = Ledger::open(&path).unwrap().rows().unwrap();
+    assert_eq!(
+        rows.iter().filter(|row| row.outcome == "ok").count(),
+        1,
+        "the attempt is traced"
+    );
+    // The next identical call is sent again, because nothing was stored to replay.
+    let again = client.send(&request());
+    assert!(!again.replayed, "{again:?}");
+    assert_eq!(transport.calls(), 2);
+}
+
 /// The reviewed blocker: a trace row that could not be written let the request go out anyway.
 #[test]
 fn a_failed_trace_insert_never_reaches_transport() {
@@ -110,7 +157,7 @@ fn a_failed_trace_insert_never_reaches_transport() {
     let ledger = Ledger::open(&path).unwrap();
     ledger.block_attempt_inserts_at(&path).unwrap();
     let transport = Script::answering(response());
-    let client = EmberClient::scripted(transport.clone(), ledger, pricing(), "fake-key");
+    let client = EmberClient::new(transport.clone(), ledger, pricing(), "fake-key");
     let outcome = client.send(&request());
     assert_eq!(transport.calls(), 0, "{outcome:?}");
     assert_eq!(
@@ -129,7 +176,7 @@ fn missing_usage_keeps_the_reservation_outstanding() {
     let mut reply = response();
     reply.as_object_mut().unwrap().remove("usage");
     let transport = Script::answering(reply);
-    let client = EmberClient::scripted(
+    let client = EmberClient::new(
         transport.clone(),
         Ledger::open(&path).unwrap(),
         pricing(),
@@ -161,7 +208,7 @@ fn partial_usage_keeps_the_reservation_outstanding() {
         .unwrap()
         .remove("input_tokens");
     let transport = Script::answering(reply);
-    let client = EmberClient::scripted(
+    let client = EmberClient::new(
         transport.clone(),
         Ledger::open(&path).unwrap(),
         pricing(),
@@ -183,7 +230,7 @@ fn partial_usage_keeps_the_reservation_outstanding() {
 fn two_clients_on_one_ledger_keep_distinct_trace_rows() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("trace.db");
-    let first = EmberClient::scripted(
+    let first = EmberClient::new(
         Script::answering(response()),
         Ledger::open(&path).unwrap(),
         pricing(),
@@ -193,7 +240,7 @@ fn two_clients_on_one_ledger_keep_distinct_trace_rows() {
     assert!(one.ok, "{one:?}");
     let mut second_request = request();
     second_request.call_key = "probe-call-2";
-    let second = EmberClient::scripted(
+    let second = EmberClient::new(
         Script::answering(response()),
         Ledger::open(&path).unwrap(),
         pricing(),
@@ -286,7 +333,9 @@ fn with_env(
     got
 }
 
-/// Two identical concurrent calls spend and send once; the second replays the stored result.
+/// Two identical concurrent calls send once. The second caller sees the call in flight (and is
+/// told so); it never sends. Afterwards the winner's result is stored, so a later identical call
+/// replays it without new spend.
 #[test]
 fn concurrent_identical_calls_send_once() {
     let dir = tempfile::tempdir().unwrap();
@@ -296,36 +345,50 @@ fn concurrent_identical_calls_send_once() {
         response: response(),
         delay: Some(200),
     });
-    let client = Arc::new(EmberClient::scripted(
+    let client = Arc::new(EmberClient::new(
         transport.clone(),
         Ledger::open(&path).unwrap(),
         pricing(),
         "fake-key",
     ));
+    // A call key no earlier case used: `request()`'s own key belongs to the lost-record case.
+    let racing = request();
+    let mut racing = Request {
+        call_key: "concurrent-call",
+        ..racing
+    };
+    racing.approval = Approval::Scripted;
     let outcomes: Vec<Outcome> = std::thread::scope(|scope| {
-        let left = scope.spawn(|| client.send(&request()));
-        let right = scope.spawn(|| client.send(&request()));
+        let left = scope.spawn(|| client.send(&racing));
+        // Let the first caller reach its send, so the second one meets a call truly in flight.
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        let right = scope.spawn(|| client.send(&racing));
         vec![left.join().unwrap(), right.join().unwrap()]
     });
-    assert_eq!(transport.calls(), 1, "{outcomes:?}");
+    assert_eq!(
+        transport.calls(),
+        1,
+        "one send for two identical calls: {outcomes:?}"
+    );
+    assert_eq!(
+        outcomes.iter().filter(|outcome| outcome.ok).count(),
+        1,
+        "exactly one caller owns the answer"
+    );
+    for other in outcomes.iter().filter(|outcome| !outcome.ok) {
+        assert_eq!(other.error.as_deref(), Some("in_flight"), "{other:?}");
+        assert!(
+            other.refused && other.network_attempts == 0,
+            "the other caller sent nothing"
+        );
+    }
     let ledger = Ledger::open(&path).unwrap();
-    assert_eq!(ledger.rows().unwrap().len(), 1);
-    assert_eq!(
-        ledger.network_attempts(&ledger.rows().unwrap()[0].call_id),
-        1
-    );
-    // The replay reports the same answer and trace row without new spend.
-    let replayed = client.send(&request());
-    assert!(replayed.replayed, "{replayed:?}");
-    assert_eq!(
-        replayed.output,
-        outcomes
-            .iter()
-            .find(|outcome| outcome.replayed)
-            .and_then(|outcome| outcome.output.clone())
-            .or_else(|| outcomes[0].output.clone())
-    );
-    assert_eq!(ledger.rows().unwrap().len(), 1);
+    assert_eq!(ledger.network_requests(), 1);
+    // The winner's result is stored, so a later identical call replays it without new spend.
+    let replayed = client.send(&racing);
+    assert!(replayed.replayed && replayed.ok, "{replayed:?}");
+    assert_eq!(transport.calls(), 1);
+    assert_eq!(Ledger::open(&path).unwrap().network_requests(), 1);
 }
 
 /// A retry after a lost answer is a second reservation and a second trace row, not a free call.
@@ -356,7 +419,7 @@ fn a_timeout_is_retried_once_with_its_own_reservation() {
         calls: AtomicUsize::new(0),
         response: response(),
     });
-    let client = EmberClient::scripted(
+    let client = EmberClient::new(
         transport.clone(),
         Ledger::open(&path).unwrap(),
         pricing(),
@@ -375,7 +438,7 @@ fn a_timeout_is_retried_once_with_its_own_reservation() {
     // Two timeouts exhaust the single retry; the call is reported, not hidden.
     let mut second = request();
     second.call_key = "dead-call";
-    let dead = EmberClient::scripted(
+    let dead = EmberClient::new(
         Arc::new(Dead),
         Ledger::open(&path).unwrap(),
         pricing(),

@@ -1,6 +1,5 @@
 {
   "base": "673611e7cfea4f4579517d077e4feed3786100d0",
-  "red": "a36e1a1",
   "command": [
     "node",
     "scripts/run-suite.ts",
@@ -127,5 +126,14 @@
         "code": "E0432"
       }
     }
+  ],
+  "provenance": {
+    "red": "a36e1a1",
+    "revision": "bd9135c",
+    "reason": "The tests-first [red] bd9135c sat on the pre-merge base. Its API test was written for a Config-based app; the merge (a36e1a1) repaired it, which cannot be its own commit without rewriting a [red] commit. The replay runs the declared provider cases from bd9135c's tree in this worktree, where each fails on its own missing public API. The two API cases are specified but not replayed: the app they target is delivered by the API/UI commit that follows this milestone."
+  },
+  "revision_cases": [
+    "crates/providers/tests/no_other_models.rs production_request_code_can_only_select_muse_ember",
+    "crates/providers/tests/no_other_models.rs the_scanner_would_catch_a_fallback_model"
   ]
 }

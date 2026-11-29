@@ -32,41 +32,42 @@ impl Pricing {
 
     /// Cost of a completed request, in dollars, rounded once to the millionth.
     ///
-    /// Each line is reduced to whole microdollars and a remainder before the lines are summed,
-    /// so no intermediate product can overflow and the rounding is computed once at the end.
+    /// The three tariff lines are summed as one exact integer numerator, multiplied by the
+    /// long-context tier, and only then divided and rounded. Rounding a line, or rounding the
+    /// standard total before applying the tier, changes the result (0.0200006 micros-times-three
+    /// must be 0.060002, not 0.060003).
     pub fn cost(&self, input_tokens: u64, cached_input_tokens: u64, output_tokens: u64) -> Micros {
         let cached = cached_input_tokens;
         if cached > input_tokens {
             return self.cost(input_tokens, input_tokens, output_tokens);
         }
         let uncached = input_tokens - cached;
-        // Only the tier multiplier ever exceeds 1, so it is applied to the final sum instead of
-        // to each product, and every product is reduced before it joins the total.
-        let standard = self.standard(uncached, cached, output_tokens);
-        let long_context = Self::MAX_INPUT_TOKENS < input_tokens;
-        if long_context {
-            return with_multiplier(standard, 3);
-        }
-        standard
-    }
-
-    /// The standard-tier cost: uncached input, cached input and output, rounded once.
-    fn standard(&self, uncached: u64, cached: u64, output_tokens: u64) -> Micros {
-        let input_line = Self::line(uncached, self.input.micros());
-        let cached_line = Self::line(cached, self.cached_input.micros());
-        let output_line = Self::line(output_tokens, self.output.micros());
-        let whole = input_line.0 + cached_line.0 + output_line.0;
-        let remainder = input_line.1 + cached_line.1 + output_line.1;
-        let rounded = round_half_up(whole, remainder, MICROS_PER_MILLION);
+        let numerator = Self::numerator(uncached, cached, output_tokens, &self.rates());
+        let tier = if Self::MAX_INPUT_TOKENS < input_tokens {
+            3
+        } else {
+            1
+        };
+        // Both factors are non-negative and far below i128's range: 2^64 tokens x 10^6 micros
+        // x 3 is under 2^66.
+        let rounded = round_half_up(numerator * i128::from(tier), MICROS_PER_MILLION);
         Micros::from_micros(i64::try_from(rounded).expect("a token cost fits in i64 microdollars"))
     }
 
-    /// One tariff line reduced to (whole microdollars, remainder) of the exact product.
-    fn line(tokens: u64, rate: i64) -> (i128, i128) {
-        let product = i128::from(tokens) * i128::from(rate);
-        let whole = product / MICROS_PER_MILLION;
-        let remainder = product % MICROS_PER_MILLION;
-        (whole, remainder)
+    fn rates(&self) -> [Micros; 3] {
+        [self.input, self.cached_input, self.output]
+    }
+
+    /// The exact standard-tier cost as microdollars scaled by one million.
+    fn numerator(
+        uncached: u64,
+        cached: u64,
+        output_tokens: u64,
+        [input, cached_input, output]: &[Micros; 3],
+    ) -> i128 {
+        i128::from(uncached) * i128::from(input.micros())
+            + i128::from(cached) * i128::from(cached_input.micros())
+            + i128::from(output_tokens) * i128::from(output.micros())
     }
 
     /// Worst-case reservation: every estimated input token uncached plus the full output allowance.
@@ -75,20 +76,11 @@ impl Pricing {
     }
 }
 
-/// A tier multiplier applied to a dollar amount without overflowing a large total.
-fn with_multiplier(amount: Micros, multiplier: i64) -> Micros {
-    let scaled = i128::from(amount.micros()) * i128::from(multiplier);
-    Micros::from_micros(i64::try_from(scaled).expect("a scaled cost fits in i64 microdollars"))
-}
-
-/// Half-up rounding of `whole + remainder/denominator`, for a non-negative remainder.
-fn round_half_up(whole: i128, remainder: i128, denominator: i128) -> i128 {
-    let doubled = whole + whole;
-    if doubled == i128::MIN {
-        return whole;
-    }
-    let half = remainder + remainder;
-    if half >= denominator {
+/// Half-up rounding of the exact numerator `microdollars * 1,000,000` to whole microdollars.
+fn round_half_up(numerator: i128, denominator: i128) -> i128 {
+    let whole = numerator / denominator;
+    let remainder = numerator % denominator;
+    if remainder * 2 >= denominator {
         whole + 1
     } else {
         whole
@@ -100,11 +92,15 @@ mod tests {
     use super::round_half_up;
 
     #[test]
-    fn rounding_is_half_up_on_the_exact_integer_remainder() {
-        assert_eq!(round_half_up(4, 500_000, 1_000_000), 5);
-        assert_eq!(round_half_up(5, 0, 1_000_000), 5);
-        assert_eq!(round_half_up(4, 499_999, 1_000_000), 4);
-        assert_eq!(round_half_up(0, 0, 1_000_000), 0);
-        assert_eq!(round_half_up(0, 500_000, 1_000_000), 1);
+    fn rounding_is_half_up_on_the_exact_integer_numerator() {
+        // Numerator = microdollars x 1,000,000: 4.5 micros, 5 micros, 4.499999 micros, 0.5 micros.
+        assert_eq!(round_half_up(4_500_000, 1_000_000), 5);
+        assert_eq!(round_half_up(5_000_000, 1_000_000), 5);
+        assert_eq!(round_half_up(4_499_999, 1_000_000), 4);
+        assert_eq!(round_half_up(0, 1_000_000), 0);
+        assert_eq!(round_half_up(500_000, 1_000_000), 1);
+        // 2.196 micros carries the 2: the integer quotient is 2 and the remainder rounds up.
+        assert_eq!(round_half_up(2_196_000, 1_000_000), 2);
+        assert_eq!(round_half_up(60_001_800, 1_000_000), 60);
     }
 }
