@@ -5,7 +5,15 @@
   "packageManager": "pnpm@10.34.9",
   "engines": { "node": ">=24" },
   "scripts": {
-    "test:node": "node scripts/run-node.ts"
+    "dev": "node scripts/dev.ts",
+    "build": "tsc --noEmit && vite build web",
+    "check": "tsc --noEmit && cargo fmt --all -- --check && cargo clippy --workspace --all-targets --locked -- -D warnings",
+    "test": "node scripts/run-suite.ts test",
+    "test:node": "node scripts/run-node.ts",
+    "e2e": "node scripts/run-suite.ts e2e",
+    "red:check": "node scripts/red-check.ts",
+    "demo": "node scripts/demo.ts",
+    "pr:evidence": "node scripts/pr-evidence.ts"
   },
   "dependencies": {
     "react": "19.3.1",

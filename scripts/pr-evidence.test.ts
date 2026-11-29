@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import type { TestCase } from './reports.ts';
 
 test('renders every executed case in new and modified test files without treating skips as passes', async () => {
   const { renderEvidence } = await import('./pr-evidence.ts');
-  const report = (suite: string, tests: object[], exitCode = 0) => ({ suite, sha: 'abc123', dirty: false, command: `run ${suite}`, exitCode, durationMs: 1200, tests });
+  const report = (suite: string, tests: TestCase[], exitCode = 0) => ({ suite, sha: 'abc123', dirty: false, command: `run ${suite}`, exitCode, durationMs: 1200, tests });
   const text = renderEvidence({
     story: '1.1', sha: 'abc123', changedFiles: ['crates/core/tests/events.rs', 'scripts/existing.test.ts', 'tests/e2e/home.e2e.ts'],
     reports: [

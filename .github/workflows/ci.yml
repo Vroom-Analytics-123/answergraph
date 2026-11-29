@@ -1,0 +1,47 @@
+name: Story checks
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      EMBER_MODE: fake
+      ALLOW_LIVE_EMBER: '0'
+      STORY: '1.1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: pnpm/action-setup@v4
+      - run: rustup show
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: pnpm check
+      - run: pnpm test
+      - run: pnpm e2e
+      - run: pnpm red:check "$STORY"
+      - name: Verify committed demo and generate PR evidence
+        run: |
+          test -s "docs/demos/$STORY.gif"
+          test "$(wc -c < "docs/demos/$STORY.gif")" -lt 8000000
+          pnpm pr:evidence "$STORY" > ".reports/$STORY/pr-evidence.md"
+      - name: Exercise demo tooling without replacing the committed GIF
+        run: pnpm demo "$STORY" --check
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: story-${{ env.STORY }}-${{ github.event.pull_request.head.sha || github.sha }}
+          path: |
+            .reports/
+            test-results/
+          include-hidden-files: true
