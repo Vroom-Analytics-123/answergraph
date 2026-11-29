@@ -15,7 +15,11 @@ test('/trace shows rows, totals against $10 and $7, a test-mode banner, and expo
   await expect(page.getByRole('table')).toHaveCount(0);
 
   await page.getByLabel('Operator token').fill('e2e-fixture-operator-token');
+  const signInRequest = page.waitForRequest(request => request.url().endsWith('/api/operator/sign-in'));
   await page.getByRole('button', { name: 'Sign in' }).click();
+  const credentialRequest = await signInRequest;
+  expect(credentialRequest.url()).not.toContain('token=');
+  expect(credentialRequest.postDataJSON()).toEqual({ token: 'e2e-fixture-operator-token' });
 
   await expect(page.getByText('Test mode')).toBeVisible();
   await expect(page.getByText('Test mode')).toContainText('no real Ember calls');

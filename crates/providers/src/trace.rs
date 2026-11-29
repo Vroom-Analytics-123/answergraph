@@ -143,15 +143,13 @@ impl Transport for FakeTransport {
     fn send(&self, _url: &str, _key: &str, body: &str) -> Result<Value, TransportError> {
         self.inner.calls.fetch_add(1, Ordering::SeqCst);
         self.inner.sent.lock().unwrap().push(body.to_owned());
-        match self
-            .inner
-            .replies
-            .lock()
-            .unwrap()
-            .drain(..1)
-            .next()
-            .unwrap_or(FakeReply::Timeout)
-        {
+        let mut replies = self.inner.replies.lock().unwrap();
+        let reply = if replies.is_empty() {
+            FakeReply::Timeout
+        } else {
+            replies.remove(0)
+        };
+        match reply {
             FakeReply::Timeout => Err(TransportError::Timeout),
             FakeReply::Text(text) => Ok(json!({
                 "id": "resp_fake",

@@ -13,6 +13,29 @@ fn pricing() -> answergraph_providers::ember_cost::Pricing {
     answergraph_providers::ember_cost::Pricing::new("0.10", "0.004", "0.50").unwrap()
 }
 
+#[test]
+fn exhausted_fake_replies_time_out_and_retry_without_panicking() {
+    use answergraph_providers::trace::FakeTransport;
+    for transport in [
+        FakeTransport::default(),
+        FakeTransport::timed_out(),
+        FakeTransport::scripted([]),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let client = EmberClient::new(
+            transport,
+            Ledger::open(dir.path().join("trace.db")).unwrap(),
+            pricing(),
+            "fixture-key",
+        );
+        let outcome = client.send(&request("1.00", "empty-script"));
+        assert!(!outcome.ok);
+        assert!(outcome.retried);
+        assert_eq!(client.ledger().rows().unwrap().len(), 2);
+        assert!(client.ledger().totals().reserved().to_string() != "0.000000");
+    }
+}
+
 /// A scripted transport. Each call pops the next outcome; requests are recorded without the key.
 #[derive(Default)]
 struct Script {
