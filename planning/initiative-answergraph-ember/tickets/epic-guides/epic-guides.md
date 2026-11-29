@@ -3,7 +3,7 @@ id: 3
 type: epic
 title: "A shopper builds a personalized, versioned living guide live"
 parent: initiative-answergraph-ember
-covers: [R12, R13, R14, R15, R16, R22]
+covers: [R12, R13, R14, R15, R16, R22, R31]
 sources:
   - planning/initiative-answergraph-ember/initiative-answergraph-ember.md
 companions:
@@ -27,11 +27,12 @@ A shopper gets a guide shaped by their constraints with the evidence shown, and 
 ## Requirements
 
 R1 (parent R12): Cameras have at most three fixed clarification questions (budget, primary use, top priority) with tappable, skippable options. The category comes from a deterministic keyword match. An unsupported category gets an honest "cameras only for now" message.
-R2 (parent R13): `rank()` per AD-6 filters hard constraints with exclusion reasons, scores with fixed priority weights, breaks ties on `subject_id`, records `ranking@1`, and makes no Ember calls.
-R3 (parent R14): `renderGuide()` is a pure function of the log. `guide_version_published` stores inputs and output, every version is retrievable, and the accountability block (reviewer, last reviewed, next review due from the shortest freshness horizon, version, disclosures) renders.
+R2 (parent R13): Rust ranking follows AD-6: unknown hard attributes exclude; fixed reference scales and missingness-aware soft scores expose coverage. Persist candidates, weights, policy versions, cutoff and evaluation time; commercial metadata is not a ranking input.
+R3 (parent R14): `render_guide()` reproduces each immutable version by hash. Show coverage, trade-offs, unknowns, automated-vs-human reviewer identity and policy-computed review dates without calling a provider.
 R4 (parent R15): The canonical key is category plus normalized constraints plus locale. A match routes to the existing guide with no build. The same question with different constraints is a personalized view over the same pool with 0 inference.
 R5 (parent R16): `/` intent hero leads to clarification chips, then "Assemble my guide", then `/build/:id`, which streams sources read, facts kept or dropped with excerpts, and Ember spend vs $7 over SSE, then lands on the guide.
-R6 (parent R13, R14, R22): `/g/:id` shows the pick card, why-it-fits chips tied to constraints, alternatives with scores, the evidence list with states, the accountability block, the disclosure, an outbound buy link (`rel="sponsored noopener"`) to a real vendor page, and a preference switcher (Balanced / Travel / Video / Photos) that re-ranks with 0 Ember calls.
+R6 (parent R13, R14, R22): `/g/:id` shows best among evaluated candidates, why-it-fits, alternatives, evidence, accountability and an ordinary real vendor link (`noopener`, not falsely sponsored). A preference switcher re-ranks with zero inference. Explain ads-first/optional-affiliate V1 economics without shipping monetization.
+R7 (parent R31): AD-8 typed intent/search/comparison/guide/evidence contracts live in Rust with generated schemas and are used by the React UI. Future MCP adapters must reuse them, not duplicate policy or ranking.
 
 ## Constraints
 
@@ -46,7 +47,7 @@ R6 (parent R13, R14, R22): `/g/:id` shows the pick card, why-it-fits chips tied 
 ## Boundaries
 
 - Challenges, verdicts, and propagation belong to epic-verified-edits. This epic renders the Challenge button only in 4.1 (never as a dead control).
-- No Variant A gallery and no "For You".
+- No separate Variant A home or fake "For You". The small existing-guide gallery in story 6.1 complements the intent-first home.
 
 ## References
 

@@ -1,0 +1,11 @@
+node_modules/
+target/
+web/dist/
+.reports/
+test-results/
+playwright-report/
+.artifacts/portals/
+data/
+.env
+.env.*
+!.env.example

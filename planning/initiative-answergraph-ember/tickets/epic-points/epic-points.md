@@ -25,17 +25,18 @@ Contributors see their verified work rewarded the moment it lands, and replaying
 
 ## Requirements
 
-R1 (parent R20): `points@1` awards a new useful fact 10, a correction 25, and a correction that changes a pick 50. A duplicate, repeated source, unsupported, or rejected contribution earns 0. Awards are `points_awarded` events keyed by decision id. Totals are always recomputed. No upvote route exists.
+R1 (parent R20): `points@1` awards a novel verified claim 10, a correction 25, a pick-changing correction 50, and duplicates/same-origin/unsupported/rejected evidence 0. There is one award per underlying contribution/decision regardless of guide fanout, committed with publication. Totals fold award and revoke events; no mutable totals or upvotes.
 R2 (parent R21): `/me` shows points, verified facts, and accepted edits. `/leaderboard` ranks contributors within cameras by points. A pseudonymous contributor id lives in a cookie, and the display name lives in the operational table, not the log.
 
 ## Done when
 
-- `points.test.ts` and `replay.test.ts` prove the rules, idempotency, and replay equality.
+- `points.rs` and `replay.rs` prove the rules, revocations, idempotency, fanout cap and replay equality.
 - Accepting a correction ticks the counter live and shows on `/me` and `/leaderboard`.
 
 ## Boundaries
 
 - No redemption, giveaways, or rewards UI (roadmap, narrated only).
+- Cookie identity is for a controlled demo only. Public contributions need authentication, rate limits and moderation before beta; no leaderboard is presented as fraud-resistant reputation.
 
 ## References
 

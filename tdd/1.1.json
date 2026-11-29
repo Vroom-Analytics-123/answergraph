@@ -1,0 +1,21 @@
+{
+  "base": "164b93787240d5f53d178fae10a4e9ccbfe88de8",
+  "red": "bceba556cabe99408098d69740430ae880841f65",
+  "command": ["node", "scripts/run-node.ts"],
+  "cases": [
+    { "suite": "node", "file": "scripts/pr-evidence.test.ts", "name": "renders every executed case in new and modified test files without treating skips as passes", "failure": { "kind": "missing-api", "api": "scripts/pr-evidence.ts" } },
+    { "suite": "node", "file": "scripts/pr-evidence.test.ts", "name": "reports no [red] commit instead of inventing red evidence", "failure": { "kind": "missing-api", "api": "scripts/pr-evidence.ts" } },
+    { "suite": "node", "file": "scripts/red-check.test.ts", "name": "rejects a [red] commit whose declared tests already pass", "failure": { "kind": "missing-api", "api": "scripts/red-check.ts" } },
+    { "suite": "node", "file": "scripts/red-check.test.ts", "name": "accepts a declared assertion failure and green head", "failure": { "kind": "missing-api", "api": "scripts/red-check.ts" } },
+    { "suite": "node", "file": "scripts/red-check.test.ts", "name": "accepts only the specifically declared missing public API", "failure": { "kind": "missing-api", "api": "scripts/red-check.ts" } },
+    { "suite": "node", "file": "scripts/red-check.test.ts", "name": "rejects toolchain failures as red proof", "failure": { "kind": "missing-api", "api": "scripts/red-check.ts" } },
+    { "suite": "node", "file": "scripts/red-check.test.ts", "name": "rejects network failures as red proof", "failure": { "kind": "missing-api", "api": "scripts/red-check.ts" } },
+    { "suite": "node", "file": "scripts/red-check.test.ts", "name": "rejects unrelated build failures as red proof", "failure": { "kind": "missing-api", "api": "scripts/red-check.ts" } },
+    { "suite": "node", "file": "scripts/red-check.test.ts", "name": "rejects different missing API failures as red proof", "failure": { "kind": "missing-api", "api": "scripts/red-check.ts" } },
+    { "suite": "node", "file": "scripts/red-check.test.ts", "name": "exception requires a concrete reason", "failure": { "kind": "missing-api", "api": "scripts/red-check.ts" } },
+    { "suite": "node", "file": "scripts/red-check.test.ts", "name": "documentation or refactor exception still requires a green head suite", "failure": { "kind": "missing-api", "api": "scripts/red-check.ts" } },
+    { "suite": "node", "file": "scripts/red-check.test.ts", "name": "accepts an explained no-new-behavior exception with green head", "failure": { "kind": "missing-api", "api": "scripts/red-check.ts" } },
+    { "suite": "node", "file": "scripts/reports.test.ts", "name": "stable Rust report preserves test names, failures and ignored cases", "failure": { "kind": "missing-api", "api": "scripts/reports.ts" } },
+    { "suite": "node", "file": "scripts/reports.test.ts", "name": "Playwright report distinguishes expected, skipped and unexpected outcomes", "failure": { "kind": "missing-api", "api": "scripts/reports.ts" } }
+  ]
+}

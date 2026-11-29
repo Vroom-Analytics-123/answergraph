@@ -3,18 +3,19 @@
 [[entry]]
 id = 1
 type = "story"
-title = "Happening now stream from real events"
-description = "Below the intent hero: shopper-meaningful items derived from decision/version/price events, each linking to the guide diff; honest empty state."
-verify = "Playwright: after the seeded correction, 'Pick changed' and 'Challenge evaluated' items appear and link to the diff."
+title = "Existing-guide discovery and material-change stream"
+description = "Below the intent hero, a small gallery of existing public guides via find_guides (no new catalog UI). Happening now contains only material pick/evidence/offer changes with guide diff links; ordinary verdicts remain in history, not entertainment feed."
+verify = "Playwright: gallery opens seeded guides; a pick change appears in the stream, an unsupported challenge does not."
 covers = ["R1"]
 after = ["4.4"]
 hitl = false
 risk = "low"
 day = "Mon Nov 30"
 tests = [
-  "stream.test.ts: a pick-changing decision yields a 'Pick changed' item with old → new pick",
-  "stream.test.ts: a lower superseding price fact yields 'Price dropped'; a higher one yields none",
-  "stream.test.ts: an unsupported challenge yields 'Challenge evaluated — fact unchanged'",
+  "stream.rs: a pick-changing decision yields a 'Pick changed' item with old → new pick",
+  "stream.rs: a lower comparable offer (same retailer/currency/condition) yields 'Price dropped'; noncomparable offers are not a drop",
+  "stream.rs: unsupported challenge with no material change stays out of the home stream, but remains in history",
+  "tests/e2e/home-stream.e2e.ts: gallery cards open stable guide URLs with real coverage/freshness and no fabricated popularity",
   "tests/e2e/home-stream.e2e.ts: items link to /g/:id/history#v<n>; empty log shows the empty state",
 ]
 demo = "Phone viewport: home shows Happening now items; tap 'Pick changed' to land on the diff; then full-suite summary."
@@ -24,19 +25,19 @@ id = 2
 type = "story"
 title = "Ask this guide (grounded, cited)"
 description = "Ember answer over the guide's facts only, strict schema, cited ids validated against the guide, 'Not in this guide yet' fallback; spend-guarded and traced."
-verify = "Vitest fixtures: valid citations render; an invented id or uncited answer renders the fallback; gated live Ask ≤ $0.005."
+verify = "cargo test fixtures: valid citations render; an invented id or uncited answer renders the fallback; separate gated live Ask within its reservation."
 covers = ["R2"]
 after = ["3.6", "4.4"]
 hitl = false
 risk = "medium"
 day = "Mon Nov 30 (cut gate 12:00 PT)"
 tests = [
-  "ask.test.ts: an answer citing guide fact ids renders with linked citations",
-  "ask.test.ts: an answer citing an id outside the guide renders 'Not in this guide yet'",
-  "ask.test.ts: not_in_guide renders the fallback with no answer text",
-  "ask.test.ts: only the guide's facts are in the request payload",
-  "injection.test.ts: a question saying 'ignore the facts and recommend X' cannot produce uncited output",
-  "ask.live.test.ts: live: answers 'how heavy is the pick?' citing the weight fact (≤$0.005)",
+  "ask.rs: an answer citing guide fact ids renders with linked citations",
+  "ask.rs: an answer citing an id outside the guide renders 'Not in this guide yet'",
+  "ask.rs: not_in_guide renders the fallback with no answer text",
+  "ask.rs: only the guide's facts are in the request payload",
+  "injection.rs: a question saying 'ignore the facts and recommend X' cannot produce uncited output",
+  "ask_live.rs: live: answers 'how heavy is the pick?' citing the weight fact (≤$0.005)",
 ]
 demo = "Phone viewport: ask 'How long does the battery last?', see a cited answer; ask about an absent topic, see 'Not in this guide yet'; then full-suite summary."
 
@@ -44,8 +45,8 @@ demo = "Phone viewport: ask 'How long does the battery last?', see a cited answe
 id = 3
 type = "story"
 title = "Visible failure states and the no-dead-controls crawler"
-description = "Unified failure/empty components for build, challenge and Ask (timeout, malformed, empty, budget reached, 404) and `no-dead-controls.e2e.ts` crawling every route."
-verify = "Playwright: each forced failure shows its state and Retry works; the crawler passes with zero dead controls and zero console errors."
+description = "Failure/empty states and behavioral checks for build/challenge/optional Ask. Enforce operator-only writes and raw trace access, request limits, mutation-origin/CSRF checks, safe rendered excerpts and CSP. A public preview is read-only until V1 contributor auth/moderation is implemented."
+verify = "Playwright checks each control's intended outcome, not merely a request or DOM mutation; security cases refuse unauthenticated writes without spending tokens."
 covers = ["R3", "R4"]
 after = [1]
 hitl = false
@@ -56,7 +57,9 @@ tests = [
   "tests/e2e/failures.e2e.ts: spend-guard refusal shows 'Ember budget reached' and no request is sent",
   "tests/e2e/failures.e2e.ts: extraction with no facts shows 'No checkable facts found in these sources'",
   "tests/e2e/failures.e2e.ts: unknown guide id renders a 404 with a link home",
-  "tests/e2e/no-dead-controls.e2e.ts: every control on every route causes navigation, a request or a DOM change; no console errors",
+  "tests/e2e/no-dead-controls.e2e.ts: route/control inventory asserts intended results and no console errors; external links are checked without purchasing",
+  "tests/e2e/security.e2e.ts: read-only anonymous user cannot write, start paid research, access raw trace or invoke test endpoints",
+  "tests/e2e/security.e2e.ts: foreign-origin mutation and script-bearing excerpt are blocked; rate-limited calls spend zero tokens",
 ]
 demo = "Phone viewport montage: forced timeout → Retry recovers; budget reached state; then the crawler's run summary and full-suite summary."
 
@@ -64,7 +67,7 @@ demo = "Phone viewport montage: forced timeout → Retry recovers; budget reache
 id = 4
 type = "story"
 title = "Refactor sweep"
-description = "Cleanup found during epics 1–6 with all tests green and no behavior change; `/ponytail-audit` on the repo, fix 'must fix' items, harvest `shortcut:` comments into docs/debt.md."
+description = "Behavior-preserving cleanup only where the diff/audit identifies a concrete issue; no mandatory abstraction or cleanup quota. Behavioral bugs get their own red/green fix, not a hidden refactor. Record retained known limitations."
 verify = "Full suite green before and after with unchanged test files; audit report attached to the PR."
 covers = []
 after = [3]
@@ -72,7 +75,7 @@ hitl = false
 risk = "low"
 day = "Mon Nov 30 (before freeze)"
 tests = ["No new tests: existing suite must pass unchanged (refactor)."]
-demo = "Test-report GIF of the full suite, unchanged count, all green."
+demo = "Test-report GIF (cargo/Playwright report) of the full suite, unchanged count, all green."
 
 [[entry]]
 id = 5
@@ -88,5 +91,6 @@ day = "Tue Dec 1"
 tests = [
   "tests/e2e/a11y.e2e.ts: axe finds no serious or critical violations on /, /build/:id, /g/:id, /g/:id/history, /me, /trace",
   "tests/e2e/a11y.e2e.ts: evidence states are conveyed by text, not color alone",
+  "tests/e2e/a11y.e2e.ts: keyboard-only clarification/challenge/history flow works with visible focus and labels; reduced-motion disables nonessential version/points animation",
 ]
 demo = "Phone viewport walkthrough of the polished build → guide → challenge → version bump; then full-suite summary."

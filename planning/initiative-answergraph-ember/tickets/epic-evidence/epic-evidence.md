@@ -3,7 +3,7 @@ id: 2
 type: epic
 title: "Curated camera sources become excerpt-validated typed facts with evidence states"
 parent: initiative-answergraph-ember
-covers: [R6, R7, R8, R9, R10, R11, R26]
+covers: [R6, R7, R8, R9, R10, R11, R26, R32]
 sources:
   - planning/initiative-answergraph-ember/initiative-answergraph-ember.md
 companions:
@@ -25,21 +25,21 @@ The pool holds only facts a reader can trace to an exact excerpt in a real, hash
 
 ## Requirements
 
-R1 (parent R6): A registry (`src/lib/sources/registry.cameras.json`) lists 5–6 real cameras. Each has a manufacturer spec page, at least one independent review or test, and one dated retailer listing. Each entry carries a domain tag (manufacturer / independent_lab / retailer).
-R2 (parent R6): The retriever fetches only allowlisted registry hosts, re-checks resolved IPs (no private, loopback, or link-local addresses, including after redirects), caps size at 2 MB, strips HTML to text, and records URL, timestamp, sha256, bytes, and fetch time as `source_retrieved`. A cache hit makes no network call.
-R3 (parent R7, R9): Facts follow AD-3. Predicates come from a closed camera vocabulary, a compound or multi-valued fact is rejected, units are normalized to canonical units, and qualifiers are part of fact identity.
+R1 (parent R6): A bounded registry in `crates/sources/` records manufacturer, independent test and dated retailer sources, publisher, origin cluster and retention/reuse rights. Disclose coverage gaps rather than inventing coverage.
+R2 (parent R6): Retrieve per AD-9: allowlisted public destinations, DNS/IP validation at each redirect, size/time/decompression limits, robots compliance and rights-aware caching. Record `snapshot_retrieved` provenance and preserve permitted locators/excerpts.
+R3 (parent R7, R9, R32): Parse supported structured sources first; send only unstructured gaps to Ember. AD-3 distinguishes immutable claims, selected assertions and support/refute/context edges. Normalize units and variant qualifiers; retailer/time/currency/condition-specific offers are not global product facts.
 R4 (parent R8): A fact is appended only if its excerpt appears in the stored source text (whitespace, case, and quote-insensitive) and its value appears in that excerpt in some unit form.
-R5 (parent R11, R26): The extraction worker sends untrusted text as data, validates every proposed fact, appends `fact_added`, or a corroboration for an existing identity from an independent source, and drops duplicates. Re-running an unchanged document (same hash) makes no Ember call. Document content cannot emit any event other than validated facts.
-R6 (parent R10): Evidence state is a pure function of the log per AD-5: authority by claim type, independence by domain and content hash, qualifier variants not Disputed, and a qualifying conflict marked Disputed.
+R5 (parent R11, R26): Parser/provider proposals pass the same validation and policy before core-owned `claim_observed`/`evidence_linked` events. An unchanged document and extraction-policy version reuses recorded results with zero calls. Untrusted text cannot grant tools, publish decisions or set points.
+R6 (parent R10): State follows claim-type authority and origin-cluster independence, not domain count. Qualifier variants are not disputes. Freshness is a separate current/stale/unknown status; an expired offer does not invalidate a spec.
 
 ## Constraints
 
-- C1–C3 bind. Tests use stored snapshots of the real registry documents (`tests/fixtures/sources/`). Live fetch and live Ember run only in the gated `*.live.test.ts`.
+- C1–C3 bind. Fixtures contain only permitted excerpts or clearly labeled synthetic documents. Live tests are separately gated Rust tests; full external documents and raw traces are not committed.
 
 ## Done when
 
-- Every registry URL fetches live once (gated test) and its snapshot is committed.
-- The extraction of one real document lands schema-valid, excerpt-validated facts (gated live test, ≤ $0.01).
+- Allowed registry sources are live-checked and their rights, hashes and permitted evidence recorded; blocked sources are reported and unsupported coverage is narrowed.
+- A real unstructured evidence gap yields schema-valid, excerpt-validated claims (approved live run, ≤ $0.01); a fully covered structured document makes zero model calls.
 - `/products/:subjectId` shows every fact with its state, excerpt, and source link.
 
 ## Boundaries
@@ -56,4 +56,4 @@ R6 (parent R10): Evidence state is a pure function of the log per AD-5: authorit
 
 - Decision (2026-11-28): The tracer bullet is 2.1 → 2.4 on a single document (Sony spec page) before broadening to the whole registry.
 - Decision (2026-11-28): 2.2 and 2.3 are pure functions with no dependency on 2.1 and can run in parallel with it.
-- Open question: the demo's "one correction, two outcomes" needs a **real** contradiction, for example a lab-measured or retailer weight that differs from the manufacturer spec (often with vs without battery or lens), which flips a hiking pick at a 500 g limit. Story 2.1 must find one while curating the registry. If none exists, the demo uses a real price change instead (a dated retailer listing vs an older one) against a budget limit. Anish waits on this choice before 4.4.
+- Open question: story 2.1 must find a real correction under matching product/qualifier scopes. With/without battery or lens is not a valid contradiction. A genuine dated offer change can demonstrate budget eligibility instead, labeled as an update rather than a false historical claim. Synthetic replay is separate and explicitly labeled; never stage a fabricated real correction.

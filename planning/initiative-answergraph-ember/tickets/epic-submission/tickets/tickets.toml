@@ -1,72 +1,74 @@
-# Stories of epic-submission, in build order. `tests` are written first ([red]); `demo` is the PR GIF.
+# Stories of epic-submission, in build order. Behavior tests are written first ([red]); live/docs exceptions follow the test strategy; `demo` is the PR GIF.
 
 [[entry]]
 id = 1
 type = "story"
 title = "Seed real guides with live Ember inside the envelope"
-description = "`pnpm seed:live` (EMBER_BUCKET=seed) drives the build API for the three demo guides plus the real correction scenario's prerequisites; prints per-guide cost."
+description = "`pnpm seed:live` (EMBER_BUCKET=seed) drives the build API for two real hiking/studio camera guides plus correction prerequisites; add a third travel-vlog guide only when evidence supports it. Print attributable per-guide costs."
 verify = "Trace shows each guide's calls and cost, guide-building total ≤ $7; dependency index shows ≥1 fact used by two guides."
 covers = ["R1"]
-after = ["6.3"]
+after = ["6.3", "1.4"]
 hitl = true # a person runs the live seed and checks spend
 risk = "medium"
 day = "Tue Dec 1"
 tests = [
-  "seed.test.ts: in fake mode the seed script produces three guides sharing ≥1 fact and is idempotent on re-run",
-  "seed.live.test.ts: live: seeding completes with guide-building spend ≤ $7 (expected < $1)",
+  "seed.rs: in fake mode two-guide and optional three-guide configurations share ≥1 fact and are idempotent on re-run",
+  "seed_live.rs: live: seeding completes with guide-building spend ≤ $7, total including prior spend/reservations ≤ $10 and no unsupported third guide",
 ]
-demo = "Phone viewport: home lists the three real guides; open each; /trace filtered to bucket=seed shows per-guide cost."
+demo = "Phone viewport: home lists the two or three real evidence-backed guides; open each; operator /trace filtered to bucket=seed shows per-guide cost."
 
 [[entry]]
 id = 2
 type = "story"
 title = "Efficiency report from the trace"
 description = "`pnpm report:efficiency` → docs/efficiency.md with unit costs, % zero-inference requests and separate inference / source-acquisition / infra lines; requests logged in the operational table with their Ember call counts."
-verify = "Vitest on a fixture trace + request log produces the expected table; running it on the seeded db writes the README table."
+verify = "cargo test on a hand-calculated fixture ledger produces the expected table; costs are labeled observed vs estimated and no unmeasured efficiency claim is published."
 covers = ["R2"]
 after = ["6.3"]
 hitl = false
 risk = "low"
 day = "Tue Dec 1"
 tests = [
-  "efficiency.test.ts: cost per new guide = sum of that build's extraction calls",
-  "efficiency.test.ts: personalization and re-rank requests report $0.00 and count as zero-inference",
-  "efficiency.test.ts: % zero-inference = zero-call requests / all requests",
-  "efficiency.test.ts: source acquisition (bytes, fetch time) is reported separately from inference cost",
+  "efficiency.rs: cost per new guide = sum of that build's extraction calls",
+  "efficiency.rs: personalization and re-rank requests report $0.00 and count as zero-inference",
+  "efficiency.rs: % zero-inference = zero-call requests / all requests",
+  "efficiency.rs: source acquisition (bytes, fetch time) is reported separately from inference cost",
+  "efficiency.rs: reuse counts and cost attribution reconcile with provider usage, including retries/failures; hosted-agent calls are not counted as owned-page ad impressions",
 ]
-demo = "Test-report GIF, then the generated docs/efficiency.md rendered."
+demo = "Test-report GIF (cargo/Playwright report), then the generated docs/efficiency.md rendered."
 
 [[entry]]
 id = 3
 type = "story"
 title = "Closing acceptance suite and report"
-description = "`pnpm test:acceptance` runs every source §7 test plus a whole-db replay equality check on the seeded db; writes docs/acceptance-report.md."
-verify = "All §7 rows green; report committed."
+description = "`pnpm test:acceptance` runs test-strategy §§4–5 including whole-db replay and online backup/restore on the seeded db. Include completed points and polish; write docs/acceptance-report.md with offline results and separately attributable live evidence."
+verify = "Every required offline row passes; missing/skipped rows fail the report. Required live gates have actual SHA/time/cost evidence. Report committed before publication."
 covers = ["R3"]
-after = [1]
+after = [1, "5.2", "6.5"]
 hitl = false
 risk = "medium"
 day = "Tue Dec 1"
 tests = [
-  "replay.test.ts: replaying the seeded db from empty yields identical facts, states, rankings, versions and points (hash-compared)",
-  "acceptance.test.ts: every row of the test-strategy §5 map resolves to a passing test (fails if a mapped test is missing or skipped)",
+  "replay.rs: replaying the seeded db from empty yields identical facts, states, rankings, versions and points (hash-compared)",
+  "acceptance.rs: every required offline row of test-strategy §§4–5 resolves to a passing test; missing/skipped cases fail and live evidence is listed separately rather than counted as fixture CI",
+  "backup_restore.rs: SQLite online backup restored to a new file reproduces projection/version/points hashes and continues appending without duplicate rewards",
 ]
-demo = "Test-report GIF of the acceptance suite, then docs/acceptance-report.md rendered."
+demo = "Test-report GIF (cargo/Playwright report) of the acceptance suite, then docs/acceptance-report.md rendered."
 
 [[entry]]
 id = 4
 type = "story"
 title = "README and submission bundle"
-description = "README per epic R4 with generated tables, `submission/trace.jsonl` export, no-other-models check on the whole repo, public-repo check."
-verify = "README renders on GitHub with the efficiency and acceptance tables; trace export matches /trace totals; repo is public."
+description = "README with measured tables, source rights/coverage, reproducible setup, MIT/dependency license review, CONTRIBUTING and SECURITY. Explain free consumer access, ads-first on owned pages and optional affiliates, independent ranking; MCP is V1 weeks 1–4, not a vague someday. Export only sanitized trace; confirm organizer rules including permitted redactions before publication."
+verify = "README renders with measured efficiency and complete acceptance reports; sanitized trace matches reconciled totals and approved redactions; public visibility/content release is separately approved."
 covers = ["R4"]
 after = [2, 3]
-hitl = true # Anish flips repo visibility to public
+hitl = true # Anish approves publication/visibility and trace redactions
 risk = "low"
 day = "Tue Dec 1"
 tests = [
-  "submission.test.ts: trace.jsonl totals equal the /trace totals and every row is model muse-ember-1.0",
-  "no-other-models.test.ts: extended to the whole repo excluding _planning-output and node_modules",
+  "submission.rs: sanitized export reconciles to private usage totals, keeps real request ids/redaction markers and contains no credentials/private input",
+  "no_other_models.rs: release runtime and production requests contain no fallback model; planning documents and developer tools are not product inference",
 ]
 demo = "GIF scrolling the rendered README on GitHub."
 
@@ -82,4 +84,4 @@ hitl = true
 risk = "high"
 day = "Tue Dec 1 (record) – Wed Dec 2 (submit by early afternoon PT)"
 tests = ["No code tests; checklist in the PR: video length, screenshot date range and total, links in README."]
-demo = "The demo video itself, linked from README."
+demo = "The demo video itself plus a short inspected GIF excerpt embedded in the PR, with the successful acceptance-suite report attached."
