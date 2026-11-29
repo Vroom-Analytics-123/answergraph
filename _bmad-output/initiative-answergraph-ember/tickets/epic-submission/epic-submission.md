@@ -8,7 +8,7 @@ sources:
   - _bmad-output/initiative-answergraph-ember/initiative-answergraph-ember.md
 companions:
   - _bmad-output/initiative-answergraph-ember/test-strategy-answergraph/test-strategy-answergraph.md
-after: [epic-home-and-hardening]
+after: [epic-foundation, epic-points, epic-home-and-hardening]
 refined: true
 risk: high
 ---
@@ -21,31 +21,31 @@ This epic turns the frozen product into a judged entry. Real guides are built wi
 
 ## Outcome
 
-The submission proves with measured numbers, not claims, that the loop works and costs cents, and it is filed with hours of buffer (source §5 Wed).
+The submission reports measured loop behavior and all-in cost without assuming it costs cents, and is filed with hours of buffer (source §5 Wed).
 
 ## Requirements
 
-R1 (parent R30): `pnpm seed:live` builds at least three real camera guides on one shared pool through `/api/guides`: hiking under $1,000 with video and a 500 g limit, studio with image quality first, and travel vlog under $800. At least one fact is used by two guides, and each guide's Ember cost is attributable in the trace.
+R1 (parent R30): `pnpm seed:live` builds two or three real camera guides via `build_guide` on one shared pool. Hiking/studio views demonstrate differing correction outcomes; a travel-vlog view is added only if evidence supports it. At least one claim is shared and each guide's cost is attributable in the trace. Live evidence and labeled synthetic replay are never conflated.
 R2 (parent R29): `pnpm report:efficiency` writes `docs/efficiency.md` from `data/trace.db` and the operational request log. It covers the cost per new guide, per correction, per personalization, per re-rank, and per multi-guide update, the percentage of requests with zero inference, and inference, source acquisition, and infra as separate lines.
-R3 (parent R5): `pnpm test:acceptance` runs every source §7 test (the test-strategy map) plus a whole-database replay equality check on the seeded db, and writes `docs/acceptance-report.md`.
-R4 (parent R29): The README covers what AnswerGraph is, how Ember is used (extraction, evaluation, Ask, with prompts linked), the evidence policy, supported sources and their limits, the efficiency table (generated), the affiliate model and ranking independence, and the roadmap (redemption, giveaways, MCP surfaces) stated as roadmap. `submission/trace.jsonl` is exported.
+R3 (parent R5): Acceptance runs the source §7 map and V1-alignment regressions, plus whole-db replay and SQLite online backup/restore hash parity. Report live gates separately from fixture CI; a skipped live test is not a pass.
+R4 (parent R29): README covers the evidence policy, sources/rights/coverage, measured costs, free-access ads-first/optional-affiliate economics and ranking independence. MCP is a V1 weeks 1–4 deliverable. Include reproducible setup, existing MIT/dependency license review, CONTRIBUTING, SECURITY and the sanitized real-usage trace; keep private strategy attachments/raw traces out of publication.
 R5 (parent R29): A demo video of 3 minutes or less follows the source's beat timings. A dev.meta.ai usage screenshot for Nov 23 – Dec 2 shows total spend of $10 or less. The repo is public, and the form is submitted by early afternoon PT on Dec 2.
 
 ## Done when
 
-- Seeded guides are live, with guide-building spend of $7 or less (expected under $1).
+- Two or three evidence-backed guides are live, with guide-building spend of $7 or less and total spend/reservations including prior experiments of $10 or less.
 - `docs/efficiency.md` and `docs/acceptance-report.md` are generated and committed.
 - The submission confirmation is received before 6:00 PM PT on Dec 2.
 
 ## Boundaries
 
-- No new features (source §5 Tue: "No new features after this day"). Fixes only, each with a regression test.
+- No new product behavior after the freeze. Planned reporting/acceptance tooling, seeding and recording remain in scope; behavior fixes need a regression test.
 
 ## References
 
 - parent — _bmad-output/initiative-answergraph-ember/initiative-answergraph-ember.md, section Requirements
-- test plan — test-strategy-answergraph.md, sections 5–6
+- test plan — test-strategy-answergraph.md, sections 4–6
 
 ## Notes
 
-- Decision (2026-11-28): The seeding (7.1) and the efficiency script (7.2) can run in parallel. 7.3 waits on 7.1's seeded db.
+- Decision (2026-11-28, aligned Nov 29): Seeding (7.1) and the efficiency script (7.2) can run in parallel after hardening. 7.3 waits on the seeded db, points/profile (5.2, leaderboard optional) and polish/accessibility (6.5); live validation remains a separate gate.

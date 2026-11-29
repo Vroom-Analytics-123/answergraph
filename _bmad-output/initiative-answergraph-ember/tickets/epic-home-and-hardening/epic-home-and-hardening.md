@@ -25,11 +25,11 @@ Nothing a judge can tap is dead, fake, or silent on failure, and the surfaces lo
 
 ## Requirements
 
-R1 (parent R23): The "Happening now" stream on `/` is built only from log events: pick changed, price dropped (a superseded price fact that went lower), challenge evaluated, and disputed. Each item links to its guide diff. The empty state is honest. "Near you" and "Trends & news" are not rendered (deferred, because the registry has no localized inventory).
-R2 (parent R24): Ask this guide sends only the guide's facts (ids, values, excerpts) to Ember. The answer schema is `{answer, cited_fact_ids[]}` or `{not_in_guide: true}`. The code checks that the cited ids are a subset of the guide's facts, and anything else renders "Not in this guide yet."
+R1 (parent R23): Intent-first home includes a small existing-guide gallery and material pick/evidence/offer changes with links to diffs. Nonmaterial challenges remain in history, not the feed. Offers are compared only at matching retailer/currency/condition scopes. No invented local inventory, news or popularity.
+R2 (parent R24, R26): Ask this guide sends only the guide's facts (ids, values, excerpts) to Ember. The answer schema is `{answer, cited_fact_ids[]}` or `{not_in_guide: true}`. The code checks that the cited ids are a subset of the guide's facts, and anything else renders "Not in this guide yet." Untrusted questions/evidence cannot grant tools or alter policy.
 R3 (parent R25): Build, challenge, and Ask each show visible states for a timeout, malformed output, empty facts, and a spend-guard refusal ("Ember budget reached"), with a working Retry where retry is allowed.
-R4 (parent R28): A Playwright crawler visits every route of the seeded app, activates every button, link, and chip, and asserts each produces navigation, a network request, or a DOM change, with no console errors.
-R5 (parent R28): The polish pass covers typography, spacing, and the version-bump animation per ux-answergraph.md, with axe reporting no serious or critical violations at 390×844 and 1280×800.
+R4 (parent R28, V1 §7): A route/control inventory verifies each intended result, not just a network request or DOM change. Operator-only writes/research/trace, request limits, safe rendering and mutation-origin checks protect the controlled demo. Anonymous public preview is read-only until V1 auth/moderation.
+R5 (parent R28, V1 §3.2): Polish covers typography, spacing and motion at phone/desktop widths, axe, keyboard navigation, focus, labels and reduced-motion behavior. A screenshot or a green axe scan alone is not behavioral proof.
 
 ## Done when
 
