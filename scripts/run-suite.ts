@@ -4,6 +4,8 @@ import { git, parseCargo, parsePlaywright } from './reports.ts';
 import type { Diagnostic, TestCase } from './reports.ts';
 
 const mode = process.argv[2];
+const filters = process.argv.slice(3);
+if (filters.length && mode !== 'cargo') throw new Error('Test filters apply to the cargo runner.');
 if (!['test', 'cargo', 'e2e'].includes(mode)) throw new Error('Usage: node scripts/run-suite.ts test|cargo|e2e');
 mkdirSync('.reports/current', { recursive: true });
 let exitCode = 0;
@@ -11,7 +13,7 @@ if (mode === 'test' || mode === 'cargo') {
   const started = performance.now();
   const sha = git('rev-parse', 'HEAD');
   const before = git('status', '--porcelain');
-  const command = ['test', '--workspace', '--locked', '--message-format=json', '--', '--test-threads=1'];
+  const command = ['test', '--workspace', '--locked', '--message-format=json', '--', '--test-threads=1', ...filters];
   const result = spawnSync('cargo', command, { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, env: { ...process.env, EMBER_MODE: 'fake' } });
   const output = result.stdout + result.stderr;
   process.stdout.write(output.split('\n').filter(line => !line.startsWith('{')).join('\n'));
@@ -32,14 +34,14 @@ if (mode === 'test' || mode === 'cargo') {
     console.error(error);
     code = 1;
   }
-  writeFileSync('.reports/current/cargo.json', JSON.stringify({ suite: 'cargo', sha, dirty: Boolean(before || git('status', '--porcelain') || git('rev-parse', 'HEAD') !== sha), command: `cargo ${command.join(' ')}`, exitCode: code, durationMs: performance.now() - started, tests, diagnostics }, null, 2));
+  writeFileSync(`.reports/current/cargo${filters.length ? '-filtered' : ''}.json`, JSON.stringify({ suite: 'cargo', sha, dirty: Boolean(before || git('status', '--porcelain') || git('rev-parse', 'HEAD') !== sha), command: `cargo ${command.join(' ')}`, exitCode: code, durationMs: performance.now() - started, tests, diagnostics }, null, 2));
   exitCode ||= code;
 }
-if (mode === 'test') {
+if (mode === 'test' && !filters.length) {
   const result = spawnSync(process.execPath, ['scripts/run-node.ts'], { stdio: 'inherit', env: { ...process.env, EMBER_MODE: 'fake' } });
   exitCode ||= result.status ?? 1;
 }
-if (mode === 'e2e') {
+if (mode === 'e2e' && !filters.length) {
   const started = performance.now();
   const sha = git('rev-parse', 'HEAD');
   const before = git('status', '--porcelain');
