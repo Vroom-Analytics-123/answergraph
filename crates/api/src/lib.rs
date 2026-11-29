@@ -4,11 +4,12 @@ use answergraph_core::clarify::{self, IntentRequest, IntentResolution};
 use answergraph_providers::trace;
 use axum::Json;
 use axum::Router;
-use axum::extract::{Query, Request, State};
+use axum::extract::{Request, State};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::{get, post};
+use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
@@ -75,9 +76,19 @@ pub fn app(config: Config) -> Router {
 /// The production app: mode, operator credential and trace path all come from the environment.
 pub fn app_from_env() -> Result<Router, String> {
     let mode = trace::Mode::from_env()?;
-    let trace_db = std::env::var(trace::TRACE_DB_ENV)
-        .map(PathBuf::from)
-        .unwrap_or_else(|_| PathBuf::from(trace::DEFAULT_TRACE_DB));
+    // Fake startup ignores TRACE_DB entirely, so it cannot relabel real records as synthetic.
+    let scratch = mode
+        .is_fake()
+        .then(tempfile::tempdir)
+        .transpose()
+        .map_err(|error| error.to_string())?;
+    let trace_db = if let Some(root) = &scratch {
+        root.path().join("trace.db")
+    } else {
+        std::env::var(trace::TRACE_DB_ENV)
+            .map(PathBuf::from)
+            .unwrap_or_else(|_| PathBuf::from(trace::DEFAULT_TRACE_DB))
+    };
     if let Some(parent) = trace_db.parent() {
         std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
     }
@@ -87,7 +98,7 @@ pub fn app_from_env() -> Result<Router, String> {
         .parent()
         .map(Path::to_path_buf)
         .unwrap_or_else(|| PathBuf::from("."));
-    Ok(app(Config {
+    let router = app(Config {
         web: PathBuf::from("web/dist"),
         mode,
         ledger: Arc::new(ledger),
@@ -100,7 +111,12 @@ pub fn app_from_env() -> Result<Router, String> {
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0, |elapsed| elapsed.as_secs())
         }),
-    }))
+    });
+    Ok(if let Some(root) = scratch {
+        router.layer(axum::Extension(Arc::new(root)))
+    } else {
+        router
+    })
 }
 
 struct Operator {
@@ -114,6 +130,11 @@ struct Operator {
     sessions: Mutex<HashMap<String, u64>>,
     /// The credential's digest -> how long a successful comparison stays fresh.
     tokens: Mutex<HashMap<[u8; 32], u64>>,
+}
+
+#[derive(Deserialize)]
+struct SignIn {
+    token: String,
 }
 
 impl Operator {
@@ -224,9 +245,9 @@ async fn require_operator(
 
 async fn sign_in(
     State(operator): State<Arc<Operator>>,
-    Query(sign_in): Query<std::collections::HashMap<String, String>>,
+    axum::Json(sign_in): axum::Json<SignIn>,
 ) -> Response {
-    let presented = sign_in.get("token").cloned().unwrap_or_default();
+    let presented = sign_in.token;
     let matched = operator.token.as_deref().is_some_and(|expected| {
         operator.token_recently_matched(&presented, expected) || {
             let matched = presented.as_bytes().ct_eq(expected.as_bytes()).into();

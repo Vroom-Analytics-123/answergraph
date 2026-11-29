@@ -90,14 +90,21 @@ async fn post(server: &Server, path: &str, cookie: Option<&str>) -> reqwest::Res
     request.send().await.unwrap()
 }
 
+async fn sign_in_request(server: &Server, token: &str) -> reqwest::Response {
+    reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .unwrap()
+        .post(format!("{}/api/operator/sign-in", server.base))
+        .json(&serde_json::json!({ "token": token }))
+        .send()
+        .await
+        .unwrap()
+}
+
 /// Signs in the way an operator would and returns the `name=value` cookie pair.
 async fn sign_in(server: &Server, token: &str) -> String {
-    let response = post(
-        server,
-        &format!("/api/operator/sign-in?token={token}"),
-        None,
-    )
-    .await;
+    let response = sign_in_request(server, token).await;
     assert_eq!(response.status(), 303, "sign-in redirects back to /trace");
     assert_eq!(
         response.headers().get(reqwest::header::LOCATION).unwrap(),
@@ -199,14 +206,10 @@ async fn no_configured_operator_token_denies_everyone_in_fake_mode() {
             !body.contains("Export JSONL"),
             "{mode:?} leaks no operator control"
         );
-        let status = post(
-            &server,
-            "/api/operator/sign-in?token=fixture-operator-token",
-            None,
-        )
-        .await
-        .status()
-        .as_u16();
+        let status = sign_in_request(&server, "fixture-operator-token")
+            .await
+            .status()
+            .as_u16();
         assert_eq!(status, 401, "{mode:?} has no fallback credential");
         let client = reqwest::Client::new();
         let status = client
@@ -268,6 +271,28 @@ fn pricing() -> answergraph_providers::ember_cost::Pricing {
 }
 
 #[tokio::test]
+async fn operator_credential_never_appears_in_the_request_target() {
+    let (server, _) = start(Some("fixture-operator-token")).await;
+    assert_eq!(
+        sign_in_request(&server, "fixture-operator-token")
+            .await
+            .status(),
+        303
+    );
+    assert_eq!(
+        post(
+            &server,
+            "/api/operator/sign-in?token=fixture-operator-token",
+            None
+        )
+        .await
+        .status(),
+        415,
+        "a credential in the request target is not accepted"
+    );
+}
+
+#[tokio::test]
 async fn production_operator_summary_has_no_test_counter() {
     let (server, _) = start_mode(Some("fixture-operator-token"), trace::Mode::Production).await;
     let cookie = sign_in(&server, "fixture-operator-token").await;
@@ -276,4 +301,63 @@ async fn production_operator_summary_has_no_test_counter() {
     let view: Value = serde_json::from_str(&body).unwrap();
     assert_eq!(view["mode"], "live");
     assert!(view.get("test_counter").is_none());
+}
+
+#[tokio::test]
+async fn fake_startup_never_opens_a_configured_real_trace_database() {
+    if std::env::var("TRACE_STARTUP_CHILD").as_deref() != Ok("1") {
+        let root = tempfile::tempdir().unwrap();
+        let database = root.path().join("real.db");
+        let ledger = Ledger::open(&database).unwrap();
+        ledger
+            .prior_spend("0.85", "synthetic prior spend sentinel")
+            .unwrap();
+        drop(ledger);
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "fake_startup_never_opens_a_configured_real_trace_database",
+                "--nocapture",
+            ])
+            .env("TRACE_STARTUP_CHILD", "1")
+            .env("EMBER_MODE", "fake")
+            .env("TRACE_DB", &database)
+            .env("OPERATOR_TOKEN", "fixture-operator-token")
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stdout)
+        );
+        assert_eq!(
+            Ledger::open(&database)
+                .unwrap()
+                .totals()
+                .prior()
+                .to_string(),
+            "0.850000"
+        );
+        return;
+    }
+    let application = answergraph_api::app_from_env().unwrap();
+    use tower::ServiceExt;
+    let response = application
+        .oneshot(
+            axum::http::Request::builder()
+                .uri("/api/trace")
+                .header("authorization", "Bearer fixture-operator-token")
+                .body(axum::body::Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 200);
+    let body = axum::body::to_bytes(response.into_body(), 1_000_000)
+        .await
+        .unwrap();
+    let view: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(view["mode"], "fake");
+    assert_eq!(view["totals"]["prior"], "0.000000");
+    assert_eq!(view["calls"], serde_json::json!([]));
 }

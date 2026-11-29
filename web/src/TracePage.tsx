@@ -29,7 +29,11 @@ export function TracePage() {
     setSigningIn(true);
     setStatus(null);
     try {
-      const response = await fetch(`/api/operator/sign-in?token=${encodeURIComponent(token)}`, { method: 'POST' });
+      const response = await fetch('/api/operator/sign-in', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ token }),
+      });
       setToken('');
       if (!response.ok) return setLoad({ kind: 'denied' });
       await refresh();
