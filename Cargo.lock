@@ -6,8 +6,11 @@ version = 4
 name = "answergraph-api"
 version = "0.1.0"
 dependencies = [
+ "answergraph-core",
  "axum",
+ "serde_json",
  "tokio",
+ "tower",
  "tower-http",
 ]
 
