@@ -63,6 +63,7 @@ impl FixtureServer {
             .set_nonblocking(true)
             .expect("nonblocking listener");
         let addr = listener.local_addr().expect("fixture address");
+        let routes = Arc::new(routes);
         let stop = Arc::new(AtomicBool::new(false));
         let stop_thread = stop.clone();
         let (ready, started) = std::sync::mpsc::channel();
@@ -71,7 +72,11 @@ impl FixtureServer {
             while !stop_thread.load(Ordering::SeqCst) {
                 match listener.accept() {
                     Ok((stream, _)) => {
-                        let _ = handle_connection(stream, &routes);
+                        let routes = routes.clone();
+                        // A handler that blocks on a client must not delay fixture shutdown.
+                        thread::spawn(move || {
+                            let _ = handle_connection(stream, &routes);
+                        });
                     }
                     Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
                         thread::sleep(Duration::from_millis(2));
@@ -106,6 +111,7 @@ impl Drop for FixtureServer {
 
 fn handle_connection(mut stream: TcpStream, routes: &[Route]) -> std::io::Result<()> {
     stream.set_read_timeout(Some(Duration::from_secs(5)))?;
+    stream.set_write_timeout(Some(Duration::from_secs(2)))?;
     let mut reader = BufReader::new(stream.try_clone()?);
     let mut request_line = String::new();
     reader.read_line(&mut request_line)?;

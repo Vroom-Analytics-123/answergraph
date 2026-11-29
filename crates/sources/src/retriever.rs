@@ -787,11 +787,16 @@ impl RobotsRules {
         let mut agents: Vec<String> = Vec::new();
         let mut rules: Vec<RobotRule> = Vec::new();
         for raw in text.lines() {
-            let line = raw.split('#').next().unwrap_or("").trim();
-            if line.is_empty() {
+            let raw = raw.trim();
+            if raw.is_empty() {
                 if !agents.is_empty() || !rules.is_empty() {
                     groups.push((std::mem::take(&mut agents), std::mem::take(&mut rules)));
                 }
+                continue;
+            }
+            // A comment-only line is not a blank line: it must not end the group.
+            let line = raw.split('#').next().unwrap_or("").trim();
+            if line.is_empty() {
                 continue;
             }
             let Some((key, value)) = line.split_once(':') else {
