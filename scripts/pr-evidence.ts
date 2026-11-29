@@ -89,7 +89,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const manifest = readJson(`tdd/${story}.json`);
     // Every input (reports, proof, diff, GIF) comes from this clean HEAD; stale reports are rejected.
     const reports = currentReports(false);
-    const changedFiles = git('diff', '--name-only', '--diff-filter=ACMR', manifest.base, 'HEAD').split('\n');
+    const changedFiles = git('diff', '--name-only', '--diff-filter=ACMR', manifest.diff_base ?? manifest.base, 'HEAD').split('\n');
     for (const file of changedFiles.filter(file => /(?:\.test\.ts|\.e2e\.ts)$/.test(file) || (file.endsWith('.rs') && /#\[(?:test|tokio::test)\]|proptest!/.test(readFileSync(file, 'utf8'))))) {
       if (!reports.some(report => report.tests.some(test => test.file === file))) throw new Error(`No executed test identifiers reported for changed test file ${file}.`);
     }
