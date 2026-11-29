@@ -133,6 +133,7 @@ impl Transport for FixtureTransport {
         self.addresses.lock().unwrap().push(request.address);
         let client = reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
+            .no_proxy()
             .timeout(request.timeout)
             .pool_max_idle_per_host(0)
             .build()

@@ -43,6 +43,7 @@ export const STORY_NOTES: Record<string, { spend: string; skipped: string }> = {
       '- Full text is cached privately only for snapshot_ok. excerpt_only text stays in memory and writes no full document to disk; unknown rights are refused before any network call. No source content is redistributed.',
       '- HTML text extraction is a small tag/entity stripper, not a full DOM parser. The robots parser supports * and $ but not crawl-delay or sitemaps.',
       '- DNS is validated once per hop and the production transport pins the validated address; the offline tests use a local fixture server and a scripted resolver.',
+      '- Review follow-ups are covered: the transport disables environment/system proxies (`.no_proxy`) with an isolated subprocess regression, robots.txt honors specific-group precedence, consecutive user agents and query strings, and a later retrieval of unchanged content appends a new snapshot_retrieved revision instead of reusing the first idempotency key.',
       '- CI status and human GIF inspection are not inferred from local results; attach the run/artifact links and the inspection note before opening the PR.',
     ].join('\n'),
   },
