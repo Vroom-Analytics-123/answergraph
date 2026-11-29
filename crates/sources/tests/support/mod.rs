@@ -29,16 +29,6 @@ impl Route {
         }
     }
 
-    pub fn status(path: impl Into<String>, status: u16) -> Self {
-        Self {
-            path: path.into(),
-            status,
-            headers: vec![("Content-Type".into(), "text/plain".into())],
-            body: Vec::new(),
-            chunk_delay: None,
-        }
-    }
-
     pub fn redirect(path: impl Into<String>, location: impl Into<String>) -> Self {
         Self {
             path: path.into(),
@@ -75,7 +65,9 @@ impl FixtureServer {
         let addr = listener.local_addr().expect("fixture address");
         let stop = Arc::new(AtomicBool::new(false));
         let stop_thread = stop.clone();
+        let (ready, started) = std::sync::mpsc::channel();
         let thread = thread::spawn(move || {
+            let _ = ready.send(());
             while !stop_thread.load(Ordering::SeqCst) {
                 match listener.accept() {
                     Ok((stream, _)) => {
@@ -88,6 +80,9 @@ impl FixtureServer {
                 }
             }
         });
+        started
+            .recv_timeout(Duration::from_secs(2))
+            .expect("fixture server started");
         Self {
             addr,
             stop,
@@ -150,11 +145,11 @@ fn handle_connection(mut stream: TcpStream, routes: &[Route]) -> std::io::Result
     )?;
     if let Some(delay) = route.and_then(|route| route.chunk_delay) {
         for chunk in body.chunks(16 * 1024) {
+            thread::sleep(delay);
             if stream.write_all(chunk).is_err() {
                 break;
             }
             let _ = stream.flush();
-            thread::sleep(delay);
         }
     } else {
         let _ = stream.write_all(&body);

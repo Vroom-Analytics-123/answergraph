@@ -122,6 +122,7 @@ impl Transport for FixtureTransport {
         let client = reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
             .timeout(request.timeout)
+            .pool_max_idle_per_host(0)
             .build()
             .map_err(|error| FetchError::Transport(error.to_string()))?;
         let mut target = format!("http://{}{}", self.addr, request.url.path());
@@ -129,12 +130,22 @@ impl Transport for FixtureTransport {
             target.push('?');
             target.push_str(query);
         }
-        let response = client
-            .get(target)
-            .header("Host", request.host.clone())
-            .send()
-            .await
-            .map_err(|error| FetchError::Transport(error.to_string()))?;
+        let send = || {
+            client
+                .get(target.clone())
+                .header("Host", request.host.clone())
+                .send()
+        };
+        let response = match send().await {
+            Ok(response) => response,
+            Err(_) => {
+                // A just-closed fixture listener can recycle its ephemeral port; retry once.
+                tokio::time::sleep(Duration::from_millis(10)).await;
+                send()
+                    .await
+                    .map_err(|error| FetchError::Transport(error.to_string()))?
+            }
+        };
         let status = response.status().as_u16();
         let mut headers = BTreeMap::new();
         for (name, value) in response.headers() {
@@ -331,6 +342,7 @@ async fn rejects_a_body_over_two_megabytes_without_buffering_it_all() {
         Route::ok("/big", "text/plain", body.clone()).slow(Duration::from_millis(1)),
     ]);
     let transport = FixtureTransport::new(server.addr());
+    let probe = transport.clone();
     let retriever = fixture_retriever(
         registry(vec![source(
             "https://fixture.test/",
@@ -351,6 +363,16 @@ async fn rejects_a_body_over_two_megabytes_without_buffering_it_all() {
     assert!(
         matches!(error, FetchError::BodyTooLarge(limit) if limit == 2 * 1024 * 1024),
         "unexpected error: {error}"
+    );
+    assert!(
+        probe.yielded() < body.len(),
+        "the retriever buffered the whole body ({} bytes)",
+        probe.yielded()
+    );
+    assert!(
+        probe.yielded() < 2 * 1024 * 1024,
+        "the retriever read past the cap ({} bytes)",
+        probe.yielded()
     );
 }
 
@@ -499,10 +521,7 @@ async fn appends_snapshot_retrieved_with_url_ts_hash_bytes_fetch_ms_and_rights()
     assert_eq!(payload["origin_cluster"], "fixture-cluster");
     assert_eq!(payload["rights"], "snapshot_ok");
     assert_eq!(payload["content_hash"], document.content_hash());
-    assert_eq!(
-        payload["bytes"],
-        serde_json::json!(FIXTURE.as_bytes().len())
-    );
+    assert_eq!(payload["bytes"], serde_json::json!(FIXTURE.len()));
     assert_eq!(payload["retrieved_at"], "1970-01-01T00:00:00Z");
     assert!(payload["fetch_ms"].is_u64(), "payload: {payload}");
     assert!(

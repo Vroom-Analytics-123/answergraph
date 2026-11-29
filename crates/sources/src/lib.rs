@@ -1,1 +1,5 @@
-//! Source retrieval and parsing; implemented in epic 2.
+//! Source acquisition: the bounded registry, AD-9 fetch sandbox and readable text.
+
+pub mod registry;
+pub mod retriever;
+pub mod text;
