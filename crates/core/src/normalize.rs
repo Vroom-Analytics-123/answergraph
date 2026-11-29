@@ -180,7 +180,7 @@ impl Money {
     }
 }
 
-fn parse_amount(text: &str) -> Result<f64, NormalizeError> {
+pub(crate) fn parse_amount(text: &str) -> Result<f64, NormalizeError> {
     let text = text.trim();
     let invalid = || NormalizeError::Money(text.into());
     if text.is_empty() {
