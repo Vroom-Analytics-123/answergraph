@@ -9,10 +9,10 @@ export const git = (...args: string[]) => execFileSync('git', args, { encoding: 
 export const readJson = (file: string) => JSON.parse(readFileSync(file, 'utf8'));
 export const counts = (tests: TestCase[]) => ['passed', 'failed', 'skipped', 'todo'].map(status => `${tests.filter(test => test.status === status).length} ${status}`).join(', ');
 
-export function currentReports(green = true): SuiteReport[] {
+export function currentReports(green = true, suites = ['cargo', 'node', 'e2e']): SuiteReport[] {
   const sha = git('rev-parse', 'HEAD');
   if (git('status', '--porcelain')) throw new Error('Commit the candidate before collecting exact-SHA evidence.');
-  return ['cargo', 'node', 'e2e'].map(suite => {
+  return suites.map(suite => {
     const report = readJson(`.reports/current/${suite}.json`) as SuiteReport;
     if (report.suite !== suite || report.sha !== sha || report.dirty || !Array.isArray(report.tests)) throw new Error(`Stale or dirty ${suite} report; rerun the head suite at ${sha}.`);
     if (green && (report.exitCode !== 0 || report.tests.some(test => test.status === 'failed') || report.diagnostics?.length)) throw new Error(`A green head suite is required: ${suite} failed.`);
