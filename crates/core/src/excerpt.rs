@@ -178,31 +178,12 @@ fn is_brand(token: &str) -> bool {
     CAMERA_BRANDS.contains(&token)
 }
 
-/// Identifier tokens: a word plus the hyphenated piece after it while that piece is not a
-/// brand, so `zv-e10`, `x-t5` and `ILCE-6700` are one token and `Sony ZV` stays two words.
+/// Hyphens within a model do not change its identity; whitespace still separates words.
 fn identity_tokens(text: &str) -> Vec<String> {
-    let mut tokens: Vec<String> = Vec::new();
-    for word in text.split(|character: char| !character.is_alphanumeric()) {
-        let parts: Vec<String> = word
-            .split('-')
-            .filter(|part| !part.is_empty())
-            .map(|part| part.replace('α', "a").to_lowercase())
-            .collect();
-        if parts.is_empty() {
-            continue;
-        }
-        let mut joined = parts[0].clone();
-        for part in &parts[1..] {
-            if has_digit(&joined) || is_brand(part) {
-                tokens.push(joined);
-                joined = part.clone();
-            } else {
-                joined.push_str(part);
-            }
-        }
-        tokens.push(joined);
-    }
-    tokens
+    text.split(|character: char| !(character.is_alphanumeric() || character == '-'))
+        .map(|word| word.replace('-', "").replace('α', "a").to_lowercase())
+        .filter(|word| !word.is_empty())
+        .collect()
 }
 
 fn is_model_digits(text: &str) -> bool {
@@ -224,48 +205,31 @@ fn model_tokens(text: &str) -> Vec<String> {
             if let Some(digits) = digits.filter(|digits| is_model_digits(digits)) {
                 models.push(format!("a{digits}"));
             }
-        } else if is_model_token(token) {
+        } else if token
+            .chars()
+            .next()
+            .is_some_and(|character| character.is_ascii_alphabetic())
+            && has_digit(token)
+        {
             models.push(token.to_string());
         }
     }
     models
 }
 
-/// A model token is letters followed by digits (`a6700`, `r6`, `zve10`, `xt5`).
-fn is_model_token(token: &str) -> bool {
-    let (prefix, digits) = split_model(token);
-    !prefix.is_empty() && !digits.is_empty()
-}
-
-fn split_model(model: &str) -> (&str, &str) {
-    let split = model
-        .find(|character: char| character.is_ascii_digit())
-        .unwrap_or(model.len());
-    (&model[..split], &model[split..])
-}
-
-/// The subject's own model designators: its digit-bearing tokens, or the last token for ids
-/// such as `nikon-zf` whose model carries no digits.
+/// Keep short hyphenated model prefixes (X-T5, ZV-E10), not a separate family name (EOS R6).
 fn subject_designators(subject_id: &str) -> Vec<String> {
-    let tokens = identity_tokens(subject_id);
-    let mut models: Vec<String> = Vec::new();
-    for token in &tokens {
-        if has_digit(token) || (token.len() > 4 && !is_brand(token)) {
-            models.push(token.clone());
-        }
+    let parts: Vec<&str> = subject_id.split('-').skip(1).collect();
+    let Some(mut start) = parts.iter().rposition(|part| has_digit(part)) else {
+        return parts
+            .last()
+            .map(|part| vec![part.to_string()])
+            .unwrap_or_default();
+    };
+    while start > 0 && parts[start - 1].len() <= 2 && !has_digit(parts[start - 1]) {
+        start -= 1;
     }
-    if models.is_empty() {
-        tokens.last().cloned().into_iter().collect()
-    } else {
-        models
-    }
-}
-
-/// Two model tokens of the same shape (`a6700`/`a6600`, `r6`/`r5`) name different cameras.
-fn model_conflicts(subject: &str, model: &str) -> bool {
-    let (subject_prefix, subject_digits) = split_model(subject);
-    let (model_prefix, model_digits) = split_model(model);
-    subject_prefix == model_prefix && subject_digits != model_digits
+    vec![parts[start..].join("")]
 }
 
 /// Rejects an excerpt that names another brand or a different model of the fact's subject, and
@@ -287,10 +251,7 @@ fn check_subject(fact: &Fact, excerpt: &str) -> Result<SubjectAttribution, Excer
         }
     }
     for model in &models {
-        if designators
-            .iter()
-            .any(|designator| model_conflicts(designator, model))
-        {
+        if !designators.contains(model) {
             foreign.push(model.clone());
         }
     }
@@ -302,15 +263,10 @@ fn check_subject(fact: &Fact, excerpt: &str) -> Result<SubjectAttribution, Excer
     let brand_stated = mentioned
         .iter()
         .any(|token| is_brand(token) && Some(token.as_str()) == subject_brand);
-    let exact = models
+    let exact = mentioned
         .iter()
         .any(|model| designators.iter().any(|designator| model == designator));
-    // Any other model token beside the subject's brand names another camera; a partial token
-    // (`e` for `e10`) is not exact either.
-    let other_model = models.iter().any(|model| !designators.contains(model));
-    if brand_stated && !models.is_empty() && !(exact && !other_model) {
-        return Err(ExcerptError::WrongSubject { mentioned: models });
-    }
+    let exact = exact || models.iter().any(|model| designators.contains(model));
     if exact {
         return Ok(SubjectAttribution::Confirmed);
     }
@@ -622,30 +578,32 @@ fn bool_evidence(predicate: Predicate, value: bool, excerpt: &str) -> Option<&'s
     if predicate != Predicate::WeatherSealed {
         return None;
     }
-    // Negation counts only next to sealing language, so "no battery included" is not a denial.
     let tokens = words(excerpt);
-    let sealing = |token: &str| matches!(token, "sealed" | "sealing" | "resistant" | "resistance");
-    let subject = |token: &str| sealing(token) || token == "weather";
-    let negations = ["not", "no", "without", "none"];
-    let negates = |token: &str| negations.contains(&token);
-    let label = tokens.iter().position(|token| subject(token));
-    // "not weather sealed", "no weather sealing": negation directly before sealing language.
-    let denied = tokens.iter().enumerate().any(|(index, token)| {
-        negates(token) && tokens.get(index + 1).is_some_and(|next| subject(next))
-    });
-    // "Weather sealed: No": a trailing negation answers the row's own sealing label.
-    let answer = tokens
-        .iter()
-        .rposition(|token| subject(token))
-        .is_some_and(|index| {
-            !tokens[index + 1..].is_empty()
-                && tokens[index + 1..].iter().all(|token| negates(token))
-        });
-    let stated = label.is_some() && !denied && !answer;
-    let negated = denied || answer;
-    match (value, stated, negated) {
-        (true, true, _) => Some("weather-sealed"),
-        (false, _, true) => Some("not weather-sealed"),
+    let negates = |token: &str| matches!(token, "not" | "no" | "without" | "none");
+    let mut positive = false;
+    let mut negative = false;
+    for (index, token) in tokens.iter().enumerate() {
+        if !matches!(*token, "sealed" | "sealing" | "resistant" | "resistance") {
+            continue;
+        }
+        let start = index.saturating_sub(3);
+        let end = (index + 5).min(tokens.len());
+        if !tokens[start..end]
+            .iter()
+            .any(|token| matches!(*token, "weather" | "dust" | "moisture" | "rain" | "splash"))
+        {
+            continue;
+        }
+        // Bind negation to the sealing phrase, not an unrelated battery note later in the row.
+        let denied = tokens[start..index].iter().any(|token| negates(token))
+            || (!tokens[index + 1..].is_empty()
+                && tokens[index + 1..].iter().all(|token| negates(token)));
+        negative |= denied;
+        positive |= !denied;
+    }
+    match (value, positive, negative) {
+        (true, true, false) => Some("weather-sealed"),
+        (false, false, true) => Some("not weather-sealed"),
         _ => None,
     }
 }
