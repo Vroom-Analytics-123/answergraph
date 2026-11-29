@@ -596,6 +596,24 @@ fn rejects_a_comparison_row_that_names_the_subject_and_another_model() {
     );
 }
 
+#[test]
+fn a_magnitude_with_a_weight_unit_is_not_a_video_label() {
+    let source = "SYNTHETIC. Body weight (including battery and memory card): 1080 oz";
+    let weight = canon_fact(
+        Predicate::Weight,
+        Scalar::Number(
+            normalize_quantity(1080.0, Unit::Ounce, Predicate::Weight)
+                .unwrap()
+                .value,
+        ),
+        Unit::Gram,
+        "Body weight (including battery and memory card): 1080 oz",
+    );
+    let validated =
+        validate_excerpt(&weight, source).expect("1080 oz is a weight, not a 1080 video");
+    assert_eq!(validated.matched, "1080 oz");
+}
+
 proptest! {
     #[test]
     fn equivalent_unit_spellings_always_validate(ounces in 0.1f64..2_000.0) {
