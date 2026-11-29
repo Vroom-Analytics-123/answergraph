@@ -5,7 +5,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
-import { integrationTarget, packageReplay } from './red-check.ts';
+import { compileDiagnostics, integrationTarget, packageReplay } from './red-check.ts';
 
 const script = resolve('scripts/red-check.ts');
 const runner = resolve('scripts/run-node.ts');
@@ -203,7 +203,7 @@ test('accepts an explained no-new-behavior exception with green head', async (t)
 });
 
 /** A one-package workspace whose red commit has one assertion-red case and one already-green case. */
-async function checkPackage(t: TestContext, options: { redPasses?: boolean; declaredGreen?: boolean; declaredMissing?: boolean } = {}) {
+async function checkPackage(t: TestContext, options: { redPasses?: boolean; declaredGreen?: boolean; declaredMissing?: boolean; compileRed?: boolean; unrelatedError?: boolean } = {}) {
   await import('./red-check.ts');
   const root = mkdtempSync(`${tmpdir()}/answergraph-tdd-package-`);
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -225,7 +225,12 @@ async function checkPackage(t: TestContext, options: { redPasses?: boolean; decl
   const base = commit('bootstrap package');
   // `declaredMissing` makes the case fail by panicking without an assertion, the way a missing
   // API or an infrastructure error would: present, failed, but not the declared assertion.
-  writeFileSync(`${root}/crates/fixture/tests/behavior.rs`, options.redPasses
+  // A compile-red target: the test file does not build because its own declared API is missing.
+  if (options.compileRed) {
+    writeFileSync(`${root}/crates/fixture/tests/behavior.rs`, options.unrelatedError
+      ? 'use missing_public_api;\n#[test] fn declared_assertion() {}\n'
+      : 'use crate_missing_api;\n#[test] fn declared_assertion() {}\n');
+  } else writeFileSync(`${root}/crates/fixture/tests/behavior.rs`, options.redPasses
     ? '#[test] fn declared_assertion() { assert_eq!(3 + 4, 7); }\n#[test] fn declared_missing() {}\n'
     : options.declaredMissing
       ? '#[test] fn declared_assertion() { panic!("no such function"); }\n#[test] fn declared_missing() {}\n'
@@ -237,9 +242,12 @@ async function checkPackage(t: TestContext, options: { redPasses?: boolean; decl
     cases: [{
       suite: 'cargo', file: 'crates/fixture/tests/behavior.rs',
       name: options.declaredGreen ? 'declared_missing' : 'declared_assertion',
-      failure: options.declaredMissing ? { kind: 'missing-api', code: 'E0425', api: 'nothing' } : { kind: 'assertion' },
+      failure: options.declaredMissing || options.compileRed
+        ? { kind: 'missing-api', code: 'E0432', api: options.unrelatedError ? 'unrelated_thing' : 'crate_missing_api' }
+        : { kind: 'assertion' },
     }],
   }));
+  if (options.compileRed) writeFileSync(`${root}/crates/fixture/src/lib.rs`, 'pub fn crate_missing_api() {}\n');
   writeFileSync(`${root}/crates/fixture/tests/behavior.rs`, '#[test] fn declared_assertion() { assert_eq!(3 + 4, 7); }\n#[test] fn declared_missing() {}\n');
   const sha = commit('feat(9.2): working behavior');
   mkdirSync(`${root}/.reports/current`, { recursive: true });
@@ -282,4 +290,24 @@ test('rejects a package replay that declares the wrong case or a missing-API kin
   const missing = await checkPackage(t, { declaredMissing: true });
   assert.notEqual(missing.status, 0);
   assert.match(missing.output, /assertion/i);
+});
+
+test('reads a compile-red case as its own missing API, never an unrelated compile error', () => {
+  const json = [
+    JSON.stringify({ reason: 'compiler-message', message: { level: 'error', code: { code: 'E0432' }, message: 'unresolved import `crate_missing_api`', spans: [{ is_primary: true, file_name: 'crates/fixture/tests/behavior.rs' }] } }),
+  ].join('\n');
+  assert.deepEqual(compileDiagnostics(json), [{ file: 'crates/fixture/tests/behavior.rs', code: 'E0432', message: 'unresolved import `crate_missing_api`' }]);
+  assert.deepEqual(compileDiagnostics('not json\n'), []);
+});
+
+test('accepts a package replay whose case is compile-red on its own missing API', async (t) => {
+  const result = await checkPackage(t, { compileRed: true });
+  assert.equal(result.status, 0, result.output);
+  assert.match(result.output, /direct package replay/i);
+});
+
+test('rejects a package replay whose target failed for an unrelated compile error', async (t) => {
+  const result = await checkPackage(t, { compileRed: true, unrelatedError: true });
+  assert.notEqual(result.status, 0);
+  assert.match(result.output, /did not fail at red|unrelated/i);
 });

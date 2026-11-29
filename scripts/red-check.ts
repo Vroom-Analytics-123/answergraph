@@ -69,15 +69,34 @@ export function packageReplay(command: string[]): { package: string; args: strin
   return { package: command[3], args: command.slice(4) };
 }
 
+/** Compiler errors that attribute to a case's own file, from cargo's JSON message stream. */
+export function compileDiagnostics(json: string): Diagnostic[] {
+  return json.split('\n').flatMap(line => {
+    try {
+      const item = JSON.parse(line);
+      if (item.reason !== 'compiler-message' || item.message.level !== 'error') return [];
+      const spans = item.message.spans.filter((span: any) => span.is_primary);
+      return (spans.length ? spans : [{ file_name: '' }]).map((span: any) => ({ file: span.file_name, code: item.message.code?.code ?? null, message: item.message.message }));
+    } catch { return []; }
+  });
+}
+
 function replayPackage(story: string, checkout: string, red: string, replay: { package: string; args: string[] }, cases: any[], headTests: TestCase[]): { summary: string; run: unknown } {
-  const command = ['test', '-p', replay.package, '--offline', '--', '--test-threads=1', ...replay.args];
+  const command = ['test', '-p', replay.package, '--offline', '--message-format=json', '--', '--test-threads=1', ...replay.args];
   const result = spawnSync('cargo', command, { cwd: checkout, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, timeout: 300_000, env: { ...process.env, EMBER_MODE: 'fake', ALLOW_LIVE_EMBER: '0' } });
   if (result.error || result.status === null) throw new Error(`Package replay infrastructure failure: ${result.error?.message ?? result.signal}`);
   const output = (result.stdout ?? '') + (result.stderr ?? '');
-  writeFileSync(`.reports/${story}/replay.txt`, output);
+  writeFileSync(`.reports/${story}/replay.txt`, output.split('\n').filter(line => !line.startsWith('{')).join('\n'));
   if (result.status === 0) throw new Error(`Package ${replay.package} already passes at red ${red}.`);
   const status = new Map([...output.matchAll(/^test (.+) \.\.\. (ok|FAILED|ignored)/gm)].map(match => [match[1], match[2]]));
+  const diagnostics = compileDiagnostics(result.stdout ?? '');
   for (const declared of cases) {
+    // A case whose target did not build is red only by its own declared missing API in its own
+    // file; any other compile error, or a build failure in another file, is not its evidence.
+    if (!status.has(declared.name)) {
+      if (declared.failure.kind === 'missing-api' && diagnostics.some(diagnostic => matchesDiagnostic(declared, diagnostic))) continue;
+      throw new Error(`Declared case did not fail at red: ${declared.name}`);
+    }
     if (status.get(declared.name) !== 'FAILED') throw new Error(`Declared case did not fail at red: ${declared.name}`);
     const head = headTests.find(test => test.file === declared.file && test.name === declared.name);
     if (!head || head.status !== 'passed') throw new Error(`Declared case is not passed at head: ${declared.name}`);
