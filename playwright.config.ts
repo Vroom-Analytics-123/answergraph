@@ -13,7 +13,7 @@ export default defineConfig({
     { name: 'phone', use: { ...devices['Desktop Chrome'], viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } },
   ],
   webServer: {
-    command: 'pnpm build && cargo run --locked -p answergraph-api',
+    command: 'pnpm build && cargo run --locked -p answergraph-api --example trace_fixture',
     url: 'http://127.0.0.1:4173',
     env: { PORT: '4173', EMBER_MODE: 'fake', ALLOW_LIVE_EMBER: '0' },
     reuseExistingServer: false,

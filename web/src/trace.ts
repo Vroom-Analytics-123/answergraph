@@ -30,7 +30,7 @@ export type TraceView = {
     guide_cap: string;
   };
   calls: TraceCall[];
-  test_counter: { requests: number };
+  test_counter?: { requests: number };
 };
 
 /** A dollar figure as `$9.99`, from the server's exact six-place string. */
@@ -48,11 +48,10 @@ export function against(amount: string, cap: string): string {
 
 /** The page-level status line: only facts the server reported. */
 export function statusLine(view: TraceView): string {
-  const requests = view.test_counter.requests;
+  if (view.mode === 'live') return `Live mode · ${view.calls.length} traced attempts`;
+  const requests = view.test_counter?.requests ?? 0;
   const calls = requests === 1 ? 'request' : 'requests';
-  return view.mode === 'fake'
-    ? `Test mode · ${requests} synthetic ${calls} · no real Ember calls, no spend`
-    : `${requests} traced ${calls} through Ember`;
+  return `Test mode · ${requests} synthetic ${calls} · no real Ember calls, no spend`;
 }
 
 /** Outstanding or uncertain money is always shown, never folded into a total. */

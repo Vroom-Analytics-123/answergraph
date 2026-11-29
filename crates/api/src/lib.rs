@@ -271,7 +271,9 @@ async fn sign_in(
 
 async fn operator_trace(State(operator): State<Arc<Operator>>) -> Json<Value> {
     let mut view = trace::summary(&operator.ledger, operator.mode);
-    if let Value::Object(map) = &mut view {
+    if operator.mode.is_fake()
+        && let Value::Object(map) = &mut view
+    {
         map.insert(
             "test_counter".to_owned(),
             json!({ "requests": operator.ledger.network_requests() }),
