@@ -1,15 +1,18 @@
-//! The Ember client: reserve, trace, send, validate, retry once, reconcile.
+//! The Ember client: claim, reserve, trace, send, validate, retry once, settle.
 //!
 //! This is the only module that names a model. Callers receive a [`Proposal`] carrying validated
 //! output, or an [`Outcome`] that says plainly whether the call was refused, timed out, answered
 //! with unparseable output, or failed. Providers never write domain events.
+//!
+//! Every step that can lose money fails closed: the call claim and the attempt's trace row must be
+//! durable before the network is touched; a durable finish must succeed before a result is handed
+//! back; usage the endpoint did not report keeps its worst-case reservation; and the live gates are
+//! evaluated at the network boundary on every attempt.
 
 use crate::ember_cost::Pricing;
-use crate::spend_guard::{Caps, GUIDE_CAP, Ledger, Reservation, Usage};
+use crate::spend_guard::{Caps, Claim, GUIDE_CAP, Ledger, Refusal, Usage};
 use serde_json::{Value, json};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Duration;
 
 /// The only product model. There is no fallback.
 pub const MODEL: &str = "muse-ember-1.0";
@@ -17,8 +20,11 @@ pub const MODEL: &str = "muse-ember-1.0";
 pub const ENDPOINT: &str = "https://api.meta.ai/v1/responses";
 /// Ember reasons at `max` by default; every request states its effort explicitly.
 pub const DEFAULT_REASONING_EFFORT: &str = "max";
+/// The only supported hackathon buckets, from test-strategy §6.
+pub const BUCKETS: [&str; 4] = ["spike", "guide", "rehearsal", "seed"];
 /// Client-side bound; a non-streamed request that runs long answers with a `504` instead.
-const REQUEST_TIMEOUT: Duration = Duration::from_secs(120);
+const REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);
+
 /// A structured request whose schema belongs to the caller (the core owns the domain schema).
 #[derive(Clone, Debug)]
 pub struct Request<'a> {
@@ -38,7 +44,8 @@ pub struct Request<'a> {
     /// Identifies the logical call. Repeating the identical request under it replays the first
     /// result without a network call or new spend.
     pub call_key: &'a str,
-    /// The request's own conservative dollar ceiling; `$10` and `$7` always apply too.
+    /// The request's own conservative dollar ceiling; `$10` and `$7` always apply, and a cap may
+    /// only tighten them.
     pub cap: &'a str,
 }
 
@@ -54,24 +61,29 @@ pub struct Proposal {
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Outcome {
     pub ok: bool,
-    /// `live_not_approved`, `circuit_open`, `budget_exhausted`, `context_window_exceeded`,
-    /// `timeout`, `malformed_output`, `rate_limited`, `upstream_unavailable`.
+    /// `approval_required`, `live_mode_disabled`, `bucket_mismatch`, `bucket_unknown`,
+    /// `circuit_open`, `budget_exhausted`, `context_window_exceeded`, `retry_exhausted`,
+    /// `trace_unavailable`, `in_flight`, `timeout`, `malformed_output`, `rate_limited`,
+    /// `upstream_unavailable`.
     pub error: Option<String>,
-    /// The final attempt's trace id; `None` only when nothing was attempted or traced.
+    /// The final attempt's trace id; `None` when nothing was sent or traced.
     pub trace_id: Option<String>,
     pub output: Option<Value>,
     /// Attempts of this call that reached the network (including earlier attempts).
     pub network_attempts: u32,
-    /// Attempts whose failure led to a retry. A retry that was refused counts here as `0`.
+    /// The one failure that led to a retry, or `0`.
     pub network_free_retries: u32,
-    /// No request was sent: live approval, budget, context window or breaker.
+    /// No request was sent: approval, budget, context window, breaker, a lost claim race or a
+    /// failed claim/trace write.
     pub refused: bool,
     /// An identical earlier call's stored result was returned.
     pub replayed: bool,
+    /// This call cost a second network attempt after the first attempt's answer was lost.
+    pub retried: bool,
 }
 
 impl Outcome {
-    fn local(error: &str, refused: bool, trace_id: Option<String>) -> Self {
+    fn stopped(error: &str, trace_id: Option<String>) -> Self {
         Self {
             ok: false,
             error: Some(error.to_owned()),
@@ -79,13 +91,14 @@ impl Outcome {
             output: None,
             network_attempts: 0,
             network_free_retries: 0,
-            refused,
+            refused: true,
             replayed: false,
+            retried: false,
         }
     }
 }
 
-/// Why a transport attempt failed. A timeout or unreachable endpoint is retried once; an HTTP
+/// Why a transport attempt failed. A timeout or an unreachable endpoint is retried once; an HTTP
 /// answer from the endpoint is a real answer for this call.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TransportError {
@@ -143,11 +156,47 @@ pub trait DecisionProvider {
     fn propose(&self, request: &Request<'_>) -> Result<Proposal, Outcome>;
 }
 
+/// How a client may reach the real endpoint. [`Approval::check`] is evaluated at the network
+/// boundary on every attempt, so no earlier decision can let an unapproved call through.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Approval {
+    /// Tests: a scripted or in-process transport that never reaches the endpoint.
+    Scripted,
+    /// The live mode, judged from the process environment for each attempt.
+    Live,
+}
+
+impl Approval {
+    /// The live gates from AGENTS.md: `EMBER_MODE=live`, `ALLOW_LIVE_EMBER=1`, and a declared
+    /// bucket that matches `EMBER_BUCKET`. Anything else is a refusal with the reason.
+    pub fn check(&self, bucket: &str) -> Result<(), &'static str> {
+        if *self == Approval::Scripted {
+            return Ok(());
+        }
+        if !BUCKETS.contains(&bucket) {
+            return Err("bucket_unknown");
+        }
+        match std::env::var("EMBER_MODE").as_deref() {
+            Ok("live") => {}
+            _ => return Err("live_mode_disabled"),
+        }
+        match std::env::var("ALLOW_LIVE_EMBER").as_deref() {
+            Ok("1") => {}
+            _ => return Err("approval_required"),
+        }
+        match std::env::var("EMBER_BUCKET").as_deref() {
+            Ok(declared) if declared == bucket => Ok(()),
+            Ok(declared) if !BUCKETS.contains(&declared) => Err("bucket_unknown"),
+            _ => Err("bucket_mismatch"),
+        }
+    }
+}
+
 #[derive(Default)]
 struct Redactor(Mutex<Vec<String>>);
 
 impl Redactor {
-    /// Remembers the credential so no stored outcome can echo it back.
+    /// Remembers the credential so no returned text can echo it back.
     fn remember(&self, secret: &str) {
         if !secret.is_empty() {
             self.0.lock().unwrap().push(secret.to_owned());
@@ -171,14 +220,28 @@ pub struct EmberClient<T: Transport> {
     ledger: Ledger,
     pricing: Pricing,
     redactor: Redactor,
+    approval: Approval,
     key: Option<String>,
-    sequence: AtomicU64,
 }
 
 impl<T: Transport> EmberClient<T> {
-    /// A client with the given transport and key. The transport is always used: live mode gates
-    /// happen inside [`EmberClient::send`], which re-reads the environment on every call.
-    pub fn new(transport: T, ledger: Ledger, pricing: Pricing, key: &str) -> Self {
+    /// A scripted client: its transport is used directly and the live gates do not apply.
+    pub fn scripted(transport: T, ledger: Ledger, pricing: Pricing, key: &str) -> Self {
+        Self::with_approval(transport, ledger, pricing, key, Approval::Scripted)
+    }
+
+    /// The client that may reach the real endpoint when the live gates pass at send time.
+    pub fn live(transport: T, ledger: Ledger, pricing: Pricing, key: &str) -> Self {
+        Self::with_approval(transport, ledger, pricing, key, Approval::Live)
+    }
+
+    fn with_approval(
+        transport: T,
+        ledger: Ledger,
+        pricing: Pricing,
+        key: &str,
+        approval: Approval,
+    ) -> Self {
         let redactor = Redactor::default();
         redactor.remember(key);
         Self {
@@ -186,17 +249,14 @@ impl<T: Transport> EmberClient<T> {
             ledger,
             pricing,
             redactor,
+            approval,
             key: Some(key.to_owned()),
-            sequence: AtomicU64::new(1),
         }
     }
 
-    /// A local refusal (approval, budget, context window, breaker): traced, no network, no spend.
-    fn refuse(&self, request: &Request<'_>, error: &str) -> Outcome {
-        let trace_id = self
-            .ledger
-            .refused(request.call_key, request.purpose, request.bucket);
-        Outcome::local(error, true, Some(trace_id))
+    /// The spend guard this client actually uses; the operator trace reads its totals.
+    pub fn ledger(&self) -> &Ledger {
+        &self.ledger
     }
 
     /// The structured-output body without the credential.
@@ -224,175 +284,184 @@ impl<T: Transport> EmberClient<T> {
         format!("{}|{}", request.call_key, Self::body(request))
     }
 
-    /// Reserve, trace, send, validate; one retry within its own reservation; then the result.
+    /// Claim, reserve, trace, send, validate, retry once within its own reservation, settle.
     pub fn send(&self, request: &Request<'_>) -> Outcome {
-        // Re-read the environment on every call, so an approval change needs no restart.
-        let approved = std::env::var("ALLOW_LIVE_EMBER").as_deref() == Ok("1");
-        if std::env::var("EMBER_MODE").as_deref() == Ok("live") && !approved {
-            return Outcome::local("live_not_approved", true, None);
+        if let Err(error) = self.approval.check(request.bucket) {
+            return Outcome::stopped(error, None);
         }
-        if self.breaker_refuses() {
-            return self.refuse(request, "circuit_open");
-        }
+        let caps = match Caps::tighten(request.cap, GUIDE_CAP) {
+            Some(caps) => caps,
+            None => return Outcome::stopped("budget_exhausted", None),
+        };
         let fingerprint = Self::fingerprint(request);
-        let stored = self
-            .ledger
-            .call_by_fingerprint(&fingerprint)
-            .ok()
-            .flatten()
-            .and_then(|(_, result)| result);
-        if let Some(outcome) =
-            stored.and_then(|result| serde_json::from_str::<Outcome>(&result).ok())
-        {
-            // A replay returns the original trace identity and adds no row or spend.
-            return Outcome {
-                replayed: true,
-                ..outcome
-            };
-        }
-        self.sequence.fetch_add(1, Ordering::SeqCst);
-        let caps = Caps::new(request.cap, GUIDE_CAP).unwrap_or_else(Caps::published);
-        let reservation = match self.ledger.reserve(
-            request.purpose,
-            request.bucket,
-            estimate_input_tokens(request),
-            u64::from(request.max_output_tokens.max(16)),
-            &self.pricing,
-            &caps,
-        ) {
-            Ok(reservation) => reservation,
-            Err(refusal) => {
-                let error = match refusal {
-                    crate::spend_guard::Refusal::ContextWindow { .. } => "context_window_exceeded",
-                    _ => "budget_exhausted",
+        let call_id = match self.ledger.claim(&fingerprint) {
+            Ok(Claim::Started { call_id }) => call_id,
+            Ok(Claim::Finished {
+                call_id, result, ..
+            }) => {
+                return match serde_json::from_str::<Outcome>(&result) {
+                    Ok(outcome) => Outcome {
+                        replayed: true,
+                        network_attempts: self.ledger.network_attempts(&call_id),
+                        ..outcome
+                    },
+                    Err(_) => Outcome::stopped("trace_unavailable", None),
                 };
-                return self.refuse(request, error);
             }
+            Ok(Claim::InFlight(_)) => return Outcome::stopped("in_flight", None),
+            Err(_) => return Outcome::stopped("trace_unavailable", None),
         };
-        // Each attempt fails visibly; only a timeout or an unreachable endpoint is retried, and a
-        // retry must get its own reservation. The breaker counts network failures, not refusals.
-        let mut retried = false;
-        let mut failed_attempts = 0;
-        let first = self.attempt(request, &reservation);
-        let mut outcome = match first {
-            Ok(attempt) => {
-                self.record_success();
-                attempt.success(&self.ledger, &reservation)
-            }
-            Err(failure) if !failure.retryable() => {
-                failed_attempts = 1;
-                failure.into_outcome(false)
-            }
-            Err(failure) => {
-                failed_attempts = 1;
-                match self
-                    .ledger
-                    .reserve_retry(&reservation, &self.pricing, &caps)
-                {
-                    // A retry that cannot be reserved fails visibly: no unguarded second attempt.
-                    None => failure.into_outcome(false),
-                    Some(retry) => {
-                        retried = true;
-                        match self.attempt(request, &retry) {
-                            Ok(attempt) => {
-                                self.record_success();
-                                attempt.success(&self.ledger, &reservation)
-                            }
-                            Err(second) => {
-                                failed_attempts = 2;
-                                second.into_outcome(true)
-                            }
-                        }
-                    }
-                }
-            }
-        };
-        if failed_attempts > 0 {
-            self.count_failure();
-            if failed_attempts > 1 {
-                self.count_failure();
-            }
+        if self.ledger.circuit_open() {
+            return self.refuse(&call_id, request, "circuit_open");
         }
-        outcome.network_free_retries = u32::from(retried);
-        remember(&self.ledger, &reservation.call_id, &fingerprint, &outcome);
+        let first = match self.attempt(&call_id, request, &caps) {
+            Ok(attempted) => attempted.settle(self, &call_id),
+            // A local refusal of the first attempt is traced like any other refusal.
+            Err(Failure::Stopped(error)) => return self.refuse(&call_id, request, error),
+            // A lost answer keeps its reservation, so the retry reserves from what is left.
+            Err(failure) if failure.retryable() => match self.attempt(&call_id, request, &caps) {
+                Ok(attempted) => {
+                    let mut outcome = attempted.settle(self, &call_id);
+                    outcome.network_free_retries = 1;
+                    outcome.retried = true;
+                    self.remember(&call_id, &fingerprint, &outcome);
+                    return outcome;
+                }
+                Err(Failure::Stopped(error)) => {
+                    self.finish_refused(&call_id, request, &fingerprint, error)
+                }
+                Err(second) => {
+                    let mut outcome = second.outcome(true);
+                    outcome.retried = true;
+                    outcome.network_attempts = self.ledger.network_attempts(&call_id);
+                    self.finish_failed(&call_id, &fingerprint, outcome)
+                }
+            },
+            Err(failure) => {
+                return self.finish_failed(&call_id, &fingerprint, failure.outcome(false));
+            }
+        };
+        self.remember(&call_id, &fingerprint, &first);
+        first
+    }
+
+    /// A local refusal of a claimed call (breaker or budget): traced, no reservation, no network.
+    fn refuse(&self, call_id: &str, request: &Request<'_>, error: &str) -> Outcome {
+        let trace_id = self
+            .ledger
+            .refused(call_id, request.purpose, request.bucket)
+            .ok();
+        Outcome::stopped(error, trace_id)
+    }
+
+    /// A refused retry after a lost first attempt: its own refusal row, consuming the retry.
+    fn finish_refused(
+        &self,
+        call_id: &str,
+        request: &Request<'_>,
+        fingerprint: &str,
+        error: &str,
+    ) -> Outcome {
+        let trace_id = self
+            .ledger
+            .retry_refused(call_id, request.purpose, request.bucket)
+            .ok();
+        let outcome = Outcome::stopped(error, trace_id);
+        self.remember(call_id, fingerprint, &outcome);
         outcome
     }
 
-    /// One network attempt: trace row first, then transport, then parse and validate.
+    fn finish_failed(&self, call_id: &str, fingerprint: &str, outcome: Outcome) -> Outcome {
+        if outcome.trace_id.is_some() {
+            self.remember(call_id, fingerprint, &outcome);
+        }
+        outcome
+    }
+
+    fn remember(&self, call_id: &str, fingerprint: &str, outcome: &Outcome) {
+        let stored = serde_json::to_string(outcome).unwrap_or_default();
+        let trace_id = outcome.trace_id.as_deref().unwrap_or_default();
+        let _ = self
+            .ledger
+            .remember(call_id, fingerprint, trace_id, &stored);
+    }
+
+    /// One network attempt under its own reservation: the durable trace row comes first.
     fn attempt(
         &self,
+        call_id: &str,
         request: &Request<'_>,
-        reservation: &Reservation,
+        caps: &Caps,
     ) -> Result<Attempted, Failure> {
-        let trace_id = self.ledger.begin(reservation, request.purpose);
+        let reservation = self
+            .ledger
+            .reserve_for_call(
+                call_id,
+                request.purpose,
+                request.bucket,
+                estimate_input_tokens(request),
+                u64::from(request.max_output_tokens.max(16)),
+                &self.pricing,
+                caps,
+            )
+            .map_err(|refusal| match refusal {
+                Refusal::ContextWindow { .. } => Failure::Stopped("context_window_exceeded"),
+                Refusal::RetryExhausted => Failure::Stopped("retry_exhausted"),
+                _ => Failure::Stopped("budget_exhausted"),
+            })?;
+        // The gate is re-checked at the boundary, for the reservation's bucket, on every attempt.
+        if let Err(error) = self.approval.check(&reservation.bucket) {
+            return Err(Failure::Stopped(error));
+        }
+        let Ok(trace_id) = self.ledger.begin(&reservation, request.purpose) else {
+            // No durable trace row means the request must not reach the network at all.
+            return Err(Failure::TraceUnavailable);
+        };
         let body = Self::body(request).to_string();
         let key = self.key.clone().unwrap_or_default();
-        let failed = |error: &'static str, outcome: &'static str| Failure {
-            error,
-            outcome,
-            trace_id: trace_id.clone(),
+        let sent = self.transport.send(ENDPOINT, &key, &body);
+        let parsed = match &sent {
+            Ok(response) => Some(read_response(response)),
+            Err(_) => None,
         };
-        match self.transport.send(ENDPOINT, &key, &body) {
-            Err(TransportError::Timeout) => {
-                self.ledger
-                    .finish(&trace_id, "timeout", None, &self.pricing);
-                Err(failed("timeout", "timeout"))
-            }
+        let outcome = match &sent {
+            Err(TransportError::Timeout) => "timeout",
             Err(TransportError::Transport(reason)) => {
-                let _ = self.redactor.apply(&reason);
-                self.ledger
-                    .finish(&trace_id, "unavailable", None, &self.pricing);
-                Err(failed("upstream_unavailable", "unavailable"))
+                let _ = self.redactor.apply(reason);
+                "unavailable"
             }
-            Err(TransportError::Http { status: 429, .. }) => {
-                self.ledger.finish(&trace_id, "error", None, &self.pricing);
-                Err(failed("rate_limited", "error"))
-            }
+            Err(TransportError::Http { status: 429, .. }) => "error",
             Err(TransportError::Http { body, .. }) => {
                 // Never retain the provider error body: it can echo private request text.
-                let _ = self.redactor.apply(&body);
-                self.ledger
-                    .finish(&trace_id, "unavailable", None, &self.pricing);
-                Err(failed("upstream_unavailable", "unavailable"))
+                let _ = self.redactor.apply(body);
+                "unavailable"
             }
-            Ok(response) => match read_response(&response) {
-                Err(usage) => {
-                    self.ledger
-                        .finish(&trace_id, "malformed", usage, &self.pricing);
-                    Err(failed("malformed_output", "malformed"))
-                }
-                Ok((output, usage)) => match validate(&output, &request.schema) {
-                    Err(_) => {
-                        self.ledger
-                            .finish(&trace_id, "malformed", Some(usage), &self.pricing);
-                        Err(failed("malformed_output", "malformed"))
-                    }
-                    Ok(()) => {
-                        self.ledger
-                            .finish(&trace_id, "ok", Some(usage), &self.pricing);
-                        Ok(Attempted { output, trace_id })
-                    }
+            Ok(_) => match &parsed {
+                Some(Ok((output, _))) => match validate(output, &request.schema) {
+                    Ok(()) => "ok",
+                    Err(_) => "malformed",
                 },
+                _ => "malformed",
             },
+        };
+        let (output, usage) = match parsed {
+            Some(Ok((output, usage))) if outcome == "ok" => (Some(output), Some(usage)),
+            Some(Err(usage)) => (None, usage),
+            _ => (None, None),
+        };
+        // The finish is durable or the attempt is not accounted: never use its result.
+        if self
+            .ledger
+            .finish(&trace_id, outcome, usage, &self.pricing)
+            .is_err()
+        {
+            return Err(Failure::TraceUnavailable);
+        }
+        match output {
+            Some(output) => Ok(Attempted { output, trace_id }),
+            None => Err(Failure::Ended(trace_id, outcome)),
         }
     }
-
-    /// Opens after [`BREAKER_THRESHOLD`] failed attempts and closes once the bounded reset has
-    /// elapsed on the ledger clock. The circuit test runs before the call cache, so a stored
-    /// success cannot bypass an open breaker.
-    /// The circuit lives in the ledger, so a new client for the same credential cannot reopen a
-    /// circuit that repeated upstream failures have already opened.
-    fn breaker_refuses(&self) -> bool {
-        self.ledger.circuit_open()
-    }
-
-    fn record_success(&self) {
-        self.ledger.record_success();
-    }
-
-    /// Each network attempt's outcome already updates the circuit inside the ledger's `finish`
-    /// transaction; this is kept as the single seam for any future local failure accounting.
-    fn count_failure(&self) {}
 }
 
 struct Attempted {
@@ -401,16 +470,62 @@ struct Attempted {
 }
 
 impl Attempted {
-    fn success(self, ledger: &Ledger, reservation: &Reservation) -> Outcome {
+    /// A validated answer is handed back only after its durable settlement.
+    fn settle<T: Transport>(self, client: &EmberClient<T>, call_id: &str) -> Outcome {
         Outcome {
             ok: true,
             error: None,
             trace_id: Some(self.trace_id),
             output: Some(self.output),
-            network_attempts: ledger.network_attempts(&reservation.call_id),
+            network_attempts: client.ledger.network_attempts(call_id),
             network_free_retries: 0,
             refused: false,
             replayed: false,
+            retried: false,
+        }
+    }
+}
+
+/// A failed attempt or a local stop, with the error the caller sees.
+enum Failure {
+    Stopped(&'static str),
+    TraceUnavailable,
+    Ended(String, &'static str),
+}
+
+impl Failure {
+    fn retryable(&self) -> bool {
+        matches!(
+            self,
+            Failure::Ended(_, "timeout") | Failure::Ended(_, "unavailable")
+        )
+    }
+
+    fn outcome(self, retried: bool) -> Outcome {
+        let (error, trace_id) = match self {
+            Failure::Stopped(error) => (error.to_owned(), None),
+            Failure::TraceUnavailable => ("trace_unavailable".to_owned(), None),
+            Failure::Ended(trace_id, outcome) => {
+                let error = match outcome {
+                    "timeout" => "timeout",
+                    "unavailable" => "upstream_unavailable",
+                    "error" => "rate_limited",
+                    "malformed" => "malformed_output",
+                    other => other,
+                };
+                (error.to_owned(), Some(trace_id))
+            }
+        };
+        Outcome {
+            ok: false,
+            error: Some(error),
+            trace_id,
+            output: None,
+            network_attempts: 1,
+            network_free_retries: u32::from(retried),
+            refused: false,
+            replayed: false,
+            retried: false,
         }
     }
 }
@@ -422,12 +537,10 @@ impl<T: Transport> DecisionProvider for EmberClient<T> {
         else {
             return Err(outcome);
         };
-        let usage = self
-            .ledger
-            .usage_of(&trace_id)
-            .ok()
-            .flatten()
-            .unwrap_or_default();
+        let usage = match self.ledger.usage_of(&trace_id).ok().flatten() {
+            Some(usage) => usage,
+            None => return Err(Outcome::stopped("trace_unavailable", Some(trace_id))),
+        };
         Ok(Proposal {
             output,
             trace_id,
@@ -436,59 +549,11 @@ impl<T: Transport> DecisionProvider for EmberClient<T> {
     }
 }
 
-struct Failure {
-    error: &'static str,
-    outcome: &'static str,
-    trace_id: String,
-}
-
-impl Failure {
-    /// Only a timeout or an unreachable endpoint is retried. A malformed answer, a rate limit or
-    /// an HTTP error fails this call visibly.
-    fn retryable(&self) -> bool {
-        matches!(self.outcome, "timeout" | "unavailable")
-    }
-
-    fn into_outcome(self, retried: bool) -> Outcome {
-        Outcome {
-            ok: false,
-            error: Some(self.error.to_owned()),
-            trace_id: Some(self.trace_id),
-            output: None,
-            network_attempts: 1,
-            network_free_retries: u32::from(retried),
-            refused: false,
-            replayed: false,
-        }
-    }
-}
-
 /// Extracts the assistant text and usage from a Responses body. A body without output text is
-/// malformed even when its HTTP status was 200.
-/// Stores the outcome under the call's own identity, so a later identical call replays it.
-fn remember(ledger: &Ledger, call_id: &str, fingerprint: &str, outcome: &Outcome) {
-    let _ = ledger.remember(
-        call_id,
-        fingerprint,
-        &serde_json::to_string(outcome).unwrap_or_default(),
-    );
-}
-
+/// malformed even when its HTTP status was 200; a 2xx answer without a complete usage object is
+/// reported as usage-free so its reservation stays outstanding.
 fn read_response(response: &Value) -> Result<(Value, Usage), Option<Usage>> {
-    let usage = response.get("usage").map(|usage| Usage {
-        input_tokens: usage
-            .get("input_tokens")
-            .and_then(Value::as_u64)
-            .unwrap_or(0),
-        cached_input_tokens: usage
-            .pointer("/input_tokens_details/cached_tokens")
-            .and_then(Value::as_u64)
-            .unwrap_or(0),
-        output_tokens: usage
-            .get("output_tokens")
-            .and_then(Value::as_u64)
-            .unwrap_or(0),
-    });
+    let usage = response.get("usage").and_then(complete_usage);
     let text = response
         .get("output")
         .and_then(Value::as_array)
@@ -502,19 +567,45 @@ fn read_response(response: &Value) -> Result<(Value, Usage), Option<Usage>> {
     let Some(text) = text else {
         return Err(usage);
     };
+    // A parsed answer without reported usage keeps its reservation, so its attempt fails closed.
+    let usage = match usage {
+        Some(usage) => usage,
+        None => return Err(None),
+    };
     match serde_json::from_str(text) {
-        Ok(output) => Ok((output, usage.unwrap_or_default())),
-        Err(_) => Err(usage),
+        Ok(output) => Ok((output, usage)),
+        Err(_) => Err(Some(usage)),
     }
 }
 
-/// Checks the JSON Schema subset the client sends: object root with required keys, declared
-/// types, array item types and `additionalProperties: false`. Real output is untrusted input.
-fn validate(value: &Value, schema: &Value) -> Result<(), ()> {
+/// A usage object that reports the two token counts billing depends on. A partial usage object
+/// (say, output tokens only) cannot price the request, so it is not treated as reported usage.
+fn complete_usage(usage: &Value) -> Option<Usage> {
+    let input = usage.get("input_tokens").and_then(Value::as_u64)?;
+    let output = usage.get("output_tokens").and_then(Value::as_u64)?;
+    let cached = usage
+        .pointer("/input_tokens_details/cached_tokens")
+        .and_then(Value::as_u64);
+    Some(Usage {
+        input_tokens: input,
+        cached_input_tokens: cached.unwrap_or(0),
+        output_tokens: output,
+    })
+}
+
+/// Validates the JSON Schema subset the client sends: object root with required keys, declared
+/// types, array item types and bounds, `additionalProperties: false`, and enum members. Provider
+/// output is untrusted input.
+fn validate(value: &Value, schema: &Value) -> Result<(), String> {
+    if let Some(members) = schema.get("enum").and_then(Value::as_array)
+        && !members.contains(value)
+    {
+        return Err("schema_violation: value outside enum".to_owned());
+    }
     match schema.get("type").and_then(Value::as_str) {
         Some("object") => {
             let Value::Object(object) = value else {
-                return Err(());
+                return Err("schema_violation: expected object".to_owned());
             };
             for required in schema
                 .get("required")
@@ -523,14 +614,14 @@ fn validate(value: &Value, schema: &Value) -> Result<(), ()> {
                 .flatten()
             {
                 if !object.contains_key(required.as_str().unwrap_or_default()) {
-                    return Err(());
+                    return Err("schema_violation: missing required key".to_owned());
                 }
             }
             let properties = schema.get("properties").and_then(Value::as_object);
             if schema.get("additionalProperties").and_then(Value::as_bool) == Some(false) {
                 for key in object.keys() {
                     if properties.is_some_and(|properties| !properties.contains_key(key)) {
-                        return Err(());
+                        return Err("schema_violation: unexpected key".to_owned());
                     }
                 }
             }
@@ -543,8 +634,13 @@ fn validate(value: &Value, schema: &Value) -> Result<(), ()> {
         }
         Some("array") => {
             let Value::Array(items) = value else {
-                return Err(());
+                return Err("schema_violation: expected array".to_owned());
             };
+            if let Some(minimum) = schema.get("minItems").and_then(Value::as_u64)
+                && (items.len() as u64) < minimum
+            {
+                return Err("schema_violation: too few items".to_owned());
+            }
             for item in items {
                 if let Some(items_schema) = schema.get("items") {
                     validate(item, items_schema)?;
@@ -552,23 +648,41 @@ fn validate(value: &Value, schema: &Value) -> Result<(), ()> {
             }
             Ok(())
         }
-        Some("string") => value.is_string().then_some(()).ok_or(()),
-        Some("integer") => (value.is_i64() || value.is_u64()).then_some(()).ok_or(()),
-        Some("number") => value.is_number().then_some(()).ok_or(()),
-        Some("boolean") => value.is_boolean().then_some(()).ok_or(()),
+        Some("string") if !value.is_string() => Err("schema_violation: expected string".to_owned()),
+        Some("integer") => match value.as_f64() {
+            Some(number) if number.fract() == 0.0 => within_bounds(schema, number),
+            _ => Err("schema_violation: expected integer".to_owned()),
+        },
+        Some("number") => match value.as_f64() {
+            Some(number) => within_bounds(schema, number),
+            None => Err("schema_violation: expected number".to_owned()),
+        },
+        Some("boolean") if !value.is_boolean() => {
+            Err("schema_violation: expected boolean".to_owned())
+        }
+        Some(kind) if !matches!(kind, "string" | "boolean" | "object" | "array") => {
+            Err(format!("schema_violation: unsupported type {kind}"))
+        }
         _ => Ok(()),
     }
+}
+
+fn within_bounds(schema: &Value, value: f64) -> Result<(), String> {
+    if let Some(minimum) = schema.get("minimum").and_then(Value::as_f64)
+        && value < minimum
+    {
+        return Err("schema_violation: below minimum".to_owned());
+    }
+    if let Some(maximum) = schema.get("maximum").and_then(Value::as_f64)
+        && value > maximum
+    {
+        return Err("schema_violation: above maximum".to_owned());
+    }
+    Ok(())
 }
 
 /// A conservative input bound: UTF-8 bytes of everything sent are never fewer than tokens for
 /// English text and include the schema and instructions overhead.
 fn estimate_input_tokens(request: &Request<'_>) -> u64 {
     (request.input.len() + request.instructions.len() + request.schema.to_string().len()) as u64
-}
-
-#[allow(dead_code)]
-fn now_seconds() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_secs())
 }

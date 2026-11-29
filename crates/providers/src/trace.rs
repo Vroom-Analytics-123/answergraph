@@ -68,7 +68,8 @@ fn row_json(attempt: &Attempt) -> Value {
         "started_at": attempt.started_at,
         "finished_at": attempt.finished_at,
         "outcome": attempt.outcome,
-        "network_attempts": attempt.network_attempts,
+        "attempt": attempt.attempt,
+        "retry": attempt.retry,
         "uncertain": attempt.uncertain_since.is_some(),
         "usage": attempt.usage.map(|usage| json!({
             "input": usage.input_tokens,

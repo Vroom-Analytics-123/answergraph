@@ -114,7 +114,7 @@ fn advance_to(ledger: &Ledger, unix_seconds: u64) {
 
 /// A client whose ledger is opened at the test's current clock.
 fn client_at(path: impl AsRef<Path>, script: Arc<Script>) -> EmberClient<Arc<Script>> {
-    EmberClient::new(script, current_clock_ledger(path), pricing(), "fake-key")
+    EmberClient::scripted(script, current_clock_ledger(path), pricing(), "fake-key")
 }
 
 /// Opens the trace and, when the test has set one, its clock too (tests run single-threaded).
@@ -218,8 +218,9 @@ fn malformed_json_is_retried_once_and_a_schema_violation_counts_as_malformed() {
             .collect::<Vec<_>>(),
         ["malformed", "malformed"]
     );
-    // 2 x (1,000 input - 400 cached) x $0.10/M + 2 x 400 cached x $0.004/M + 2 x 50 output x $0.50/M.
-    assert_eq!(ledger.totals().spent().to_string(), "0.000174");
+    // One malformed answer is priced from its reported usage, with no paid retry:
+    // (1,000 input - 400 cached) x $0.10/M + 400 cached x $0.004/M + 50 output x $0.50/M.
+    assert_eq!(ledger.totals().spent().to_string(), "0.000087");
 }
 
 #[test]
@@ -297,7 +298,14 @@ fn a_call_without_live_approval_fails_before_reaching_the_transport() {
         std::env::set_var("EMBER_MODE", "live");
         std::env::remove_var("ALLOW_LIVE_EMBER");
     }
-    let refused = client_at(&path, Arc::clone(&script)).send(&request("1.00", "live-1"));
+    // The gate is the network boundary: a live client must not reach a transport it may not use.
+    let live = EmberClient::live(
+        Arc::clone(&script),
+        current_clock_ledger(&path),
+        pricing(),
+        "fake-key",
+    );
+    let refused = live.send(&request("1.00", "live-1"));
     unsafe {
         match &mode_before {
             Some(value) => std::env::set_var("EMBER_MODE", value),
@@ -308,7 +316,7 @@ fn a_call_without_live_approval_fails_before_reaching_the_transport() {
         }
     }
 
-    assert_eq!(refused.error.as_deref(), Some("live_not_approved"));
+    assert_eq!(refused.error.as_deref(), Some("approval_required"));
     assert!(
         refused.refused && refused.trace_id.is_none(),
         "nothing was attempted or traced"
@@ -375,7 +383,10 @@ fn retrying_the_same_call_reuses_its_trace_items_without_new_spend() {
     let trace = first.trace_id.clone();
     assert!(trace.is_some());
     let second = client_at(&path, Arc::clone(&script)).send(&request("1.00", "idem-1"));
-    assert_eq!(second.trace_id, trace, "the replay points at the one real trace row");
+    assert_eq!(
+        second.trace_id, trace,
+        "the replay points at the one real trace row"
+    );
 
     assert!(first.ok && second.ok);
     assert!(second.replayed, "the caller gets the original result");
@@ -388,28 +399,40 @@ fn retrying_the_same_call_reuses_its_trace_items_without_new_spend() {
 fn a_retry_that_cannot_be_reserved_fails_visibly_without_a_second_attempt() {
     let (_dir, path) = temp_trace();
     let ledger = open(&path, 1_767_000_000);
-    // Each attempt reserves its own worst case from the same estimate: here $0.001044 for the
-    // request's input bound and output allowance. The first timeout keeps that whole reservation
-    // (billing is uncertain), so the retry must reserve from what is left and never go unguarded.
-    let script = replies(vec![Reply::Timeout, Reply::Timeout, Reply::Timeout]);
-    let outcome = client_at(&path, Arc::clone(&script)).send(&request("0.000001", "tight-1"));
+    // Each attempt reserves its own worst case: with this request's ~424-byte body, 1,000 output
+    // tokens and $0.50/M output, one attempt is $0.000542 and two are $0.001084. A cap of $0.001000
+    // fits the first attempt and not the retry, and the timeout keeps its whole reservation, so the
+    // retry must be refused rather than go unguarded.
+    let script = replies(vec![Reply::Timeout, Reply::Timeout]);
+    let outcome = client_at(&path, Arc::clone(&script)).send(&request("0.001000", "tight-1"));
+    assert_eq!(
+        outcome.error.as_deref(),
+        Some("budget_exhausted"),
+        "{outcome:?}"
+    );
+    assert_eq!(calls(&script), 1, "the retry never reaches the transport");
+    assert_eq!(
+        outcome.network_free_retries, 0,
+        "the retry was refused, not attempted"
+    );
+    let rows = ledger.rows().unwrap();
+    assert_eq!(rows.len(), 2, "the timeout and the refusal are both traced");
+    assert_eq!(rows[0].outcome, "timeout");
     assert!(
-        outcome.error.is_some(),
-        "the first budget refusal is visible"
+        rows[0].uncertain_since.is_some(),
+        "its reservation still stands"
     );
     assert_eq!(
-        calls(&script),
-        0,
-        "a call that cannot reserve anything never reaches the transport"
+        (
+            rows[1].outcome.as_str(),
+            rows[1].attempt,
+            rows[1].network_attempts
+        ),
+        ("refused", 2, 0)
     );
-    assert!(outcome.refused);
-    assert!(
-        ledger
-            .rows()
-            .unwrap()
-            .iter()
-            .all(|row| row.network_attempts == 0)
-    );
+    // The refused retry is a finished call, so an identical later call replays it without spend.
+    let replay = client_at(&path, Arc::clone(&script)).send(&request("0.001000", "tight-1"));
+    assert!(replay.replayed && !replay.ok, "{replay:?}");
 }
 
 #[test]
@@ -465,7 +488,11 @@ fn an_unwritable_trace_row_stops_the_request_before_transport() {
     blocker.block_attempt_inserts_at(&path).unwrap();
     let script = replies(vec![Reply::Ok(success())]);
     let outcome = client_at(&path, Arc::clone(&script)).send(&request("1.00", "blocked-trace"));
-    assert_eq!(calls(&script), 0, "no request without a durable trace row: {outcome:?}");
+    assert_eq!(
+        calls(&script),
+        0,
+        "no request without a durable trace row: {outcome:?}"
+    );
     assert_eq!(outcome.error.as_deref(), Some("trace_unavailable"));
     assert_eq!(outcome.network_attempts, 0);
     assert!(ledger.rows().unwrap().iter().all(|row| row.outcome != "ok"));
@@ -479,11 +506,21 @@ fn two_clients_on_one_trace_keep_distinct_immutable_trace_rows() {
     let first_outcome = client_at(&path, Arc::clone(&first_script)).send(&request("1.00", "row-a"));
     let second = open(&path, 1_767_000_000);
     let second_script = replies(vec![Reply::Ok(text_response("{\"facts\":[\"b\"]}"))]);
-    let second_outcome = client_at(&path, Arc::clone(&second_script)).send(&request("1.00", "row-b"));
-    assert!(first_outcome.ok && second_outcome.ok, "{first_outcome:?} {second_outcome:?}");
-    assert_ne!(first_outcome.trace_id, second_outcome.trace_id, "each attempt owns a unique trace id");
+    let second_outcome =
+        client_at(&path, Arc::clone(&second_script)).send(&request("1.00", "row-b"));
+    assert!(
+        first_outcome.ok && second_outcome.ok,
+        "{first_outcome:?} {second_outcome:?}"
+    );
+    assert_ne!(
+        first_outcome.trace_id, second_outcome.trace_id,
+        "each attempt owns a unique trace id"
+    );
     let rows = second.rows().unwrap();
-    let first_row = rows.iter().find(|row| Some(&row.trace_id) == first_outcome.trace_id.as_ref()).expect("the first row");
+    let first_row = rows
+        .iter()
+        .find(|row| Some(&row.trace_id) == first_outcome.trace_id.as_ref())
+        .expect("the first row");
     assert_eq!(
         first_row.usage,
         Some(Usage {
