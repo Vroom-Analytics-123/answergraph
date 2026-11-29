@@ -5,7 +5,7 @@
     "scripts/run-suite.ts",
     "cargo"
   ],
-  "notes": "The [red] commit adds the answergraph-extract crate (workspace member, Cargo.toml, an empty lib.rs), the extract and injection tests with their SYNTHETIC fixture, and a workspace dependency change that publishes answergraph-providers' Micros amount for the gated live test's ceiling assertion. Nothing implements the worker yet, so every declared case fails at an E0432 unresolved import of answergraph_extract::extract in its own file; the remaining diagnostics in those files are the declared ones (the missing NOW constant and named `observed` helper, the Harness::provider helper on this crate's own test support, and the core's schemars-derived answergraph_core::extraction schema). The live case in extract_live.rs is declared ignored and is not part of the red/green loop.",
+  "notes": "The [red] commit adds the answergraph-extract crate (workspace member, an empty lib.rs), the extract and injection tests with their SYNTHETIC fixture, and publishes answergraph-providers' Micros amount for the gated live test. Nothing implements the worker yet, so every declared case fails on the single missing public API: an E0432 unresolved import of answergraph_extract::extract in its own file. This is the repaired red f082461, not the original unpublished 6848ec4 (preserved on branch story/2.4-red-original): the original scaffold's own defects were fixed, not re-declared as missing product APIs — the support harness had no Harness::provider helper (it now returns the client as &dyn DecisionProvider), main.rs read an undeclared NOW constant instead of its injected-time now!() macro, a local `observed` binding shadowed the observed() helper (renamed facts_observed), an unused Reply import was dropped, and the live target declared a nonexistent answergraph_core::vocabulary::Micros path (the type is re-exported from answergraph_providers::spend_guard). Each integration target was compiled separately at the repaired red, the ignored live target included, and all three report only E0432 answergraph_extract::extract. The ignored live case is not a declared case: ignored is not a pass, so it stays out of this list and out of the red/green loop. Its target is compiled separately at the repaired red (E0432 only) and at head (compiles, runs ignored); the verifier only checks the green packages' targets, so this costs nothing. Before head, the fixture gained the burst sentence the first case expects, and test expectations changed where the worker's contract settled them (see the feat commit message). A cold `cargo test --workspace` may stop after whichever integration target fails first (`extract_live.rs`, `injection.rs` or `main.rs`); each of those targets reports only E0432 answergraph_extract::extract at the repaired red, so the declared diagnostics list all three files and the verifier compiles any unreached declared target separately. A cold `cargo test --workspace` stops after whichever integration target fails first (`extract_live.rs`, `injection.rs` or `main.rs`); each target reports only E0432 answergraph_extract::extract at the repaired red, and the verifier compiles any unreached declared target separately.",
   "cases": [
     {
       "suite": "cargo",
@@ -19,22 +19,6 @@
           {
             "code": "E0432",
             "api": "answergraph_extract::extract"
-          },
-          {
-            "code": "E0425",
-            "api": "NOW"
-          },
-          {
-            "code": "E0618",
-            "api": "observed"
-          },
-          {
-            "code": "E0599",
-            "api": "Harness::provider"
-          },
-          {
-            "code": "E0433",
-            "api": "answergraph_core::extraction"
           }
         ]
       }
@@ -51,22 +35,6 @@
           {
             "code": "E0432",
             "api": "answergraph_extract::extract"
-          },
-          {
-            "code": "E0425",
-            "api": "NOW"
-          },
-          {
-            "code": "E0618",
-            "api": "observed"
-          },
-          {
-            "code": "E0599",
-            "api": "Harness::provider"
-          },
-          {
-            "code": "E0433",
-            "api": "answergraph_core::extraction"
           }
         ]
       }
@@ -83,22 +51,6 @@
           {
             "code": "E0432",
             "api": "answergraph_extract::extract"
-          },
-          {
-            "code": "E0425",
-            "api": "NOW"
-          },
-          {
-            "code": "E0618",
-            "api": "observed"
-          },
-          {
-            "code": "E0599",
-            "api": "Harness::provider"
-          },
-          {
-            "code": "E0433",
-            "api": "answergraph_core::extraction"
           }
         ]
       }
@@ -115,22 +67,6 @@
           {
             "code": "E0432",
             "api": "answergraph_extract::extract"
-          },
-          {
-            "code": "E0425",
-            "api": "NOW"
-          },
-          {
-            "code": "E0618",
-            "api": "observed"
-          },
-          {
-            "code": "E0599",
-            "api": "Harness::provider"
-          },
-          {
-            "code": "E0433",
-            "api": "answergraph_core::extraction"
           }
         ]
       }
@@ -147,22 +83,6 @@
           {
             "code": "E0432",
             "api": "answergraph_extract::extract"
-          },
-          {
-            "code": "E0425",
-            "api": "NOW"
-          },
-          {
-            "code": "E0618",
-            "api": "observed"
-          },
-          {
-            "code": "E0599",
-            "api": "Harness::provider"
-          },
-          {
-            "code": "E0433",
-            "api": "answergraph_core::extraction"
           }
         ]
       }
@@ -179,22 +99,6 @@
           {
             "code": "E0432",
             "api": "answergraph_extract::extract"
-          },
-          {
-            "code": "E0425",
-            "api": "NOW"
-          },
-          {
-            "code": "E0618",
-            "api": "observed"
-          },
-          {
-            "code": "E0599",
-            "api": "Harness::provider"
-          },
-          {
-            "code": "E0433",
-            "api": "answergraph_core::extraction"
           }
         ]
       }
@@ -211,22 +115,6 @@
           {
             "code": "E0432",
             "api": "answergraph_extract::extract"
-          },
-          {
-            "code": "E0425",
-            "api": "NOW"
-          },
-          {
-            "code": "E0618",
-            "api": "observed"
-          },
-          {
-            "code": "E0599",
-            "api": "Harness::provider"
-          },
-          {
-            "code": "E0433",
-            "api": "answergraph_core::extraction"
           }
         ]
       }
@@ -243,22 +131,6 @@
           {
             "code": "E0432",
             "api": "answergraph_extract::extract"
-          },
-          {
-            "code": "E0425",
-            "api": "NOW"
-          },
-          {
-            "code": "E0618",
-            "api": "observed"
-          },
-          {
-            "code": "E0599",
-            "api": "Harness::provider"
-          },
-          {
-            "code": "E0433",
-            "api": "answergraph_core::extraction"
           }
         ]
       }
@@ -275,22 +147,6 @@
           {
             "code": "E0432",
             "api": "answergraph_extract::extract"
-          },
-          {
-            "code": "E0425",
-            "api": "NOW"
-          },
-          {
-            "code": "E0618",
-            "api": "observed"
-          },
-          {
-            "code": "E0599",
-            "api": "Harness::provider"
-          },
-          {
-            "code": "E0433",
-            "api": "answergraph_core::extraction"
           }
         ]
       }
@@ -307,22 +163,6 @@
           {
             "code": "E0432",
             "api": "answergraph_extract::extract"
-          },
-          {
-            "code": "E0425",
-            "api": "NOW"
-          },
-          {
-            "code": "E0618",
-            "api": "observed"
-          },
-          {
-            "code": "E0599",
-            "api": "Harness::provider"
-          },
-          {
-            "code": "E0433",
-            "api": "answergraph_core::extraction"
           }
         ]
       }
@@ -339,22 +179,6 @@
           {
             "code": "E0432",
             "api": "answergraph_extract::extract"
-          },
-          {
-            "code": "E0425",
-            "api": "NOW"
-          },
-          {
-            "code": "E0618",
-            "api": "observed"
-          },
-          {
-            "code": "E0599",
-            "api": "Harness::provider"
-          },
-          {
-            "code": "E0433",
-            "api": "answergraph_core::extraction"
           }
         ]
       }
@@ -371,38 +195,10 @@
           {
             "code": "E0432",
             "api": "answergraph_extract::extract"
-          },
-          {
-            "code": "E0599",
-            "api": "Harness::provider"
-          },
-          {
-            "code": "E0433",
-            "api": "answergraph_core::extraction"
-          }
-        ]
-      }
-    },
-    {
-      "suite": "cargo",
-      "file": "crates/extract/tests/extract_live.rs",
-      "name": "live_extracts_supported_missing_predicates_from_permitted_evidence_within_its_reservation",
-      "ignored": true,
-      "failure": {
-        "kind": "missing-api",
-        "code": "E0432",
-        "api": "answergraph_extract::extract",
-        "diagnostics": [
-          {
-            "code": "E0432",
-            "api": "answergraph_extract::extract"
-          },
-          {
-            "code": "E0433",
-            "api": "answergraph_core::vocabulary"
           }
         ]
       }
     }
-  ]
+  ],
+  "red": "f082461d06688bee6c3b217e96786f6e0832b9d6"
 }
