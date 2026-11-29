@@ -162,6 +162,8 @@ impl Fold {
                         "predicate": payload["predicate"],
                         "value": payload["value"],
                         "unit": payload.get("unit").cloned().unwrap_or(Value::Null),
+                        // Qualifiers are part of what an assertion selects; a revert must restore them.
+                        "qualifiers": payload.get("qualifiers").cloned().unwrap_or_else(|| json!({})),
                         "seq": event.seq,
                     }),
                 );
@@ -534,17 +536,10 @@ impl EventStore {
         .hash)
     }
 
-    #[doc(hidden)]
-    pub fn debug_online_snapshot(&self) -> Value {
-        self.read(fold_from_tables)
-            .map(|fold| fold.snapshot())
-            .unwrap()
-    }
-
     pub fn selected_assertion(&self, key: &str) -> Result<Value, StoreError> {
         self.read(|connection| {
             connection.query_row(
-                "SELECT a.claim_id, a.state, c.subject, c.predicate, a.value, c.unit FROM assertions a JOIN claims c USING (claim_id) WHERE a.assertion_key = ?1",
+                "SELECT a.claim_id, a.state, c.subject, c.predicate, a.value, c.unit, a.qualifiers FROM assertions a JOIN claims c USING (claim_id) WHERE a.assertion_key = ?1",
                 [key],
                 |row| {
                     Ok(json!({
@@ -554,6 +549,7 @@ impl EventStore {
                         "predicate": row.get::<_, String>(3)?,
                         "value": parse_text_json(row.get::<_, String>(4)?)?,
                         "unit": row.get::<_, Option<String>>(5)?,
+                        "qualifiers": parse_text_json(row.get::<_, String>(6)?)?,
                     }))
                 },
             )
@@ -701,7 +697,7 @@ impl EventStore {
                     envelope.seq
                 )));
             }
-            let (command, position) = envelope.id.split_once('#').ok_or_else(|| {
+            let (command, position) = envelope.id.rsplit_once('#').ok_or_else(|| {
                 StoreError(format!(
                     "line {line}: id {:?} is not <command>#<position>",
                     envelope.id
@@ -751,7 +747,7 @@ impl EventStore {
         store.transaction(|tx| {
             let mut by_command = std::collections::BTreeMap::<&str, Vec<&Envelope>>::new();
             for envelope in &envelopes {
-                by_command.entry(envelope.id.split_once('#').map_or("", |(command, _)| command)).or_default().push(envelope);
+                by_command.entry(envelope.id.rsplit_once('#').map_or("", |(command, _)| command)).or_default().push(envelope);
             }
             for (command, batch) in by_command {
                 let first = batch[0];
@@ -930,6 +926,29 @@ fn append_command(
         };
         return Ok(Err(outcome));
     }
+    // An observation is immutable: a claim id may be written once, ever, including inside one batch.
+    let mut observed = std::collections::BTreeSet::new();
+    for (index, event) in events.iter().enumerate() {
+        if event.event_type() != "claim_observed" {
+            continue;
+        }
+        let Some(claim_id) = event.payload().get("claim_id").and_then(Value::as_str) else {
+            continue;
+        };
+        let stored: bool = tx.query_row(
+            "SELECT EXISTS (SELECT 1 FROM claims WHERE claim_id = ?1)",
+            [claim_id],
+            |row| row.get(0),
+        )?;
+        if stored || !observed.insert(claim_id.to_owned()) {
+            return Ok(Err(AppendError::Schema {
+                index,
+                message: format!(
+                    "\"claim_id\" {claim_id:?} is already observed; observations are immutable"
+                ),
+            }));
+        }
+    }
     let actual = stream_rev(tx, stream)?;
     if actual != expected {
         return Ok(Err(AppendError::Conflict {
@@ -1046,8 +1065,16 @@ fn lock_projections(connection: &Connection) -> rusqlite::Result<()> {
     }
     for (claim_id, claim) in &fold.claims {
         connection.execute(
-            "INSERT INTO claims (claim_id, subject, predicate, value, unit, seq) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-            params![claim_id, claim["subject"].as_str(), claim["predicate"].as_str(), claim["value"].to_string(), claim["unit"].as_str(), claim["seq"].as_i64()],
+            "INSERT INTO claims (claim_id, subject, predicate, value, unit, qualifiers, seq) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![
+                claim_id,
+                claim["subject"].as_str(),
+                claim["predicate"].as_str(),
+                claim["value"].to_string(),
+                claim["unit"].as_str(),
+                claim["qualifiers"].to_string(),
+                claim["seq"].as_i64()
+            ],
         )?;
     }
     for (key, assertion) in &fold.assertions {
@@ -1088,8 +1115,8 @@ fn fold_from_tables(connection: &Connection) -> rusqlite::Result<Fold> {
             fold.apply(&event);
         }
     }
-    let mut claims =
-        connection.prepare("SELECT claim_id, subject, predicate, value, unit FROM claims")?;
+    let mut claims = connection
+        .prepare("SELECT claim_id, subject, predicate, value, unit, qualifiers FROM claims")?;
     for row in claims.query_map([], |row| {
         Ok((
             row.get::<_, String>(0)?,
@@ -1097,14 +1124,16 @@ fn fold_from_tables(connection: &Connection) -> rusqlite::Result<Fold> {
             row.get::<_, String>(2)?,
             row.get::<_, String>(3)?,
             row.get::<_, Option<String>>(4)?,
+            row.get::<_, String>(5)?,
         ))
     })? {
-        let (claim_id, subject, predicate, value, unit) = row?;
+        let (claim_id, subject, predicate, value, unit, qualifiers) = row?;
         // Stored as JSON text; parsing it back keeps the row and the fold identical.
         let value = parse_text_json(value)?;
+        let qualifiers = parse_text_json(qualifiers)?;
         fold.claims.insert(
             claim_id,
-            json!({ "subject": subject, "predicate": predicate, "value": value, "unit": unit }),
+            json!({ "subject": subject, "predicate": predicate, "value": value, "unit": unit, "qualifiers": qualifiers }),
         );
     }
     let mut assertions =

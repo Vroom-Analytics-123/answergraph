@@ -17,7 +17,7 @@ fn claims(store: &EventStore) -> BTreeMap<String, Value> {
         .filter(|event| event.event_type == "claim_observed")
     {
         let key = event.payload["claim_id"].as_str().unwrap().to_owned();
-        claims.insert(key, json!({ "subject": event.payload["subject"], "predicate": event.payload["predicate"], "value": event.payload["value"], "unit": event.payload.get("unit").cloned().unwrap_or(Value::Null) }));
+        claims.insert(key, json!({ "subject": event.payload["subject"], "predicate": event.payload["predicate"], "value": event.payload["value"], "unit": event.payload.get("unit").cloned().unwrap_or(Value::Null), "qualifiers": event.payload.get("qualifiers").cloned().unwrap_or_else(|| json!({})) }));
     }
     claims
 }
@@ -93,13 +93,14 @@ fn write_scripted(store: &EventStore) {
         .iter()
         .enumerate()
     {
+        // Four distinct observations of one predicate; each assertion key selects one of them.
         store
             .append(
-                "claims/claim/c1",
-                Some(index as i64),
+                &format!("claims/claim/obs-{index}"),
+                Some(0),
                 vec![NewEvent::new(
                     "claim_observed",
-                    json!({ "claim_id": "c1", "subject": subject, "predicate": "battery_life_hours", "value": 10 + index, "unit": "h", "assertion": { "key": subject, "state": "sourced" } }),
+                    json!({ "claim_id": format!("obs-{index}"), "subject": subject, "predicate": "battery_life_hours", "value": 10 + index, "unit": "h", "assertion": { "key": subject, "state": "sourced" } }),
                 )],
                 &format!("obs-{index}"),
             )
@@ -130,8 +131,8 @@ fn replay_applies_the_same_fold_that_produced_the_recorded_hash_and_the_jsonl_wr
         0,
         "a revocation settles its award to zero"
     );
-    // Four observations of one claim id are one immutable observation; four assertion keys are four selections.
-    assert_eq!(claims(&store).len(), 1);
+    // Four distinct immutable observations; four assertion keys are four selections.
+    assert_eq!(claims(&store).len(), 4);
     assert_eq!(assertions(&store).len(), 4);
     assert_eq!(assertions(&store)["camera-a"]["value"], 10);
     let expected = expected(&store);
@@ -144,8 +145,7 @@ fn replay_applies_the_same_fold_that_produced_the_recorded_hash_and_the_jsonl_wr
     assert_eq!(
         store.projection_hash().unwrap(),
         hash_json(&expected),
-        "the online projection contradicts the events\nactual {}",
-        store.debug_online_snapshot()
+        "the online projection contradicts the events"
     );
 
     let copy = directory.path().join("copy.db");
@@ -161,11 +161,11 @@ fn replay_applies_the_same_fold_that_produced_the_recorded_hash_and_the_jsonl_wr
         hash_json(&expected)
     );
     assert_eq!(restored.dump_jsonl().unwrap(), store.dump_jsonl().unwrap());
-    // claim_count counts selected assertions whose claim exists: four keys, one claim id.
+    // claim_count counts stored observations: four.
     assert_eq!(
         restored.claim_count().unwrap(),
-        1,
-        "four observations share one claim id"
+        4,
+        "four stored observations"
     );
     // A restored store keeps appending after the watermark with the same identities.
     let appended = restored
