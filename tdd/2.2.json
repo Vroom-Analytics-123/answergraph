@@ -1,140 +1,232 @@
 {
   "base": "673611e7cfea4f4579517d077e4feed3786100d0",
   "red": "de7251b4f3eb83cf9a36e2e880b0ec3cc45e5592",
-  "command": ["node", "scripts/run-suite.ts", "cargo"],
-  "notes": "offers.rs imports three missing modules at red; its duplicate case covers the third diagnostic because red-check matches diagnostics by file, code and message, not by case name.",
+  "command": [
+    "node",
+    "scripts/run-suite.ts",
+    "cargo"
+  ],
+  "notes": "offers.rs imports three missing modules at red; its duplicate case covers the third diagnostic because red-check matches diagnostics by file, code and message, not by case name. The preserved red commit predates the filtered runner, so the replay stays unfiltered and red-check reads cargo.json.",
   "cases": [
     {
       "suite": "cargo",
       "file": "crates/core/tests/fact_schema.rs",
       "name": "accepts_the_source_3_1_example_facts",
-      "failure": { "kind": "missing-api", "code": "E0432", "api": "answergraph_core::fact_schema" }
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_core::fact_schema"
+      }
     },
     {
       "suite": "cargo",
       "file": "crates/core/tests/fact_schema.rs",
       "name": "the_generated_schema_closes_the_camera_predicate_vocabulary",
-      "failure": { "kind": "missing-api", "code": "E0432", "api": "answergraph_core::fact_schema" }
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_core::fact_schema"
+      }
     },
     {
       "suite": "cargo",
       "file": "crates/core/tests/fact_schema.rs",
       "name": "rejects_an_unknown_predicate",
-      "failure": { "kind": "missing-api", "code": "E0432", "api": "answergraph_core::fact_schema" }
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_core::fact_schema"
+      }
     },
     {
       "suite": "cargo",
       "file": "crates/core/tests/fact_schema.rs",
       "name": "rejects_a_compound_value",
-      "failure": { "kind": "missing-api", "code": "E0432", "api": "answergraph_core::fact_schema" }
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_core::fact_schema"
+      }
     },
     {
       "suite": "cargo",
       "file": "crates/core/tests/fact_schema.rs",
       "name": "rejects_an_array_value",
-      "failure": { "kind": "missing-api", "code": "E0432", "api": "answergraph_core::fact_schema" }
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_core::fact_schema"
+      }
     },
     {
       "suite": "cargo",
       "file": "crates/core/tests/fact_schema.rs",
       "name": "accepts_an_evidence_edge_and_a_selected_assertion",
-      "failure": { "kind": "missing-api", "code": "E0432", "api": "answergraph_core::vocabulary" }
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_core::vocabulary"
+      }
     },
     {
       "suite": "cargo",
       "file": "crates/core/tests/normalize.rs",
       "name": "converts_imperial_mass_and_length_to_canonical_units",
-      "failure": { "kind": "missing-api", "code": "E0432", "api": "answergraph_core::normalize" }
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_core::normalize"
+      }
     },
     {
       "suite": "cargo",
       "file": "crates/core/tests/normalize.rs",
       "name": "rounds_to_the_predicates_declared_precision",
-      "failure": { "kind": "missing-api", "code": "E0432", "api": "answergraph_core::normalize" }
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_core::normalize"
+      }
     },
     {
       "suite": "cargo",
       "file": "crates/core/tests/normalize.rs",
       "name": "rejects_a_unit_from_another_dimension",
-      "failure": { "kind": "missing-api", "code": "E0432", "api": "answergraph_core::normalize" }
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_core::normalize"
+      }
     },
     {
       "suite": "cargo",
       "file": "crates/core/tests/normalize.rs",
       "name": "currency_text_and_numeric_money_normalize_identically",
-      "failure": { "kind": "missing-api", "code": "E0432", "api": "answergraph_core::normalize" }
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_core::normalize"
+      }
     },
     {
       "suite": "cargo",
       "file": "crates/core/tests/normalize.rs",
       "name": "qualifier_scope_separates_with_and_without_battery_weights",
-      "failure": { "kind": "missing-api", "code": "E0432", "api": "answergraph_core::fact_schema" }
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_core::fact_schema"
+      }
     },
     {
       "suite": "cargo",
       "file": "crates/core/tests/normalize.rs",
       "name": "equivalent_units_share_an_identity",
-      "failure": { "kind": "missing-api", "code": "E0432", "api": "answergraph_core::vocabulary" }
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_core::vocabulary"
+      }
     },
     {
       "suite": "cargo",
       "file": "crates/core/tests/normalize.rs",
       "name": "mass_conversion_round_trips_within_the_weight_precision",
-      "failure": { "kind": "missing-api", "code": "E0432", "api": "answergraph_core::normalize" }
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_core::normalize"
+      }
     },
     {
       "suite": "cargo",
       "file": "crates/core/tests/normalize.rs",
       "name": "length_conversion_round_trips_within_the_dimension_precision",
-      "failure": { "kind": "missing-api", "code": "E0432", "api": "answergraph_core::normalize" }
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_core::normalize"
+      }
     },
     {
       "suite": "cargo",
       "file": "crates/core/tests/normalize.rs",
       "name": "rounding_stays_within_half_the_predicate_precision",
-      "failure": { "kind": "missing-api", "code": "E0432", "api": "answergraph_core::normalize" }
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_core::normalize"
+      }
     },
     {
       "suite": "cargo",
       "file": "crates/core/tests/normalize.rs",
       "name": "distinct_variants_values_and_qualifiers_never_share_an_identity",
-      "failure": { "kind": "missing-api", "code": "E0432", "api": "answergraph_core::fact_schema" }
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_core::fact_schema"
+      }
     },
     {
       "suite": "cargo",
       "file": "crates/core/tests/offers.rs",
       "name": "identical_prices_at_different_retailers_times_or_conditions_stay_distinct",
-      "failure": { "kind": "missing-api", "code": "E0432", "api": "answergraph_core::offers" }
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_core::offers"
+      }
     },
     {
       "suite": "cargo",
       "file": "crates/core/tests/offers.rs",
       "name": "currency_conversion_never_rewrites_original_evidence",
-      "failure": { "kind": "missing-api", "code": "E0432", "api": "answergraph_core::normalize" }
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_core::normalize"
+      }
     },
     {
       "suite": "cargo",
       "file": "crates/core/tests/offers.rs",
       "name": "identical_prices_at_different_retailers_times_or_conditions_stay_distinct",
-      "failure": { "kind": "missing-api", "code": "E0432", "api": "answergraph_core::vocabulary" }
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_core::vocabulary"
+      }
     },
     {
       "suite": "cargo",
       "file": "crates/core/tests/vocabulary.rs",
       "name": "offers_expire_on_the_price_horizon_while_weight_uses_the_product_lifetime",
-      "failure": { "kind": "missing-api", "code": "E0432", "api": "answergraph_core::offers" }
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_core::offers"
+      }
     },
     {
       "suite": "cargo",
       "file": "crates/core/tests/vocabulary.rs",
       "name": "variant_ids_are_stable_and_never_merge_similar_configurations",
-      "failure": { "kind": "missing-api", "code": "E0432", "api": "answergraph_core::vocabulary" }
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_core::vocabulary"
+      }
     },
     {
       "suite": "cargo",
       "file": "crates/core/tests/vocabulary.rs",
       "name": "the_camera_vocabulary_declares_canonical_units_and_precision",
-      "failure": { "kind": "missing-api", "code": "E0432", "api": "answergraph_core::normalize" }
+      "failure": {
+        "kind": "missing-api",
+        "code": "E0432",
+        "api": "answergraph_core::normalize"
+      }
     }
   ]
 }
