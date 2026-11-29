@@ -53,6 +53,42 @@ function normalizeFile(file: string, checkout: string, packageDir: string): stri
   return path.startsWith('crates/') ? path : `${packageDir}/${path}`;
 }
 
+/** A case failed by its own assertion, not by an unrelated panic or an infrastructure error. */
+export function assertionFailure(kind: string, body: string): boolean {
+  return kind === 'assertion' && /assertion[^\n]*failed|assert_eq|assert_ne|panicked at/.test(body) && !/unrelated|ENOENT|ENOTFOUND/.test(body);
+}
+
+/**
+ * A declared `cargo` command that names one package (`cargo test -p <package> ...`) is replayed
+ * directly: its exit status and the declared cases' own results are checked, and no report file is
+ * required, because a package's tests may share one target that the report runner cannot split.
+ */
+export function packageReplay(command: string[]): { package: string; args: string[] } | null {
+  if (command[0] !== 'cargo' || command[1] !== 'test' || command[2] !== '-p' || !command[3]) return null;
+  if (!/^[a-z0-9-]+$/.test(command[3])) throw new Error(`Not a package name: ${command[3]}`);
+  return { package: command[3], args: command.slice(4) };
+}
+
+function replayPackage(story: string, checkout: string, red: string, replay: { package: string; args: string[] }, cases: any[], headTests: TestCase[]): { summary: string; run: unknown } {
+  const command = ['test', '-p', replay.package, '--offline', '--', '--test-threads=1', ...replay.args];
+  const result = spawnSync('cargo', command, { cwd: checkout, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, timeout: 300_000, env: { ...process.env, EMBER_MODE: 'fake', ALLOW_LIVE_EMBER: '0' } });
+  if (result.error || result.status === null) throw new Error(`Package replay infrastructure failure: ${result.error?.message ?? result.signal}`);
+  const output = (result.stdout ?? '') + (result.stderr ?? '');
+  writeFileSync(`.reports/${story}/replay.txt`, output);
+  if (result.status === 0) throw new Error(`Package ${replay.package} already passes at red ${red}.`);
+  const status = new Map([...output.matchAll(/^test (.+) \.\.\. (ok|FAILED|ignored)/gm)].map(match => [match[1], match[2]]));
+  for (const declared of cases) {
+    if (status.get(declared.name) !== 'FAILED') throw new Error(`Declared case did not fail at red: ${declared.name}`);
+    const head = headTests.find(test => test.file === declared.file && test.name === declared.name);
+    if (!head || head.status !== 'passed') throw new Error(`Declared case is not passed at head: ${declared.name}`);
+    // The failure must be its own: a case that only vanished because the target did not build is
+    // not a passing case, so a case present at red must fail by assertion.
+    const body = output.split(`---- ${declared.name} stdout ----`)[1]?.split(/\n---- .* stdout ----|\nfailures:\n/)[0] ?? '';
+    if (!assertionFailure(declared.failure.kind, body)) throw new Error(`Declared case did not fail by its assertion: ${declared.name}\n${body}`);
+  }
+  return { summary: `Package ${replay.package}: exit ${result.status}, ${status.size} cases; ${cases.length} declared cases failed and pass at head.`, run: { package: replay.package, command: `cargo ${command.join(' ')}`, exitCode: result.status, sha: red } };
+}
+
 export function checkRed(story: string) {
   if (!/^\d+\.\d+$/.test(story)) throw new Error('Usage: pnpm red:check <story>');
   const manifest = readJson(`.tdd/${story}.json`);
@@ -74,6 +110,8 @@ export function checkRed(story: string) {
   if (!git('show', '-s', '--format=%s', manifest.red).includes('[red]')) throw new Error('The declared red revision is not a [red] commit.');
   const command: string[] = manifest.command;
   if (!Array.isArray(command) || !command.length || command.some(part => typeof part !== 'string')) throw new Error('Declare a runner command as an argument array.');
+  const replay = packageReplay(command);
+  if (replay && !manifest.cases.every((test: any) => test.suite === 'cargo')) throw new Error('A package replay declares only cargo cases.');
   const temporary = realpathSync(mkdtempSync(join(tmpdir(), 'answergraph-red-')));
   const checkout = join(temporary, 'checkout');
   let added = false;
@@ -84,6 +122,15 @@ export function checkRed(story: string) {
     const output = (result.stdout ?? '') + (result.stderr ?? '');
     writeFileSync(`.reports/${story}/red.txt`, output);
     if (result.error || result.status === null) throw new Error(`Red runner infrastructure failure: ${result.error?.message ?? result.signal}`);
+    if (replay) {
+      const head = git('rev-parse', 'HEAD');
+      const headTests = reports.flatMap(report => report.tests);
+      const { summary: replayed, run } = replayPackage(story, checkout, manifest.red, replay, manifest.cases, headTests);
+      const summary = `Verified red ${manifest.red} by direct package replay at head ${head}: ${replayed} Full output: .reports/${story}/replay.txt`;
+      writeFileSync(`.reports/${story}/red.json`, JSON.stringify({ red: manifest.red, head, summary, command, cases: manifest.cases, replay: run }, null, 2));
+      console.log(summary);
+      return;
+    }
     if (result.status === 0) throw new Error('Declared red tests already pass; they did not fail.');
     const redReports: SuiteReport[] = [...new Set<string>(manifest.cases.map((test: any) => test.suite))].map(suite => {
       // The report path follows the declared command's own argument semantics, never its length.

@@ -1,9 +1,10 @@
 {
   "base": "673611e7cfea4f4579517d077e4feed3786100d0",
   "command": [
-    "node",
-    "scripts/run-suite.ts",
-    "cargo"
+    "cargo",
+    "test",
+    "-p",
+    "answergraph-providers"
   ],
   "cases": [
     {
@@ -105,35 +106,30 @@
         "api": "answergraph_providers::ember_client",
         "code": "E0432"
       }
-    },
-    {
-      "suite": "cargo",
-      "file": "crates/api/tests/trace_api.rs",
-      "name": "a_page_request_without_a_session_cannot_read_trace_data",
-      "failure": {
-        "kind": "missing-api",
-        "api": "answergraph_providers::spend_guard",
-        "code": "E0432"
-      }
-    },
-    {
-      "suite": "cargo",
-      "file": "crates/api/tests/trace_api.rs",
-      "name": "an_operator_sees_rows_totals_against_both_caps_and_a_fake_mode_banner",
-      "failure": {
-        "kind": "missing-api",
-        "api": "answergraph_providers::spend_guard",
-        "code": "E0432"
-      }
     }
   ],
   "provenance": {
-    "red": "a36e1a1",
-    "revision": "bd9135c",
-    "reason": "The tests-first [red] bd9135c sat on the pre-merge base. Its API test was written for a Config-based app; the merge (a36e1a1) repaired it, which cannot be its own commit without rewriting a [red] commit. The replay runs the declared provider cases from bd9135c's tree in this worktree, where each fails on its own missing public API. The two API cases are specified but not replayed: the app they target is delivered by the API/UI commit that follows this milestone."
+    "red": "bd9135c",
+    "note": "Replayed directly against the original clean red commit as its providers package: every declared case failed because answergraph_providers::spend_guard and answergraph_providers::ember_client did not exist (E0432/E0433). 53ef1b0 is preserved unchanged but is not replayable: its parent already implements those APIs."
   },
   "revision_cases": [
     "crates/providers/tests/no_other_models.rs production_request_code_can_only_select_muse_ember",
     "crates/providers/tests/no_other_models.rs the_scanner_would_catch_a_fallback_model"
-  ]
+  ],
+  "red": "bd9135c",
+  "api_cases": {
+    "disclosure": "Two operator-trace API cases were written in bd9135c against an app signature that did not exist yet; the merge a36e1a1 repaired them, so no [red] revision ever compiled them. They are delivered by the API/UI commit and are not claimed as replayable red evidence.",
+    "cases": [
+      "crates/api/tests/trace_api.rs a_page_request_without_a_session_cannot_read_trace_data",
+      "crates/api/tests/trace_api.rs an_operator_sees_rows_totals_against_both_caps_and_a_fake_mode_banner"
+    ]
+  },
+  "review_regressions": {
+    "cases": [
+      "crates/providers/tests/fail_closed.rs a_claim_is_owned_durably_from_the_moment_it_is_taken",
+      "crates/providers/tests/fail_closed.rs a_refused_call_is_terminal_and_replays",
+      "crates/providers/tests/fail_closed.rs unimplemented_and_partial_schema_constraints_fail_closed"
+    ],
+    "note": "Written against the reviewed head before the fix and observed failing for the stated reasons; they cannot be replayed from an earlier commit because the reviewed head is not the [red] revision."
+  }
 }

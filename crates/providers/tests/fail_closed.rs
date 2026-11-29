@@ -4,7 +4,7 @@ use answergraph_providers::ember_client::{
     Approval, EmberClient, Outcome, Request, Transport, TransportError,
 };
 use answergraph_providers::ember_cost::Pricing;
-use answergraph_providers::spend_guard::{Caps, Ledger};
+use answergraph_providers::spend_guard::{Caps, Claim, Ledger, Usage};
 use serde_json::{Value, json};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -143,10 +143,15 @@ fn an_unstorable_replay_record_is_reported_and_the_attempt_stays_traced() {
         1,
         "the attempt is traced"
     );
-    // The next identical call is sent again, because nothing was stored to replay.
+    // The next identical call is not sent again: its result was real and the caller already had
+    // it, so a second paid call is refused rather than made.
     let again = client.send(&request());
-    assert!(!again.replayed, "{again:?}");
-    assert_eq!(transport.calls(), 2);
+    assert!(!again.ok && !again.replayed, "{again:?}");
+    assert_eq!(
+        transport.calls(),
+        1,
+        "no second paid call for a result already delivered"
+    );
 }
 
 /// The reviewed blocker: a trace row that could not be written let the request go out anyway.
@@ -470,4 +475,120 @@ fn a_timeout_costs_a_second_reservation_and_never_a_third_attempt() {
         3,
         "every timeout keeps its reservation"
     );
+}
+
+/// The reviewed blocker: ownership was inferred from the absence of a reservation, so a second
+/// claim in the window between claim and reserve (or reserve and begin, or finish and remember)
+/// won the same call and could send it again.
+#[test]
+fn a_claim_is_owned_durably_from_the_moment_it_is_taken() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("trace.db");
+    let ledger = Ledger::open(&path).unwrap();
+    let first = ledger.claim("same").unwrap();
+    let Claim::Started { call_id } = first else {
+        panic!("the first claim wins the call: {first:?}");
+    };
+    // No reservation exists yet: the call is still owned, and a second claim must not start it.
+    assert_eq!(
+        ledger.claim("same").unwrap(),
+        Claim::InFlight(call_id.clone())
+    );
+
+    // A reservation alone does not end the call either; only a durable result or a terminal
+    // refusal does.
+    let caps = Caps::published();
+    let reservation = ledger
+        .reserve_for_call(&call_id, "evaluation", "spike", 10, 16, &pricing(), &caps)
+        .unwrap();
+    assert_eq!(
+        ledger.claim("same").unwrap(),
+        Claim::InFlight(call_id.clone())
+    );
+    let trace_id = ledger.begin(&reservation, "evaluation").unwrap();
+    assert_eq!(
+        ledger.claim("same").unwrap(),
+        Claim::InFlight(call_id.clone())
+    );
+    ledger
+        .finish(
+            &trace_id,
+            "ok",
+            Some(Usage {
+                input_tokens: 1,
+                cached_input_tokens: 0,
+                output_tokens: 1,
+            }),
+            &pricing(),
+        )
+        .unwrap();
+    // Finished, but its result is not stored yet: still the same owner, never a second start.
+    assert_eq!(
+        ledger.claim("same").unwrap(),
+        Claim::InFlight(call_id.clone())
+    );
+    ledger
+        .remember(&call_id, "same", &trace_id, "{\"ok\":true}")
+        .unwrap();
+    assert!(matches!(
+        ledger.claim("same").unwrap(),
+        Claim::Finished { .. }
+    ));
+}
+
+/// A refusal is a terminal answer: the identical call replays it, and it never starts twice.
+#[test]
+fn a_refused_call_is_terminal_and_replays() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("trace.db");
+    let ledger = Ledger::open(&path).unwrap();
+    let Claim::Started { call_id } = ledger.claim("refused-call").unwrap() else {
+        panic!("the first claim wins the call");
+    };
+    ledger.refused(&call_id, "evaluation", "spike").unwrap();
+    assert!(
+        matches!(
+            ledger.claim("refused-call").unwrap(),
+            Claim::Finished { .. }
+        ),
+        "a refusal is stored, not inferred"
+    );
+}
+
+/// Schema constructs this client does not implement must fail closed, and `$ref` siblings and a
+/// schema that states both anyOf and oneOf must be honored rather than partly ignored.
+#[test]
+fn unimplemented_and_partial_schema_constraints_fail_closed() {
+    // Each case gets its own ledger: four malformed answers would open the breaker for the rest.
+    let schemas = [
+        r#"{"type":"object","not":{"type":"object"}}"#,
+        r#"{"type":"object","if":{"properties":{"ok":{"const":true}}},"then":{"required":["missing"]}}"#,
+        r#"{"type":"object","patternProperties":{"^ok$":{"type":"boolean"}}}"#,
+        r#"{"type":"object","dependentRequired":{"ok":["other"]}}"#,
+        r#"{"type":"object","unevaluatedProperties":false}"#,
+        r##"{"type":"object","properties":{"ok":{"$ref":"#/$defs/True","const":false}},"$defs":{"True":{"const":true}}}"##,
+        r#"{"type":"object","anyOf":[{"required":["ok"]},{"required":["other"]}],"oneOf":[{"required":["ok"]},{"required":["ok"]}]}"#,
+    ];
+    for (index, schema) in schemas.iter().enumerate() {
+        let transport = Script::answering(json!({
+            "output": [{"type": "message", "content": [{"type": "output_text", "text": "{\"ok\":true}"}]}],
+            "usage": {"input_tokens": 10, "output_tokens": 2, "input_tokens_details": {"cached_tokens": 0}}
+        }));
+        let dir = tempfile::tempdir().unwrap();
+        let client = EmberClient::new(
+            transport,
+            Ledger::open(dir.path().join("trace.db")).unwrap(),
+            pricing(),
+            "fake-key",
+        );
+        let mut request = request();
+        request.schema = serde_json::from_str(schema).unwrap();
+        request.call_key = Box::leak(format!("schema-{index}").into_boxed_str());
+        let outcome = client.send(&request);
+        assert_eq!(
+            outcome.error.as_deref(),
+            Some("malformed_output"),
+            "{schema}: {outcome:?}"
+        );
+    }
 }

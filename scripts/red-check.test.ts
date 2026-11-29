@@ -5,7 +5,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
-import { integrationTarget } from './red-check.ts';
+import { integrationTarget, packageReplay } from './red-check.ts';
 
 const script = resolve('scripts/red-check.ts');
 const runner = resolve('scripts/run-node.ts');
@@ -200,4 +200,86 @@ test('accepts an explained no-new-behavior exception with green head', async (t)
   const result = await check(t, passing, { exception: { kind: 'refactor', reason: 'Rename only; public behavior unchanged.' } });
   assert.equal(result.status, 0, result.output);
   assert.match(result.output, /exception/i);
+});
+
+/** A one-package workspace whose red commit has one assertion-red case and one already-green case. */
+async function checkPackage(t: TestContext, options: { redPasses?: boolean; declaredGreen?: boolean; declaredMissing?: boolean } = {}) {
+  await import('./red-check.ts');
+  const root = mkdtempSync(`${tmpdir()}/answergraph-tdd-package-`);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  git('init', '-b', 'main');
+  git('config', 'user.name', 'Test Fixture');
+  git('config', 'user.email', 'fixture@example.invalid');
+  mkdirSync(`${root}/scripts`);
+  mkdirSync(`${root}/.tdd`);
+  mkdirSync(`${root}/crates/fixture/src`, { recursive: true });
+  mkdirSync(`${root}/crates/fixture/tests`, { recursive: true });
+  writeFileSync(`${root}/package.json`, '{"type":"module"}');
+  writeFileSync(`${root}/.gitignore`, '.reports/\ntarget/\n');
+  writeFileSync(`${root}/Cargo.toml`, '[workspace]\nmembers = ["crates/fixture"]\nresolver = "3"\n');
+  writeFileSync(`${root}/crates/fixture/Cargo.toml`, '[package]\nname = "red-package"\nversion = "0.1.0"\nedition = "2024"\n');
+  writeFileSync(`${root}/crates/fixture/src/lib.rs`, '');
+  execFileSync('cargo', ['generate-lockfile', '--offline'], { cwd: root });
+  const commit = (message: string) => { git('add', '.'); git('commit', '-m', message); return git('rev-parse', 'HEAD'); };
+  const base = commit('bootstrap package');
+  // `declaredMissing` makes the case fail by panicking without an assertion, the way a missing
+  // API or an infrastructure error would: present, failed, but not the declared assertion.
+  writeFileSync(`${root}/crates/fixture/tests/behavior.rs`, options.redPasses
+    ? '#[test] fn declared_assertion() { assert_eq!(3 + 4, 7); }\n#[test] fn declared_missing() {}\n'
+    : options.declaredMissing
+      ? '#[test] fn declared_assertion() { panic!("no such function"); }\n#[test] fn declared_missing() {}\n'
+      : '#[test] fn declared_assertion() { assert_eq!(3 + 4, 8); }\n#[test] fn declared_missing() {}\n');
+  const red = commit('test(9.2): package behavior [red]');
+  const command = ['cargo', 'test', '-p', 'red-package'];
+  writeFileSync(`${root}/.tdd/9.2.json`, JSON.stringify({
+    base, red, command,
+    cases: [{
+      suite: 'cargo', file: 'crates/fixture/tests/behavior.rs',
+      name: options.declaredGreen ? 'declared_missing' : 'declared_assertion',
+      failure: options.declaredMissing ? { kind: 'missing-api', code: 'E0425', api: 'nothing' } : { kind: 'assertion' },
+    }],
+  }));
+  writeFileSync(`${root}/crates/fixture/tests/behavior.rs`, '#[test] fn declared_assertion() { assert_eq!(3 + 4, 7); }\n#[test] fn declared_missing() {}\n');
+  const sha = commit('feat(9.2): working behavior');
+  mkdirSync(`${root}/.reports/current`, { recursive: true });
+  for (const suite of ['cargo', 'node', 'e2e']) writeFileSync(`${root}/.reports/current/${suite}.json`, JSON.stringify({
+    suite, sha, dirty: false, command: 'fixture captured report', exitCode: 0, durationMs: 1,
+    tests: [
+      { file: 'crates/fixture/tests/behavior.rs', name: 'declared_assertion', status: 'passed' },
+      { file: 'crates/fixture/tests/behavior.rs', name: 'declared_missing', status: 'passed' },
+    ],
+  }));
+  const { NODE_TEST_CONTEXT: _context, ...env } = process.env;
+  const result = spawnSync(process.execPath, [script, '9.2'], { cwd: root, encoding: 'utf8', env });
+  const proofPath = `${root}/.reports/9.2/red.json`;
+  return { status: result.status, output: result.stdout + result.stderr, proof: existsSync(proofPath) ? JSON.parse(readFileSync(proofPath, 'utf8')) : undefined };
+}
+
+test('recognizes a direct package replay and rejects anything else', () => {
+  assert.deepEqual(packageReplay(['cargo', 'test', '-p', 'answergraph-providers', '--lib']), { package: 'answergraph-providers', args: ['--lib'] });
+  assert.equal(packageReplay(['node', 'scripts/run-suite.ts', 'cargo']), null);
+  assert.throws(() => packageReplay(['cargo', 'test', '-p', '../evil']), /package name/);
+});
+
+test('accepts a package replay whose declared case fails at red and passes at head', async (t) => {
+  const result = await checkPackage(t);
+  assert.equal(result.status, 0, result.output);
+  assert.match(result.output, /direct package replay/i);
+  assert.equal(result.proof.replay.package, 'red-package');
+});
+
+test('rejects a package replay whose declared case already passes at red', async (t) => {
+  const result = await checkPackage(t, { redPasses: true });
+  assert.notEqual(result.status, 0);
+  assert.match(result.output, /already passes/i);
+});
+
+test('rejects a package replay that declares the wrong case or a missing-API kind', async (t) => {
+  const green = await checkPackage(t, { declaredGreen: true });
+  assert.notEqual(green.status, 0);
+  assert.match(green.output, /did not fail at red/i);
+  const missing = await checkPackage(t, { declaredMissing: true });
+  assert.notEqual(missing.status, 0);
+  assert.match(missing.output, /assertion/i);
 });
