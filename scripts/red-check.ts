@@ -112,7 +112,10 @@ export function checkRed(story: string) {
   if (!/^\d+\.\d+$/.test(story)) throw new Error('Usage: pnpm red:check <story>');
   const manifest = readJson(`.tdd/${story}.json`);
   const head = git('rev-parse', 'HEAD');
-  const reports = currentReports();
+  // Only the suites the manifest declares need a green head report; a story with no browser case
+  // does not depend on an e2e run to prove its red.
+  const suites = [...new Set<string>((manifest.cases ?? []).map((test: any) => test.suite))];
+  const reports = currentReports(true, suites.length ? suites : undefined);
   mkdirSync(`.reports/${story}`, { recursive: true });
   if (manifest.exception) {
     const { kind, reason } = manifest.exception;

@@ -203,7 +203,7 @@ test('accepts an explained no-new-behavior exception with green head', async (t)
 });
 
 /** A one-package workspace whose red commit has one assertion-red case and one already-green case. */
-async function checkPackage(t: TestContext, options: { redPasses?: boolean; declaredGreen?: boolean; declaredMissing?: boolean; compileRed?: boolean; unrelatedError?: boolean } = {}) {
+async function checkPackage(t: TestContext, options: { redPasses?: boolean; declaredGreen?: boolean; declaredMissing?: boolean; compileRed?: boolean; unrelatedError?: boolean; withoutE2e?: boolean; declareE2e?: boolean } = {}) {
   await import('./red-check.ts');
   const root = mkdtempSync(`${tmpdir()}/answergraph-tdd-package-`);
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -237,15 +237,16 @@ async function checkPackage(t: TestContext, options: { redPasses?: boolean; decl
       : '#[test] fn declared_assertion() { assert_eq!(3 + 4, 8); }\n#[test] fn declared_missing() {}\n');
   const red = commit('test(9.2): package behavior [red]');
   const command = ['cargo', 'test', '-p', 'red-package'];
+  const declared: any[] = [{
+    suite: 'cargo', file: 'crates/fixture/tests/behavior.rs',
+    name: options.declaredGreen ? 'declared_missing' : 'declared_assertion',
+    failure: options.declaredMissing || options.compileRed
+      ? { kind: 'missing-api', code: 'E0432', api: options.unrelatedError ? 'unrelated_thing' : 'crate_missing_api' }
+      : { kind: 'assertion' },
+  }];
+  if (options.declareE2e) declared.push({ suite: 'e2e', file: 'tests/e2e/page.e2e.ts', name: 'page', failure: { kind: 'assertion' } });
   writeFileSync(`${root}/.tdd/9.2.json`, JSON.stringify({
-    base, red, command,
-    cases: [{
-      suite: 'cargo', file: 'crates/fixture/tests/behavior.rs',
-      name: options.declaredGreen ? 'declared_missing' : 'declared_assertion',
-      failure: options.declaredMissing || options.compileRed
-        ? { kind: 'missing-api', code: 'E0432', api: options.unrelatedError ? 'unrelated_thing' : 'crate_missing_api' }
-        : { kind: 'assertion' },
-    }],
+    base, red, command, cases: declared,
   }));
   if (options.compileRed) writeFileSync(`${root}/crates/fixture/src/lib.rs`, 'pub fn crate_missing_api() {}\n');
   writeFileSync(`${root}/crates/fixture/tests/behavior.rs`, '#[test] fn declared_assertion() { assert_eq!(3 + 4, 7); }\n#[test] fn declared_missing() {}\n');
@@ -258,6 +259,7 @@ async function checkPackage(t: TestContext, options: { redPasses?: boolean; decl
       { file: 'crates/fixture/tests/behavior.rs', name: 'declared_missing', status: 'passed' },
     ],
   }));
+  if (options.withoutE2e) rmSync(`${root}/.reports/current/e2e.json`, { force: true });
   const { NODE_TEST_CONTEXT: _context, ...env } = process.env;
   const result = spawnSync(process.execPath, [script, '9.2'], { cwd: root, encoding: 'utf8', env });
   const proofPath = `${root}/.reports/9.2/red.json`;
@@ -310,4 +312,17 @@ test('rejects a package replay whose target failed for an unrelated compile erro
   const result = await checkPackage(t, { compileRed: true, unrelatedError: true });
   assert.notEqual(result.status, 0);
   assert.match(result.output, /did not fail at red|unrelated/i);
+});
+
+
+test('a cargo-only manifest verifies without any e2e head report', async (t) => {
+  const result = await checkPackage(t, { compileRed: true, withoutE2e: true });
+  assert.equal(result.status, 0, result.output);
+  assert.match(result.output, /direct package replay/i);
+});
+
+test('a manifest that declares an e2e case still needs its e2e head report', async (t) => {
+  const result = await checkPackage(t, { withoutE2e: true, declareE2e: true });
+  assert.notEqual(result.status, 0);
+  assert.match(result.output, /e2e report/i);
 });
