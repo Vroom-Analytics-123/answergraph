@@ -1,12 +1,57 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { isAbsolute, join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { currentReports, git, readJson, runnerInvocation } from './reports.ts';
 import type { Diagnostic, SuiteReport, TestCase } from './reports.ts';
 
 const matchesDiagnostic = (declared: any, diagnostic: Diagnostic) => declared.suite === 'cargo' && declared.failure.kind === 'missing-api' && ['E0425', 'E0432', 'E0433', 'E0599'].includes(declared.failure.code) && diagnostic.file === declared.file && diagnostic.code === declared.failure.code && diagnostic.message.includes(`\`${declared.failure.api}\``);
+
+export function integrationTarget(file: string): { manifestPath: string; testName: string } {
+  const match = /^crates\/([^/]+)\/tests\/([^/]+)\.rs$/.exec(file);
+  if (!match) throw new Error(`Cannot derive a cargo test target from ${file}; expected crates/<crate>/tests/<name>.rs`);
+  return { manifestPath: `crates/${match[1]}/Cargo.toml`, testName: match[2] };
+}
+
+type SupplementaryRun = { file: string; command: string; sha: string; dirty: boolean; exitCode: number; diagnostics: Diagnostic[] };
+
+// A workspace compile can stop before every integration-test target is reported.
+// Compile only the missing target, in the clean red checkout, and keep its diagnostics.
+function supplementaryTarget(checkout: string, file: string, red: string): SupplementaryRun {
+  const { manifestPath, testName } = integrationTarget(file);
+  const packageDir = manifestPath.slice(0, -'/Cargo.toml'.length);
+  const command = ['test', '--manifest-path', manifestPath, '--test', testName, '--no-run', '--locked', '--message-format=json'];
+  const result = spawnSync('cargo', command, { cwd: checkout, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, timeout: 120_000, env: { ...process.env, EMBER_MODE: 'fake', ALLOW_LIVE_EMBER: '0' } });
+  if (result.error || result.status === null) throw new Error(`Supplementary target run failed: ${result.error?.message ?? result.signal}`);
+  const sha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: checkout, encoding: 'utf8' }).trim();
+  const dirty = Boolean(execFileSync('git', ['status', '--porcelain'], { cwd: checkout, encoding: 'utf8' }).trim());
+  if (sha !== red || dirty) throw new Error('Supplementary target run is not attributable to the clean red SHA.');
+  const diagnostics = parseDiagnostics(result.stdout ?? '', checkout, packageDir);
+  if (result.status !== 0 && !diagnostics.length) throw new Error(`Supplementary target ${file} failed without a declared missing-API diagnostic.`);
+  return { file, command: `cargo ${command.join(' ')}`, sha, dirty, exitCode: result.status, diagnostics };
+}
+
+function parseDiagnostics(stdout: string, checkout: string, packageDir: string): Diagnostic[] {
+  return stdout.split('\n').flatMap(line => {
+    try {
+      const item = JSON.parse(line);
+      if (item.reason !== 'compiler-message' || item.message.level !== 'error') return [];
+      const spans = item.message.spans.filter((span: any) => span.is_primary);
+      return (spans.length ? spans : [{ file_name: '' }]).map((span: any) => ({
+        file: normalizeFile(span.file_name, checkout, packageDir),
+        code: item.message.code?.code ?? null,
+        message: item.message.message,
+      }));
+    } catch { return []; }
+  });
+}
+
+function normalizeFile(file: string, checkout: string, packageDir: string): string {
+  if (!file) return file;
+  const path = isAbsolute(file) ? relative(checkout, file) : file;
+  return path.startsWith('crates/') ? path : `${packageDir}/${path}`;
+}
 
 export function checkRed(story: string) {
   if (!/^\d+\.\d+$/.test(story)) throw new Error('Usage: pnpm red:check <story>');
@@ -56,12 +101,27 @@ export function checkRed(story: string) {
     for (const report of redReports) for (const diagnostic of report.diagnostics ?? []) {
       if (!manifest.cases.some((declared: any) => matchesDiagnostic(declared, diagnostic))) throw new Error(`Unrelated or undeclared compiler failure: ${diagnostic.message}`);
     }
+    const supplementary: SupplementaryRun[] = [];
+    const diagnosticsFor = (declared: any, redReport: SuiteReport): Diagnostic[] => {
+      const initial = redReport.diagnostics ?? [];
+      if (declared.suite !== 'cargo' || declared.failure.kind !== 'missing-api' || initial.some(diagnostic => matchesDiagnostic(declared, diagnostic))) return initial;
+      let run = supplementary.find(candidate => candidate.file === declared.file);
+      if (!run) {
+        run = supplementaryTarget(checkout, declared.file, manifest.red);
+        supplementary.push(run);
+        for (const diagnostic of run.diagnostics) {
+          if (!manifest.cases.some((candidate: any) => matchesDiagnostic(candidate, diagnostic))) throw new Error(`Unrelated or undeclared compiler failure in ${declared.file}: ${diagnostic.message}`);
+        }
+      }
+      return run.diagnostics;
+    };
     for (const declared of manifest.cases) {
       const matches = (test: TestCase) => test.file === declared.file && test.name === declared.name;
       const greenCase = reports.find(report => report.suite === declared.suite)?.tests.filter(matches);
       if (greenCase?.length !== 1 || greenCase[0].status !== 'passed') throw new Error(`Declared case is not passed at head: ${declared.name}`);
       const redReport = redReports.find(report => report.suite === declared.suite);
-      if (redReport?.exitCode !== 0 && redReport?.diagnostics?.some(diagnostic => matchesDiagnostic(declared, diagnostic))) continue;
+      const redDiagnostics = redReport && redReport.exitCode !== 0 ? diagnosticsFor(declared, redReport) : [];
+      if (redDiagnostics.some(diagnostic => matchesDiagnostic(declared, diagnostic))) continue;
       const redCase = redReport?.tests.filter(matches);
       if (redCase?.length !== 1 || redCase[0].status !== 'failed') throw new Error(`Declared case did not fail at red: ${declared.name}`);
       const error = redCase[0].error ?? '';
@@ -70,8 +130,9 @@ export function checkRed(story: string) {
       const missing = expected.kind === 'missing-api' && typeof expected.api === 'string' && /ERR_MODULE_NOT_FOUND/.test(error) && error.includes(`Cannot find module '${join(checkout, expected.api)}'`);
       if (!assertion && !missing) throw new Error(`Not the declared failure (infrastructure or unrelated error): ${declared.name}\n${error}`);
     }
-    const summary = `Verified red ${manifest.red}: ${manifest.cases.length} declared cases failed for their stated reason and passed at head ${head}. Runner exit ${result.status}. Full output: .reports/${story}/red.txt`;
-    writeFileSync(`.reports/${story}/red.json`, JSON.stringify({ red: manifest.red, head, summary, command, cases: manifest.cases, reports: redReports }, null, 2));
+    const supplement = supplementary.length ? ` Supplementary target runs: ${supplementary.map(run => `${run.file} (exit ${run.exitCode})`).join('; ')}.` : '';
+    const summary = `Verified red ${manifest.red}: ${manifest.cases.length} declared cases failed for their stated reason and passed at head ${head}.${supplement} Runner exit ${result.status}. Full output: .reports/${story}/red.txt`;
+    writeFileSync(`.reports/${story}/red.json`, JSON.stringify({ red: manifest.red, head, summary, command, cases: manifest.cases, reports: redReports, supplementary }, null, 2));
     console.log(summary);
   } finally {
     if (added) execFileSync('git', ['worktree', 'remove', '--force', checkout], { stdio: 'pipe' });
