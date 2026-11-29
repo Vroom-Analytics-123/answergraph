@@ -142,9 +142,12 @@ function replayPackage(story: string, checkout: string, red: string, replay: { p
     const atHead = headTests.filter(test => test.file === declared.file && test.name === declared.name);
     if (atHead.length !== 1 || atHead[0].status !== 'passed') throw new Error(`Declared case is not passed at head: ${declared.name}`);
     // 2. Red: a case that did not build is red only by its own declared missing API in its file.
+    // Every diagnostic in that file must be declared; one matching error excuses nothing.
     if (!status.has(declared.name)) {
-      if (declared.failure.kind === 'missing-api' && diagnostics.some(diagnostic => matchesDiagnostic(declared, diagnostic))) continue;
-      throw new Error(`Declared case did not fail at red: ${declared.name}`);
+      const own = diagnostics.filter(diagnostic => diagnostic.file === declared.file);
+      const matched = own.some(diagnostic => matchesDiagnostic(declared, diagnostic));
+      if (matched && own.every(diagnostic => cases.some((candidate: any) => matchesDiagnostic(candidate, diagnostic)))) continue;
+      throw new Error(`Declared case did not fail at red by its declared missing API alone: ${declared.name}`);
     }
     if (status.get(declared.name) !== 'FAILED') throw new Error(`Declared case did not fail at red: ${declared.name}`);
     if (!assertionFailure(declared.failure.kind, body(declared.name))) throw new Error(`Declared case did not fail by its assertion: ${declared.name}\n${body(declared.name)}`);
