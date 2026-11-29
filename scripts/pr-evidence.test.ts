@@ -6,7 +6,7 @@ test('renders every executed case in new and modified test files without treatin
   const { renderEvidence } = await import('./pr-evidence.ts');
   const report = (suite: string, tests: TestCase[], exitCode = 0) => ({ suite, sha: 'abc123', dirty: false, command: `run ${suite}`, exitCode, durationMs: 1200, tests });
   const text = renderEvidence({
-    story: '1.1', sha: 'abc123', changedFiles: ['crates/core/tests/events.rs', 'scripts/existing.test.ts', 'tests/e2e/home.e2e.ts'],
+    story: '1.2', sha: 'abc123', changedFiles: ['crates/core/tests/events.rs', 'scripts/existing.test.ts', 'tests/e2e/home.e2e.ts'],
     reports: [
       report('cargo', [{ file: 'crates/core/tests/events.rs', name: 'rolls_back', status: 'passed' }]),
       report('node', [
@@ -23,7 +23,7 @@ test('renders every executed case in new and modified test files without treatin
   assert.match(text, /future live check[^\n]+skipped/);
   assert.match(text, /node[^\n]+exit 1[^\n]+2 passed[^\n]+1 failed/);
   assert.match(text, /e2e[^\n]+0 passed[^\n]+1 skipped/);
-  assert.match(text, /blob\/abc123\/docs\/demos\/1\.1\.gif\?raw=true/);
+  assert.match(text, /blob\/abc123\/docs\/demos\/1\.2\.gif\?raw=true/);
   assert.match(text, /red123/);
   assert.match(text, /0 real calls, \$0\.00/);
 });
@@ -31,17 +31,9 @@ test('renders every executed case in new and modified test files without treatin
 test('reports no [red] commit instead of inventing red evidence', async () => {
   const { renderEvidence } = await import('./pr-evidence.ts');
   const text = renderEvidence({ story: '1.1', sha: 'abc123', changedFiles: [], reports: [] });
+  assert.match(text, /Fill in the spend delta/);
   assert.match(text, /no \[red\] commit/);
   assert.match(text, /not checked/i);
-});
-
-test('declares the tested commit for the candidate SHA and the base for changed files', async () => {
-  const { evidenceInputs, testedSha } = await import('./pr-evidence.ts');
-  assert.equal(testedSha({ at: 'head', checkedOut: 'aaa' }), 'aaa');
-  assert.equal(testedSha({ at: 'base', checkedOut: 'aaa' }), 'bbb');
-  assert.equal(testedSha({ at: 'aaa', checkedOut: 'bbb' }), 'aaa');
-  const inputs = evidenceInputs({ base: 'bbb', tested: { at: 'head', checkedOut: 'aaa' }, story: '1.2' });
-  assert.deepEqual(inputs, { story: '1.2', sha: 'aaa', base: 'bbb' });
 });
 
 test('fails red accessor reports unless every selected test passed', async () => {

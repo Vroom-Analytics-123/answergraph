@@ -54,3 +54,12 @@ export function parsePlaywright(report: any): TestCase[] {
   visit(report.suites ?? []);
   return tests;
 }
+
+/** The story a CI run checks: `story/<ref>` on every branch; `main` is a merge target with no single story. */
+export function storyFor(input: { source: 'branch'; branch: string; event: string } | { source: 'input'; value: string }): string | null {
+  if (input.source === 'input') {
+    if (!/^\d+\.\d+$/.test(input.value)) throw new Error(`STORY must be a story ref like 1.2, got ${input.value}`);
+    return input.value;
+  }
+  return /^story\/(\d+\.\d+)$/.exec(input.branch)?.[1] ?? null;
+}

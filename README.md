@@ -40,3 +40,15 @@ Evidence commands reject stale reports and dirty candidates. Reports under `.rep
 `pnpm pr:evidence 1.1` lists every executed case in each new or modified test file (a deliberate superset of changed cases), full-suite counts and outcomes, red proof, zero story-1.1 spend, and a commit-pinned GIF embed. Use its output with `.github/pull_request_template.md`; attach actual CI links and the GIF inspection note. GitHub links resolve only after the commits are pushed.
 
 CI checks the exact PR head, never enables paid calls, reruns red proof, validates the committed GIF size, exercises demo regeneration and uploads SHA-named reports. `STORY` in the workflow identifies the current story; update it with the next story PR. CI itself has not run until a push/PR is authorized.
+
+## Story-scoped checks (after 1.2 tooling)
+
+The CI workflow and local commands take the story from the branch (`story/<ref>`), so parallel story PRs never share a constant; on `main` set `STORY` explicitly. `node scripts/story.ts <branch>` prints the selection.
+
+`node scripts/run-suite.ts cargo <name-filter>...` runs selected Rust tests and writes `.reports/current/cargo-filtered.json`, so a red revision is judged only on the cases it declares. `pnpm red:check <story>` replays the declared command at the `[red]` commit; it runs unchanged inside a fresh checkout.
+
+`pnpm demo <story> [--check] [--capture] [--path <route>] [--panel <panel>] [--env NAME=VALUE]...` records at 390×844: a story route added with `--capture` first (with `--env` passed to the local fake-mode server only), then one panel per executed suite report listing every case, then a summary that is only rendered when `pnpm test`/`pnpm e2e` reports at this clean HEAD are green. `--panel` records just one report panel; `--check` writes `.reports/<story>/demo.gif` instead of the committed path.
+
+`pnpm pr:evidence <story>` prints the PR body from the current clean HEAD only: reports, red proof, diff and GIF must all belong to it.
+
+Run `pnpm e2e` (ports 4173/4174) only after coordinating: the demo recorder reuses 4174 and leaves no process behind.
