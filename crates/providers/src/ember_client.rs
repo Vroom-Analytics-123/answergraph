@@ -309,13 +309,15 @@ impl<T: Transport> EmberClient<T> {
             Ok(Claim::Finished {
                 call_id, result, ..
             }) => {
-                return match serde_json::from_str::<Outcome>(&result) {
-                    Ok(outcome) => Outcome {
+                return match result.as_deref().map(serde_json::from_str::<Outcome>) {
+                    Some(Ok(outcome)) => Outcome {
                         replayed: true,
                         network_attempts: self.ledger.network_attempts(&call_id),
                         ..outcome
                     },
-                    Err(_) => Outcome::stopped("trace_unavailable", None),
+                    // A terminal call without a stored result is answered as that refusal.
+                    None => Outcome::stopped("in_flight", None),
+                    Some(Err(_)) => Outcome::stopped("trace_unavailable", None),
                 };
             }
             Ok(Claim::InFlight(_)) => return Outcome::stopped("in_flight", None),
@@ -401,6 +403,10 @@ impl<T: Transport> EmberClient<T> {
             .ledger
             .remember(call_id, fingerprint, trace_id, &stored)
             .is_err();
+        if outcome.cache_write_failed {
+            // The result is real and already handed back; it is simply not replayable.
+            let _ = self.ledger.mark_unreplayable(call_id);
+        }
     }
 
     /// One network attempt under its own reservation: the durable trace row comes first.
@@ -615,7 +621,7 @@ fn complete_usage(usage: &Value) -> Option<Usage> {
 /// The keywords this client's schema contract understands. Anything else is refused, so a
 /// schemars-generated schema with a construct this does not implement can never validate by
 /// accident: the proposal fails as malformed instead of passing unvalidated.
-const SUPPORTED_KEYWORDS: [&str; 22] = [
+const SUPPORTED_KEYWORDS: [&str; 25] = [
     "$schema",
     "$id",
     "$defs",
@@ -633,31 +639,27 @@ const SUPPORTED_KEYWORDS: [&str; 22] = [
     "const",
     "properties",
     "required",
+    "items",
+    "additionalProperties",
     "minItems",
     "maxItems",
     "minLength",
     "minimum",
     "maximum",
+    "format",
 ];
-/// Structural keywords, checked separately because their arguments are subschemas.
-const STRUCTURAL_KEYWORDS: [&str; 8] = [
-    "items",
-    "additionalProperties",
-    "anyOf",
-    "oneOf",
-    "allOf",
-    "not",
-    "if",
-    "patternProperties",
-];
+/// The combinators this validator evaluates. Every other keyword is refused, so a construct it
+/// does not implement (`not`, `if`/`then`, `patternProperties`, ...) fails the proposal closed
+/// instead of being accepted unchecked.
+const SUPPORTED_COMBINATORS: [&str; 3] = ["anyOf", "oneOf", "allOf"];
 
 /// Validates a proposal against the request's schema. Provider output is untrusted input.
 ///
-/// Supports the draft 2020-12 subset a schemars schema for a plain data type uses: object
-/// properties with `required` and `additionalProperties: false`, arrays with `items` and item
-/// bounds, the string/number/integer/boolean types (a type may be a union), `enum`, `const`,
-/// numeric bounds, and `$ref` into `$defs` with `anyOf`/`oneOf`/`allOf`. Any other keyword or an
-/// unresolvable `$ref` is a violation, never a silent pass.
+/// The supported draft 2020-12 contract is deliberately narrow: object `properties`, `required`
+/// and `additionalProperties: false`; arrays with `items`, `minItems` and `maxItems`; the
+/// string/number/integer/boolean types, including a union of them; `enum`, `const`, numeric
+/// bounds, `minLength`; `anyOf`, `oneOf` and `allOf`; and local `$ref` into `$defs`. Everything
+/// else — an unimplemented keyword, an external or missing `$ref` — is a violation, never a pass.
 fn validate(value: &Value, schema: &Value) -> Result<(), String> {
     validate_at(value, schema, schema, 0)
 }
@@ -674,42 +676,46 @@ fn validate_at(value: &Value, schema: &Value, root: &Value, depth: usize) -> Res
         };
     };
     for keyword in schema.keys() {
-        if SUPPORTED_KEYWORDS.contains(&keyword.as_str())
-            || STRUCTURAL_KEYWORDS.contains(&keyword.as_str())
+        if !SUPPORTED_KEYWORDS.contains(&keyword.as_str())
+            && !SUPPORTED_COMBINATORS.contains(&keyword.as_str())
         {
-            continue;
+            return Err(format!("schema_violation: unsupported keyword {keyword}"));
         }
-        // Annotations such as `format` do not constrain; every other unknown keyword might.
-        if keyword.starts_with("x-") || keyword == "format" {
-            continue;
-        }
-        return Err(format!("schema_violation: unsupported keyword {keyword}"));
     }
+    // `$ref` and its siblings both apply in draft 2020-12: the reference does not replace them.
     if let Some(reference) = schema.get("$ref") {
         let target = resolve_reference(root, reference.as_str().unwrap_or_default())
             .ok_or_else(|| "schema_violation: unresolvable $ref".to_owned())?;
-        // A reference is validated on its own; siblings of `$ref` (a description) do not change it.
-        return validate_at(value, target, root, depth + 1);
+        validate_at(value, target, root, depth + 1)?;
+        let siblings: serde_json::Map<String, Value> = schema
+            .iter()
+            .filter(|(keyword, _)| keyword.as_str() != "$ref")
+            .map(|(keyword, argument)| (keyword.clone(), argument.clone()))
+            .collect();
+        return validate_at(value, &Value::Object(siblings), root, depth + 1);
     }
     if let Some(branches) = schema.get("allOf").and_then(Value::as_array) {
         for branch in branches {
             validate_at(value, branch, root, depth + 1)?;
         }
     }
-    if let Some(branches) = schema
-        .get("anyOf")
-        .or_else(|| schema.get("oneOf"))
-        .and_then(Value::as_array)
-    {
+    // `anyOf` and `oneOf` are separate constraints: a schema may state both, and each applies.
+    if let Some(branches) = schema.get("anyOf").and_then(Value::as_array) {
         let matching = branches
             .iter()
             .filter(|branch| validate_at(value, branch, root, depth + 1).is_ok())
             .count();
         if matching == 0 {
-            return Err("schema_violation: no union branch matches".to_owned());
+            return Err("schema_violation: no anyOf branch matches".to_owned());
         }
-        if schema.contains_key("oneOf") && matching > 1 {
-            return Err("schema_violation: more than one oneOf branch matches".to_owned());
+    }
+    if let Some(branches) = schema.get("oneOf").and_then(Value::as_array) {
+        let matching = branches
+            .iter()
+            .filter(|branch| validate_at(value, branch, root, depth + 1).is_ok())
+            .count();
+        if matching != 1 {
+            return Err("schema_violation: oneOf needs exactly one matching branch".to_owned());
         }
     }
     if let Some(members) = schema.get("enum").and_then(Value::as_array)
@@ -736,26 +742,16 @@ fn validate_at(value: &Value, schema: &Value, root: &Value, depth: usize) -> Res
     if kinds.contains(&"array") || schema.contains_key("items") {
         validate_array(value, schema, root, depth)?;
     }
-    if let Some(Value::String(kind)) = schema.get("type") {
-        match kind.as_str() {
-            "number" => within_bounds(schema, value.as_f64().unwrap_or_default())?,
-            "integer" => {
-                if value.as_f64().is_some_and(|number| number.fract() != 0.0) {
-                    return Err("schema_violation: expected integer".to_owned());
-                }
-                within_bounds(schema, value.as_f64().unwrap_or_default())?;
-            }
-            "string" => {
-                if let Some(minimum) = schema.get("minLength").and_then(Value::as_u64)
-                    && value
-                        .as_str()
-                        .is_none_or(|text| (text.chars().count() as u64) < minimum)
-                {
-                    return Err("schema_violation: string too short".to_owned());
-                }
-            }
-            _ => {}
-        }
+    // Numeric and length bounds apply to a value of that kind, whatever the declared type union.
+    if value.is_number() {
+        within_bounds(schema, value.as_f64().unwrap_or_default())?;
+    }
+    if let Some(minimum) = schema.get("minLength").and_then(Value::as_u64)
+        && value
+            .as_str()
+            .is_some_and(|text| (text.chars().count() as u64) < minimum)
+    {
+        return Err("schema_violation: string too short".to_owned());
     }
     Ok(())
 }

@@ -57,6 +57,13 @@ CREATE TABLE IF NOT EXISTS dedupe (
   result_json  TEXT,
   trace_id     TEXT
 );
+-- Ownership is a durable state, never inferred from the absence of a reservation:
+-- 'started' until it ends: 'finished' with a stored result, 'refused' terminally, or
+-- 'unreplayable' when a real result could not be stored (so it is never silently re-sent).
+CREATE TABLE IF NOT EXISTS calls (
+  call_id  TEXT PRIMARY KEY,
+  state    TEXT NOT NULL CHECK (state IN ('started', 'finished', 'refused', 'unreplayable'))
+);
 CREATE TABLE IF NOT EXISTS circuit_state (
   id        INTEGER PRIMARY KEY CHECK (id = 1),
   failures  INTEGER NOT NULL,
@@ -148,10 +155,11 @@ pub enum Claim {
     Started { call_id: String },
     /// The identical call is being sent right now by another caller.
     InFlight(String),
-    /// The identical call already finished and replays this stored outcome.
+    /// The identical call already ended: a stored outcome replays, and a terminal refusal with
+    /// no stored result is answered as that refusal rather than sent again.
     Finished {
         call_id: String,
-        result: String,
+        result: Option<String>,
         trace_id: Option<String>,
     },
 }
@@ -481,6 +489,10 @@ impl Ledger {
                  VALUES (?1, ?2, NULL, 0, ?3, ?4, ?5, ?5, 'refused')",
                 params![call_id, trace_id, purpose, bucket, now],
             )?;
+            transaction.execute(
+                "UPDATE calls SET state = 'refused' WHERE call_id = ?1 AND state = 'started'",
+                params![call_id],
+            )?;
             transaction.commit()?;
             Ok(trace_id)
         })
@@ -503,6 +515,10 @@ impl Ledger {
                 "INSERT INTO attempts (call_id, trace_id, share, attempt, purpose, bucket, started_at, finished_at, outcome)
                  VALUES (?1, ?2, NULL, 2, ?3, ?4, ?5, ?5, 'refused')",
                 params![call_id, trace_id, purpose, bucket, now],
+            )?;
+            transaction.execute(
+                "UPDATE calls SET state = 'refused' WHERE call_id = ?1 AND state = 'started'",
+                params![call_id],
             )?;
             transaction.commit()?;
             Ok(trace_id)
@@ -658,90 +674,71 @@ impl Ledger {
     }
 
     /// Claims the exact call so only one caller can send it. `Claim::Started` carries the call id
-    /// the winner must reserve and trace under; `Claim::Finished` replays a stored result; a call
-    /// whose send is still reserved is `Claim::InFlight`. A claim with no stored result and no
-    /// live send ended without one (a refusal, or a result that could not be stored), so the
-    /// identical call may be claimed and sent again.
+    /// the winner must reserve and trace under; `Claim::Finished` replays a stored outcome. The
+    /// call's ownership is an explicit durable state: once started, only a durable result or a
+    /// terminal refusal ends it, so a second claim in any window is `Claim::InFlight` rather than
+    /// a second paid call. A claim with no state row (a database written before states existed) is
+    /// `InFlight` too: ambiguous ownership is never treated as free.
     pub fn claim(&self, fingerprint: &str) -> rusqlite::Result<Claim> {
         let now = self.now() as i64;
         self.with(|connection| {
             let transaction = connection.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-            let existing: Option<(String, Option<String>, Option<String>)> = transaction
+            let existing: Option<(String, String)> = transaction
                 .query_row(
-                    "SELECT call_id, result_json, trace_id FROM dedupe WHERE fingerprint = ?1",
+                    "SELECT d.call_id, COALESCE(c.state, 'unknown') FROM dedupe d
+                     LEFT JOIN calls c ON c.call_id = d.call_id WHERE d.fingerprint = ?1",
                     params![fingerprint],
-                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                    |row| Ok((row.get(0)?, row.get(1)?)),
                 )
                 .optional()?;
-            if let Some((call_id, Some(result), trace_id)) = existing {
-                transaction.commit()?;
-                return Ok(Claim::Finished {
-                    call_id,
-                    result,
-                    trace_id,
-                });
-            }
-            if let Some((call_id, None, _)) = existing {
-                // The replay record is missing. The call is still in flight only while one of its
-                // attempts has a reservation and has not been finished; otherwise the call ended
-                // (a refusal, or a result that could not be stored), and answering it means
-                // sending it again, traced anew. A stored result always wins, above.
-                // A live send holds its own row lock until it finishes: its reservation row is
-                // written with the attempt and only its `finish` updates it, so a racing reader
-                // sees this call as in flight until then.
-                let unfinished: i64 = transaction.query_row(
-                    "SELECT COUNT(*) FROM attempts a JOIN reservations r ON r.share = a.share
-                     WHERE a.call_id = ?1 AND r.state = 'reserved'",
-                    params![call_id],
-                    |row| row.get(0),
-                )?;
-                if unfinished == 0 {
-                    transaction.execute(
-                        "DELETE FROM dedupe WHERE call_id = ?1",
+            match existing {
+                Some((call_id, state)) if state == "finished" || state == "refused" => {
+                    let (result, trace_id): (Option<String>, Option<String>) = transaction.query_row(
+                        "SELECT result_json, trace_id FROM dedupe WHERE call_id = ?1",
                         params![call_id],
+                        |row| Ok((row.get(0)?, row.get(1)?)),
                     )?;
-                    let call_id = Claim::Started {
-                        call_id: format!("{call_id}-again"),
-                    };
-                    let started = match call_id {
-                        Claim::Started { call_id } => call_id,
-                        _ => unreachable!(),
-                    };
+                    transaction.commit()?;
+                    Ok(Claim::Finished { call_id, result, trace_id })
+                }
+                Some((call_id, _)) => {
+                    transaction.commit()?;
+                    Ok(Claim::InFlight(call_id))
+                }
+                None => {
+                    transaction.execute("INSERT INTO trace_ids (id) VALUES (NULL)", [])?;
+                    let call_id = format!("call-{:012x}", transaction.last_insert_rowid());
                     transaction.execute(
                         "INSERT INTO dedupe (call_id, fingerprint) VALUES (?1, ?2)",
-                        params![started, fingerprint],
+                        params![call_id, fingerprint],
+                    )?;
+                    transaction.execute(
+                        "INSERT INTO calls (call_id, state) VALUES (?1, 'started')",
+                        params![call_id],
                     )?;
                     transaction.execute("INSERT INTO trace_ids (id) VALUES (NULL)", [])?;
                     let trace_id = format!("trc-{:012x}", transaction.last_insert_rowid());
                     transaction.execute(
                         "INSERT INTO attempts (call_id, trace_id, share, attempt, purpose, bucket, started_at, finished_at, outcome)
                          VALUES (?1, ?2, NULL, 0, 'claim', 'none', ?3, ?3, 'claimed')",
-                        params![started, trace_id, now],
+                        params![call_id, trace_id, now],
                     )?;
                     transaction.commit()?;
-                    return Ok(Claim::Started { call_id: started });
+                    Ok(Claim::Started { call_id })
                 }
-                transaction.commit()?;
-                return Ok(Claim::InFlight(call_id));
             }
-            transaction.execute("INSERT INTO trace_ids (id) VALUES (NULL)", [])?;
-            let call_id = format!("call-{:012x}", transaction.last_insert_rowid());
-            transaction.execute(
-                "INSERT INTO dedupe (call_id, fingerprint) VALUES (?1, ?2)",
-                params![call_id, fingerprint],
+        })
+    }
+
+    /// Ends a call whose real result could not be stored for replay. It is not re-sent: a second
+    /// paid call is never made for a result the caller already received.
+    pub fn mark_unreplayable(&self, call_id: &str) -> rusqlite::Result<()> {
+        self.with(|connection| {
+            connection.execute(
+                "UPDATE calls SET state = 'unreplayable' WHERE call_id = ?1 AND state = 'started'",
+                params![call_id],
             )?;
-            transaction.execute(
-                "INSERT INTO trace_ids (id) VALUES (NULL)",
-                [],
-            )?;
-            let trace_id = format!("trc-{:012x}", transaction.last_insert_rowid());
-            transaction.execute(
-                "INSERT INTO attempts (call_id, trace_id, share, attempt, purpose, bucket, started_at, finished_at, outcome)
-                 VALUES (?1, ?2, NULL, 0, 'claim', 'none', ?3, ?3, 'claimed')",
-                params![call_id, trace_id, now],
-            )?;
-            transaction.commit()?;
-            Ok(Claim::Started { call_id })
+            Ok(())
         })
     }
 
@@ -754,13 +751,20 @@ impl Ledger {
         result_json: &str,
     ) -> rusqlite::Result<()> {
         self.with(|connection| {
-            let updated = connection.execute(
+            let transaction = connection.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+            let updated = transaction.execute(
                 "UPDATE dedupe SET result_json = ?1, trace_id = ?2 WHERE call_id = ?3 AND fingerprint = ?4",
                 params![result_json, trace_id, call_id, fingerprint],
             )?;
             if updated != 1 {
                 return Err(rusqlite::Error::QueryReturnedNoRows);
             }
+            // A terminal call is never re-opened by a late write from a superseded caller.
+            transaction.execute(
+                "UPDATE calls SET state = 'finished' WHERE call_id = ?1 AND state = 'started'",
+                params![call_id],
+            )?;
+            transaction.commit()?;
             Ok(())
         })
     }
