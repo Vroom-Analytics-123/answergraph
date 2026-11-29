@@ -37,6 +37,7 @@ CREATE TABLE claims (
   predicate TEXT NOT NULL,
   value TEXT NOT NULL,
   unit TEXT,
+  qualifiers TEXT NOT NULL,
   seq INTEGER NOT NULL
 );
 -- One selected claim per (subject, predicate, qualifiers); superseded rows stay for history.

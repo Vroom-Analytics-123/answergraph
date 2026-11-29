@@ -475,7 +475,7 @@ fn two_writers_with_the_same_expected_revision_cannot_both_commit_conflicting_co
                 Some(actual),
                 vec![NewEvent::new(
                     "claim_observed",
-                    json!({ "claim_id": "c1", "subject": "camera-1", "predicate": "battery_life_hours", "value": 12, "unit": "h", "correction": correction }),
+                    json!({ "claim_id": format!("{correction}-observation"), "subject": "camera-1", "predicate": "battery_life_hours", "value": 12, "unit": "h", "correction": correction }),
                 )],
                 correction,
             );
@@ -622,9 +622,9 @@ fn replay_at_a_recorded_watermark_yields_the_same_projection_hash_with_zero_prov
     let path = directory.path().join("events.db");
     let recorded = {
         let store = EventStore::open_with_clock(&path, Box::new(FixedClock::new(T0))).unwrap();
-        // Each claim group owns its stream; a second group is a second stream.
+        // Each claim group owns its stream; a second group is a second stream and a new observation.
         store
-            .append("claims/claim/c2", Some(0), vec![claim_observed()], "a")
+            .append("claims/claim/c2", Some(0), vec![NewEvent::new("claim_observed", json!({ "claim_id": "c2", "subject": "camera-2", "predicate": "battery_life_hours", "value": 11, "unit": "h" }))], "a")
             .unwrap();
         assert_group(&store, "second origin");
         store
@@ -678,8 +678,13 @@ fn a_conflict_reports_an_empty_expectation_distinctly() {
     store
         .append("claims/claim/c1", None, vec![claim_observed()], "first")
         .unwrap();
+    // A new observation, so the expected-revision check is what rejects this command.
+    let other = NewEvent::new(
+        "claim_observed",
+        json!({ "claim_id": "c2", "subject": "camera-1", "predicate": "battery_life_hours", "value": 13, "unit": "h" }),
+    );
     let error = store
-        .append("claims/claim/c1", None, vec![claim_observed()], "second")
+        .append("claims/claim/c1", None, vec![other], "second")
         .unwrap_err();
     assert!(
         matches!(
@@ -763,5 +768,152 @@ fn the_contribution_ledger_carries_no_actor_reference_so_redaction_never_changes
     assert!(
         !dump.contains("Alice"),
         "the private name never reaches the log"
+    );
+}
+
+#[test]
+fn a_reused_observation_id_is_rejected_and_the_original_survives() {
+    let store = EventStore::open_in_memory().unwrap();
+    let observed = |value: i64| {
+        NewEvent::new(
+            "claim_observed",
+            json!({ "claim_id": "c1", "subject": "camera-1", "predicate": "battery_life_hours", "value": value, "unit": "h" }),
+        )
+    };
+    store
+        .append("claims/claim/c1", Some(0), vec![observed(493)], "first")
+        .unwrap();
+    let before = (jsonl(&store), store.projection_hash().unwrap());
+    // A different command re-observing c1 must not silently overwrite the immutable observation.
+    let error = store
+        .append("claims/claim/c1", Some(1), vec![observed(449)], "second")
+        .unwrap_err();
+    assert!(matches!(error, AppendError::Schema { .. }), "{error:?}");
+    assert_eq!(
+        jsonl(&store),
+        before.0,
+        "no event from the conflicting batch is stored"
+    );
+    assert_eq!(
+        store.projection_hash().unwrap(),
+        before.1,
+        "the projection keeps the original value"
+    );
+    let stored = store.read_all().unwrap();
+    assert_eq!(stored.len(), 1);
+    assert_eq!(stored[0].payload["value"], 493);
+    // The key was not consumed: a valid command with the same key succeeds once it names a new observation.
+    let other = NewEvent::new(
+        "claim_observed",
+        json!({ "claim_id": "c2", "subject": "camera-1", "predicate": "battery_life_hours", "value": 493, "unit": "h" }),
+    );
+    store
+        .append("claims/claim/c1", Some(1), vec![other], "second")
+        .unwrap();
+    // The same rule applies inside one batch.
+    let batch = store
+        .append("claims/claim/c2", Some(0), vec![
+            NewEvent::new("claim_observed", json!({ "claim_id": "c9", "subject": "camera-1", "predicate": "battery_life_hours", "value": 1, "unit": "h" })),
+            NewEvent::new("claim_observed", json!({ "claim_id": "c9", "subject": "camera-1", "predicate": "battery_life_hours", "value": 2, "unit": "h" })),
+        ], "batch")
+        .unwrap_err();
+    assert!(
+        matches!(batch, AppendError::Schema { index: 1, .. }),
+        "{batch:?}"
+    );
+    assert!(
+        store
+            .read_all()
+            .unwrap()
+            .iter()
+            .all(|event| event.payload["claim_id"] != "c9")
+    );
+}
+
+#[test]
+fn an_idempotency_key_may_contain_the_identity_delimiter() {
+    let store = EventStore::open_in_memory().unwrap();
+    let events = store
+        .append(
+            "claims/claim/c1",
+            Some(0),
+            vec![claim_observed()],
+            "key#part",
+        )
+        .unwrap();
+    assert_eq!(events[0].id, "key#part#0");
+    let directory = tempfile::tempdir().unwrap();
+    let copy = directory.path().join("copy.db");
+    EventStore::restore_from_jsonl(&copy, &store.dump_jsonl().unwrap()).unwrap();
+    let restored = EventStore::open(&copy).unwrap();
+    assert_eq!(
+        restored.projection_hash().unwrap(),
+        store.projection_hash().unwrap()
+    );
+    assert_eq!(restored.dump_jsonl().unwrap(), store.dump_jsonl().unwrap());
+    // The restored command is still idempotent under the same key and request.
+    assert!(
+        matches!(restored.append("claims/claim/c1", Some(0), vec![claim_observed()], "key#part"), Err(AppendError::Replayed(events)) if events.len() == 1)
+    );
+}
+
+#[test]
+fn reverting_an_assertion_restores_the_original_claims_qualifiers() {
+    let store = EventStore::open_in_memory().unwrap();
+    let observation = |claim_id: &str, value: i64, includes_battery: bool| {
+        NewEvent::new(
+            "claim_observed",
+            json!({
+                "claim_id": claim_id,
+                "subject": "camera-1",
+                "predicate": "battery_life_hours",
+                "value": value,
+                "unit": "h",
+                "qualifiers": { "includes_battery": includes_battery },
+                "assertion": { "key": "camera-1|battery_life_hours", "state": "sourced" },
+            }),
+        )
+    };
+    store
+        .append(
+            "claims/claim/original",
+            Some(0),
+            vec![observation("original", 12, true)],
+            "original",
+        )
+        .unwrap();
+    store
+        .append(
+            "claims/claim/replacement",
+            Some(0),
+            vec![observation("replacement", 12, false)],
+            "replacement",
+        )
+        .unwrap();
+    let selected = store
+        .selected_assertion("camera-1|battery_life_hours")
+        .unwrap();
+    assert_eq!(selected["claim_id"], "replacement");
+    assert_eq!(selected["qualifiers"]["includes_battery"], false);
+    store
+        .append(
+            "claims/claim/revert",
+            Some(0),
+            vec![NewEvent::new("claim_assertion_reverted", json!({ "assertion_key": "camera-1|battery_life_hours", "claim_id": "original", "compensates": "replacement#0" }))],
+            "revert",
+        )
+        .unwrap();
+    let selected = store
+        .selected_assertion("camera-1|battery_life_hours")
+        .unwrap();
+    assert_eq!(selected["claim_id"], "original");
+    assert_eq!(
+        selected["qualifiers"]["includes_battery"], true,
+        "the original's qualifiers come back"
+    );
+    // The online projection and replay agree after the compensation.
+    assert_eq!(
+        store.projection_hash().unwrap(),
+        store.replay_to(store.high_watermark()).unwrap().hash
     );
 }
