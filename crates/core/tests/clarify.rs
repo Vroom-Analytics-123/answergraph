@@ -46,7 +46,7 @@ fn hiking_camera_intent_pre_answers_category_budget_and_use() {
     assert_eq!(resolved.category, Some(Category::Cameras));
     let constraints = resolved.constraints.unwrap();
     assert_eq!(constraints.category, Category::Cameras);
-    assert_eq!(constraints.budget_max_usd, Some(1000));
+    assert_eq!(constraints.budget_max_usd_cents, Some(100_000));
     assert_eq!(constraints.primary_use, Some(PrimaryUse::Video));
     assert_eq!(constraints.priority, None);
     // Supplied constraints are never asked again; only the missing one is.
@@ -127,7 +127,7 @@ fn skipping_every_question_yields_documented_defaults() {
     assert_eq!(resolved.status, IntentStatus::Ready);
     assert!(resolved.questions.is_empty());
     let constraints = resolved.constraints.unwrap();
-    assert_eq!(constraints.budget_max_usd, None);
+    assert_eq!(constraints.budget_max_usd_cents, None);
     assert_eq!(constraints.primary_use, None);
     assert_eq!(constraints.priority, None);
     let documented: Vec<QuestionId> = resolved.assumptions.iter().map(|a| a.question).collect();
@@ -200,7 +200,7 @@ fn an_overflowing_amount_is_consumed_once_and_rejected() {
         vec![],
     ))
     .unwrap();
-    assert_eq!(resolved.constraints.unwrap().budget_max_usd, None);
+    assert_eq!(resolved.constraints.unwrap().budget_max_usd_cents, None);
     assert!(
         resolved
             .questions
@@ -210,8 +210,8 @@ fn an_overflowing_amount_is_consumed_once_and_rejected() {
 
     // A rejected amount is consumed once, so a later valid amount still counts.
     assert_eq!(
-        constraints("camera $999999999999999999999999999999 or $800").budget_max_usd,
-        Some(800)
+        constraints("camera $999999999999999999999999999999 or $800").budget_max_usd_cents,
+        Some(80_000)
     );
 }
 
@@ -224,7 +224,10 @@ fn an_answer_wins_over_a_skip_for_the_same_question() {
     ))
     .unwrap();
 
-    assert_eq!(resolved.constraints.unwrap().budget_max_usd, Some(500));
+    assert_eq!(
+        resolved.constraints.unwrap().budget_max_usd_cents,
+        Some(50_000)
+    );
     assert!(
         !resolved
             .assumptions
@@ -301,31 +304,61 @@ fn makes_zero_ember_client_calls() {
         "the deterministic engine must not link a provider"
     );
     let resolved = resolve_intent(&request("camera under $800", vec![], vec![])).unwrap();
-    assert_eq!(resolved.constraints.unwrap().budget_max_usd, Some(800));
+    assert_eq!(
+        resolved.constraints.unwrap().budget_max_usd_cents,
+        Some(80_000)
+    );
 }
 
 #[test]
 fn budget_parsing_uses_commas_k_suffix_and_the_ceiling() {
     let cases = [
-        ("camera under $1,000", Some(1000)),
-        ("camera under $1.5k", Some(1500)),
-        ("camera between $500 and $1,200", Some(1200)),
-        ("camera under $999.99", Some(1000)),
-        ("camera up to 900 usd", Some(900)),
+        ("camera under $1,000", Some(100_000)),
+        ("camera under $1.5k", Some(150_000)),
+        ("camera between $500 and $1,200", Some(120_000)),
+        ("camera under $999.99", Some(99_999)),
+        ("camera up to 900 usd", Some(90_000)),
         ("camera", None),
         // Crafted magnitudes are rejected, not panicked on.
         ("camera $9999999k", None),
+        ("camera under 999999999999999999999999999999 usd", None),
     ];
     for (intent, expected) in cases {
-        assert_eq!(constraints(intent).budget_max_usd, expected, "{intent}");
+        assert_eq!(
+            constraints(intent).budget_max_usd_cents,
+            expected,
+            "{intent}"
+        );
     }
     // A bare number without a currency marker is not guessed as a budget.
     let bare = resolve_intent(&request("camera for 2 people", vec![], vec![])).unwrap();
-    assert_eq!(bare.constraints.unwrap().budget_max_usd, None);
+    assert_eq!(bare.constraints.unwrap().budget_max_usd_cents, None);
     assert!(
         bare.questions
             .iter()
             .any(|question| question.id == QuestionId::Budget)
+    );
+}
+
+#[test]
+fn the_budget_ceiling_keeps_the_stated_cents() {
+    // A stated ceiling is preserved to the cent; it is never rounded up to whole dollars.
+    assert_eq!(
+        constraints("camera under $999.99").budget_max_usd_cents,
+        Some(99_999)
+    );
+    assert_eq!(
+        constraints("camera under $1,000.00").budget_max_usd_cents,
+        Some(100_000)
+    );
+    assert_eq!(
+        constraints("camera under $1,000.01").budget_max_usd_cents,
+        Some(100_001)
+    );
+    // A third decimal is truncated, never rounded up past the stated ceiling.
+    assert_eq!(
+        constraints("camera under $999.995").budget_max_usd_cents,
+        Some(99_999)
     );
 }
 
@@ -360,7 +393,7 @@ fn answers_are_normalized_against_the_fixed_options() {
     .unwrap();
 
     let constraints = resolved.constraints.unwrap();
-    assert_eq!(constraints.budget_max_usd, Some(1000));
+    assert_eq!(constraints.budget_max_usd_cents, Some(100_000));
     assert_eq!(constraints.primary_use, Some(PrimaryUse::Video));
     assert_eq!(constraints.priority, Some(Priority::LowLight));
     assert_eq!(resolved.status, IntentStatus::Ready);

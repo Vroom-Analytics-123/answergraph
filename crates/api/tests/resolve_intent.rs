@@ -37,7 +37,7 @@ async fn resolve_intent_returns_the_typed_clarification_contract() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["status"], "needs_clarification");
     assert_eq!(body["category"], "cameras");
-    assert_eq!(body["constraints"]["budget_max_usd"], 1000);
+    assert_eq!(body["constraints"]["budget_max_usd_cents"], 100_000);
     assert_eq!(body["constraints"]["primary_use"], "video");
     assert_eq!(body["questions"][0]["id"], "priority");
     assert_eq!(body["questions"][0]["options"][0]["value"], "portability");
