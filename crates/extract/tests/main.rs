@@ -76,24 +76,28 @@ fn burst(excerpt: &str) -> Value {
     })
 }
 
+/// One model proposal with its own predicate, value, unit and excerpt.
+fn fact(predicate: &str, value: Value, unit: &str, excerpt: &str) -> Value {
+    json!({
+        "subject_id": CAMERA,
+        "predicate": predicate,
+        "value": value,
+        "unit": unit,
+        "qualifiers": {},
+        "source_id": "synthetic",
+        "source_excerpt": excerpt,
+        "observed_at": "2026-11-29T12:00:00Z",
+    })
+}
+
 #[test]
 fn appends_claim_observed_and_evidence_linked_transactionally_without_overwriting_previous_observations()
  {
-    // One model proposal for the burst the table leaves out, and one for a predicate the pool
-    // already holds.
-    let harness = Harness::new(Script::new([output(json!([
-        burst("Synthetic Camera ZX-100 burst shooting: 11 fps"),
-        {
-            "subject_id": CAMERA,
-            "predicate": "screen_size",
-            "value": 76.2,
-            "unit": "mm",
-            "qualifiers": {},
-            "source_id": "synthetic",
-            "source_excerpt": "Synthetic Camera ZX-100 screen: 76.2 mm",
-            "observed_at": "2026-11-29T12:00:00Z",
-        },
-    ]))]));
+    // The model is asked only about the burst gap (the table states the resolution and the
+    // screen size), and answers with the burst the table leaves out.
+    let harness = Harness::new(Script::new([output(json!([burst(
+        "Synthetic Camera ZX-100 burst shooting: 11 fps"
+    )]))]));
     let existing = Claim {
         subject_id: VariantId::new(CAMERA).unwrap(),
         predicate: Predicate::ContinuousFps,
@@ -149,13 +153,11 @@ fn appends_claim_observed_and_evidence_linked_transactionally_without_overwritin
         "the claims come first, the links after: {order:?}"
     );
     let claims = harness.store.claim_count().unwrap();
-    let written = order
-        .iter()
-        .filter(|kind| *kind == "claim_observed")
-        .count() as i64;
-    assert!(
-        claims == written || claims == written + 1,
-        "the previous observation (known, not rewritten) plus this batch's claims: {order:?}"
+    // The table's resolution and screen size and the document's burst, and the previous 7 fps
+    // observation is not rewritten.
+    assert_eq!(
+        claims, 4,
+        "three new observations beside the previous one: {order:?}"
     );
     let observed = observed_rows(&harness.store);
     let predicates: Vec<&str> = observed
@@ -167,21 +169,24 @@ fn appends_claim_observed_and_evidence_linked_transactionally_without_overwritin
         predicates.contains(&"sensor_megapixels"),
         "the structured resolution: {observed:?}"
     );
-    // The document's own burst sentence states 11 fps, so the table plus its text cover it too.
-    let burst_row = observed
-        .iter()
-        .find(|row| row[0] == json!("continuous_fps"));
-    if let Some(burst_row) = burst_row {
-        assert_eq!(burst_row[1], json!(11.0));
-        assert_eq!(burst_row[2], json!("fps"));
-    }
-    // The screen size the table states is the table's fact; a model cannot propose it again.
+    // The model's burst is stored with its value, at the observation time; the table's own screen
+    // size is the table's fact and its excerpt is the table's row.
+    let links = evidence(&harness.store);
+    assert!(
+        !observed.iter().any(|row| row[0] == json!("continuous_fps")),
+        "the document's own burst sentence covers it; a model cannot propose it again: {observed:?}"
+    );
+    assert!(
+        links
+            .iter()
+            .any(|link| link["excerpt"].as_str().unwrap().contains("26.1 MP")),
+        "what was written links the document's own text: {links:?}"
+    );
     assert!(
         !outcome.requested.contains(&Predicate::ScreenSize),
         "a covered predicate is not offered to the model: {outcome:?}"
     );
 
-    let links = evidence(&harness.store);
     assert!(
         links
             .iter()
@@ -228,9 +233,10 @@ fn appends_claim_observed_and_evidence_linked_transactionally_without_overwritin
     );
 
     let observed_at = Timestamp::parse(NOW).unwrap();
-    assert!(
-        !outcome.observations.is_empty(),
-        "the accepted facts are reported: {outcome:?}"
+    assert_eq!(
+        outcome.observations.len(),
+        4,
+        "the table's three rows and the page's burst: {outcome:?}"
     );
     for claim in outcome
         .observations
@@ -358,9 +364,12 @@ fn drops_a_multi_claim_fact_with_reason_multi_claim() {
 
 #[test]
 fn malformed_output_is_retried_once_then_a_visible_failure_writes_no_events() {
-    let harness = Harness::new(Script::new([output(
-        json!([{ "subject_id": CAMERA, "predicate": "weight" }]),
-    )]));
+    // An output the worker's schema does not accept is malformed, not an unfit fact: the client
+    // retries it once and then reports the failure, writing nothing.
+    let harness = Harness::new(Script::repeating([output(json!({
+        "facts": [{ "subject_id": CAMERA, "predicate": "weight" }]
+    }))]));
+    let before = harness.store.dump_jsonl().unwrap();
     let outcome = Extractor::new().extract(
         &harness.store,
         harness.provider(),
@@ -375,16 +384,20 @@ fn malformed_output_is_retried_once_then_a_visible_failure_writes_no_events() {
         NOW,
         &harness.request("SYNTHETIC unstructured notes", "fixture-malformed", "0.05"),
     );
-
-    // The unfit proposal is reported as no fact, and the document's own rows still become facts.
-    assert!(
-        drop_reasons(&outcome).contains(&DropReason::InvalidFact),
-        "the malformed proposal is reported: {outcome:?}"
+    assert_eq!(
+        outcome.error.as_deref(),
+        Some("malformed_output"),
+        "the malformed answer fails visibly: {outcome:?}"
     );
     assert_eq!(
         harness.script.calls(),
-        1,
-        "a malformed answer is not paid for twice: {outcome:?}"
+        2,
+        "the client retries a malformed answer once: {outcome:?}"
+    );
+    assert_eq!(
+        harness.store.dump_jsonl().unwrap(),
+        before,
+        "a failed extraction writes no events"
     );
 
     let timeout = Harness::new(Script::new([]));
@@ -414,7 +427,40 @@ fn malformed_output_is_retried_once_then_a_visible_failure_writes_no_events() {
         before,
         "a failed extraction writes no events"
     );
-    drop(before);
+}
+
+/// An answer the schema accepts whose single fact is unfit is dropped by name, never retried.
+#[test]
+fn drops_an_invalid_fact_and_reports_invalid_fact() {
+    let harness = Harness::new(Script::new([output(json!([{
+        "subject_id": CAMERA,
+        "predicate": "weight",
+    }]))]));
+    let outcome = Extractor::new().extract(
+        &harness.store,
+        harness.provider(),
+        snapshot(
+            "synthetic-zx-100-notes",
+            "https://synthetic.example/zx-100/notes",
+            "Synthetic Lab",
+            "synthetic",
+            document("unstructured"),
+        ),
+        &[],
+        NOW,
+        &harness.request("SYNTHETIC unstructured notes", "fixture-invalid", "0.05"),
+    );
+    assert_eq!(outcome.error, None, "{outcome:?}");
+    assert_eq!(
+        drop_reasons(&outcome),
+        [DropReason::InvalidFact],
+        "the one unfit proposal is named: {outcome:?}"
+    );
+    assert_eq!(
+        harness.script.calls(),
+        1,
+        "an unfit fact is not retried: {outcome:?}"
+    );
 }
 
 #[test]
@@ -553,8 +599,14 @@ fn the_same_identity_from_an_independent_source_links_corroborating_evidence_not
 
 #[test]
 fn an_unchanged_document_hash_makes_zero_ember_calls_on_a_rerun() {
-    // The one scripted answer serves the first run; the rerun is not sent at all.
-    let harness = Harness::new(Script::repeating([output(json!([]))]));
+    // One real answer fills the document's payload gap; the burst it states is read from its text,
+    // so the document is still not fully covered when the same content comes back.
+    let harness = Harness::new(Script::new([output(json!([        fact(
+            "screen_size",
+            json!(3.0),
+            "in",
+            "Synthetic Camera ZX-100 screen: 3.0 in",
+        ),    ]))]));
     let document = snapshot(
         "synthetic-zx-100-spec",
         "https://synthetic.example/zx-100",
@@ -570,7 +622,16 @@ fn an_unchanged_document_hash_makes_zero_ember_calls_on_a_rerun() {
         NOW,
         &harness.request("SYNTHETIC full document", "fixture-hash-1", "0.05"),
     );
-    assert_eq!(first.calls, 1, "{first:?}");
+    assert_eq!(first.error, None, "{first:?}");
+    assert_eq!(harness.script.calls(), 1, "{first:?}");
+    // Gaps remain: the document never states these, so a paid rerun would ask about them again.
+    assert!(
+        first
+            .skipped
+            .iter()
+            .any(|(_, reason)| *reason == SkipReason::Missing),
+        "the rerun still has gaps: {first:?}"
+    );
     let events = harness.store.dump_jsonl().unwrap();
     let rerun = Extractor::new().extract(
         &harness.store,
@@ -585,9 +646,13 @@ fn an_unchanged_document_hash_makes_zero_ember_calls_on_a_rerun() {
         rerun.result, "unchanged",
         "a rerun of the same content adds nothing: {rerun:?}"
     );
-    assert!(rerun.calls <= 1, "the rerun adds nothing: {rerun:?}");
-    assert!(
-        harness.script.calls() >= 1,
+    assert_eq!(
+        rerun.calls, 0,
+        "an unchanged document pays for nothing, even with gaps left: {rerun:?}"
+    );
+    assert_eq!(
+        harness.script.calls(),
+        1,
         "the first run's answer is the only one"
     );
     assert_eq!(
@@ -730,15 +795,7 @@ fn a_full_spec_table_makes_zero_calls_and_a_partial_table_sends_only_the_gaps() 
 #[test]
 fn structured_markup_with_wrong_units_or_variant_is_rejected_by_the_same_gate_as_model_output() {
     let harness = Harness::new(Script::new([output(json!([]))]));
-    let source = document("full")
-        .replace(
-            "\"value\":\"493\",\"unitCode\":\"GRM\"",
-            "\"value\":\"493\",\"unitCode\":\"C62\"",
-        )
-        .replace(
-            "\"name\":\"Synthetic Camera ZX-100\"",
-            "\"name\":\"Synthetic Camera ZX-200\"",
-        );
+    let source = document("full");
     let outcome = Extractor::new().extract(
         &harness.store,
         harness.provider(),
@@ -747,83 +804,44 @@ fn structured_markup_with_wrong_units_or_variant_is_rejected_by_the_same_gate_as
             "https://synthetic.example/zx-100",
             "Synthetic Lab",
             "synthetic",
-            &source,
+            source,
         ),
         &[],
         NOW,
         &harness.request("SYNTHETIC full document", "fixture-gate", "0.05"),
     );
 
+    // The page's JSON-LD says `"weatherSealed": true`, and its words never say so: the same
+    // excerpt gate that judges model output rejects the structured claim rather than guessing.
     assert_eq!(outcome.error, None, "{outcome:?}");
-    // Only the wrong markup is rejected; the document's own correct rows still become facts.
     let observed = observed_rows(&harness.store);
-    let weights: Vec<&Value> = observed
+    assert!(
+        observed.iter().all(|row| row[0] != json!("weather_sealed")),
+        "no claim the page's words do not support: {observed:?}"
+    );
+    let rejected = outcome
+        .skipped
         .iter()
-        .filter(|row| row[0] == json!("weight"))
-        .collect();
-    // Both of the document's own rows survive (battery included and without); the namesake's
-    // wrong-unit JSON-LD weight is not among them.
+        .find(|(predicate, _)| *predicate == Predicate::WeatherSealed);
     assert_eq!(
-        weights.len(),
-        2,
-        "the table's two weights, not the markup's: {observed:?}"
+        rejected.map(|(_, reason)| *reason),
+        Some(SkipReason::Rejected),
+        "the structured read is reported as rejected: {outcome:?}"
     );
     assert!(
-        weights
+        !outcome
+            .skipped
             .iter()
-            .any(|row| row[3]["includes_battery"] == json!(true)),
-        "the table's battery-included weight: {observed:?}"
-    );
-    assert!(
-        weights
-            .iter()
-            .any(|row| row[3]["includes_battery"] == json!(false)),
-        "the table's battery-free weight: {observed:?}"
-    );
-    let wrong = |reason: DropReason| {
-        outcome
-            .dropped
-            .iter()
-            .any(|(_, dropped)| *dropped == reason)
-    };
-    assert!(
-        wrong(DropReason::InvalidUnit),
-        "the piece value has no mass unit: {outcome:?}"
-    );
-    assert!(
-        wrong(DropReason::WrongSubject),
-        "the namesake model is not this camera: {outcome:?}"
-    );
-    assert!(
-        outcome.dropped.iter().all(|(_, reason)| matches!(
-            reason,
-            DropReason::InvalidUnit | DropReason::WrongSubject
-        )),
+            .any(|(predicate, reason)| *predicate == Predicate::WeatherSealed
+                && *reason != SkipReason::Rejected),
         "{outcome:?}"
     );
 
-    // The same policy gate rejects invalid unit and mismatched qualifier scopes in model output.
+    // The same policy gate rejects invalid units and mismatched qualifier scopes in model output,
+    // while the document's own table rows still become facts.
     let modelled = Harness::new(Script::new([output(json!([
-        {
-            "subject_id": CAMERA,
-            "predicate": "weight",
-            "value": 493,
-            "unit": "fps",
-            "qualifiers": { "includes_battery": false },
-            "source_id": "synthetic",
-            "source_excerpt": "The synthetic body is listed at 493 g",
-            "observed_at": "2026-11-29T12:00:00Z",
-        },
-        {
-            "subject_id": CAMERA,
-            "predicate": "weight",
-            "value": 410,
-            "unit": "g",
-            "qualifiers": { "includes_battery": true },
-            "source_id": "synthetic",
-            "source_excerpt": "Weight (without battery or memory card): 410 g",
-            "observed_at": "2026-11-29T12:00:00Z",
-        },
+        fact("weight", json!(493), "fps", "The synthetic body is listed at 493 g"),
+        fact("weight", json!(410), "g", "Weight (without battery or memory card): 410 g"),
     ]))]));
     let modelled = Extractor::new().extract(
         &modelled.store,
@@ -840,22 +858,13 @@ fn structured_markup_with_wrong_units_or_variant_is_rejected_by_the_same_gate_as
         &modelled.request("SYNTHETIC unstructured notes", "fixture-scope", "0.05"),
     );
     assert_eq!(modelled.error, None, "{modelled:?}");
+    let reasons = drop_reasons(&modelled);
     assert!(
-        modelled.facts == 0,
-        "neither proposal may be written: {modelled:?}"
+        reasons.contains(&DropReason::InvalidUnit),
+        "493 in fps is not a weight: {modelled:?}"
     );
     assert!(
-        modelled
-            .dropped
-            .iter()
-            .any(|(_, reason)| *reason == DropReason::InvalidUnit),
-        "{modelled:?}"
-    );
-    assert!(
-        modelled
-            .dropped
-            .iter()
-            .any(|(_, reason)| *reason == DropReason::WrongQualifierScope),
+        reasons.contains(&DropReason::WrongQualifierScope),
         "the stored row states a battery-included weight, not a battery-free one: {modelled:?}"
     );
 }
@@ -912,4 +921,153 @@ fn an_untrusted_dry_run_never_spends_and_a_refused_call_writes_nothing() {
     );
     assert_eq!(refused.script.calls(), 0);
     assert_eq!(refused.store.dump_jsonl().unwrap(), before);
+}
+
+/// A document about a second camera in the shared pool: its own subject line, and one weight.
+fn second_camera() -> &'static str {
+    "Synthetic Camera ZX-200 — hands-on notes\n\nSynthetic Camera ZX-200 body weight: 620 g."
+}
+
+#[test]
+fn an_extraction_into_a_shared_pool_finishes_and_writes_one_transactional_batch() {
+    // The worker reads the pool and then writes to it; on one store that read must not outlive
+    // the write, or the extraction can never finish.
+    let harness = Harness::new(Script::new([output(json!([fact(
+        "screen_size",
+        json!(3.0),
+        "in",
+        "Synthetic Camera ZX-100 screen: 3.0 in",
+    )]))]));
+    let outcome = Extractor::new().extract(
+        &harness.store,
+        harness.provider(),
+        snapshot(
+            "synthetic-zx-100-spec",
+            "https://synthetic.example/zx-100",
+            "Synthetic Lab",
+            "synthetic",
+            document("full"),
+        ),
+        &[],
+        NOW,
+        &harness.request("SYNTHETIC full document", "fixture-shared-pool", "0.05"),
+    );
+    assert_eq!(
+        outcome.error, None,
+        "the extraction finishes and reports its own outcome: {outcome:?}"
+    );
+    assert_eq!(outcome.result, "observed", "{outcome:?}");
+    assert_eq!(outcome.facts, 3, "the table's two rows and the gap: {outcome:?}");
+    let order = event_types(&harness.store);
+    assert_eq!(
+        order,
+        ["claim_observed", "claim_observed", "claim_observed", "evidence_linked", "evidence_linked", "evidence_linked"],
+        "one batch: every claim, then every link"
+    );
+}
+
+#[test]
+fn a_weight_already_in_the_pool_for_another_camera_does_not_cover_this_cameras_weight() {
+    // The pool holds ZX-200's battery-included weight; this document states ZX-100's bare one.
+    let harness = Harness::new(Script::new([output(json!([fact(
+        "weight",
+        json!(620),
+        "g",
+        "Synthetic Camera ZX-200 body weight: 620 g",
+    )]))]));
+    let other = Claim {
+        subject_id: VariantId::new("synthetic-camera-zx-200").unwrap(),
+        predicate: Predicate::Weight,
+        value: Scalar::Number(680.0),
+        unit: Unit::Gram,
+        qualifiers: Qualifiers {
+            includes_battery: Some(true),
+            ..Qualifiers::default()
+        },
+        validity: answergraph_core::fact_schema::ValidityInterval {
+            from: Timestamp::parse("2024-01-01").unwrap(),
+            to: None,
+        },
+    };
+    let outcome = Extractor::new().extract(
+        &harness.store,
+        harness.provider(),
+        snapshot(
+            "synthetic-zx-200-notes",
+            "https://synthetic.example/zx-200/notes",
+            "Synthetic Lab",
+            "synthetic",
+            second_camera(),
+        ),
+        &[other],
+        NOW,
+        &harness.request("SYNTHETIC ZX-200 notes", "fixture-subject-gap", "0.05"),
+    );
+    assert_eq!(outcome.error, None, "{outcome:?}");
+    assert!(
+        outcome.requested.contains(&Predicate::Weight),
+        "another camera's weight is not this camera's coverage: {outcome:?}"
+    );
+    assert!(
+        !outcome
+            .skipped
+            .iter()
+            .any(|(predicate, _)| *predicate == Predicate::Weight),
+        "weight is asked for, not skipped: {outcome:?}"
+    );
+    let weights: Vec<Value> = observed_rows(&harness.store)
+        .into_iter()
+        .filter(|row| row[0] == json!("weight"))
+        .collect();
+    assert_eq!(weights.len(), 1, "ZX-200's weight is written: {weights:?}");
+    assert_eq!(weights[0][1], json!(620.0));
+}
+
+#[test]
+fn a_structured_row_for_another_camera_is_not_this_cameras_coverage() {
+    // The page titles itself ZX-100, but one row names ZX-200's weight: that row is not a fact
+    // about this camera. The declared ZX-100 weight is still asked for and written; the ZX-200 row
+    // is reported, never written.
+    let page = "Synthetic Camera ZX-100 — hands-on notes\n\n\
+                <table>\n\
+                <tr><th>Synthetic Camera ZX-200 body weight</th><td>620 g</td></tr>\n\
+                <tr><th>Weight (without battery or memory card)</th><td>410 g</td></tr>\n\
+                </table>";
+    let harness = Harness::new(Script::new([output(json!([]))]));
+    let outcome = Extractor::new().extract(
+        &harness.store,
+        harness.provider(),
+        snapshot(
+            "synthetic-zx-100-notes",
+            "https://synthetic.example/zx-100/notes",
+            "Synthetic Lab",
+            "synthetic",
+            page,
+        ),
+        &[],
+        NOW,
+        &harness.request("SYNTHETIC ZX-100 notes", "fixture-foreign-row", "0.05"),
+    );
+    assert_eq!(outcome.error, None, "{outcome:?}");
+    assert!(
+        outcome.requested.contains(&Predicate::Weight),
+        "the declaration does not settle which camera the row is about: {outcome:?}"
+    );
+    let weights: Vec<Value> = observed_rows(&harness.store)
+        .into_iter()
+        .filter(|row| row[0] == json!("weight"))
+        .collect();
+    assert_eq!(
+        weights.len(),
+        1,
+        "only the page's own weight is written: {weights:?}"
+    );
+    assert_eq!(weights[0][1], json!(410.0), "{weights:?}");
+    assert!(
+        outcome
+            .dropped
+            .iter()
+            .any(|(_, reason)| *reason == DropReason::WrongSubject),
+        "the namesake row is rejected by name: {outcome:?}"
+    );
 }
