@@ -21,3 +21,12 @@ pub(crate) fn stable_hash(parts: &[&str]) -> String {
         .map(|byte| format!("{byte:02x}"))
         .collect()
 }
+
+mod clock;
+mod migrations;
+mod payloads;
+mod store;
+
+pub use clock::{Clock, FixedClock};
+pub use payloads::NewEvent;
+pub use store::{AppendError, Envelope, EventStore, Replay, StoreError, WriterHold, hash_json};
