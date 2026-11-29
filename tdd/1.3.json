@@ -1,5 +1,6 @@
 {
   "base": "673611e7cfea4f4579517d077e4feed3786100d0",
+  "diff_base": "6a9574b849bb6491374f94b7ebd7b9dcd5fafc54",
   "command": [
     "cargo",
     "test",

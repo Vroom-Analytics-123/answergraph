@@ -37,6 +37,7 @@ main.trace .sign-in input { width: 100%; padding: 9px 11px; border: 1px solid #c
 main.trace table { width: 100%; border-collapse: collapse; margin: 18px 0 6px; font-size: 13px; font-variant-numeric: tabular-nums; }
 main.trace th { text-align: left; font-size: 10px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: #596962; border-bottom: 1px solid #172e29; padding: 8px 10px 8px 0; }
 main.trace td { padding: 10px 10px 10px 0; border-bottom: 1px solid #d6dcd3; vertical-align: top; }
+main.trace .table-hint { display: none; }
 main.trace .actions { display: flex; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
 main.trace button { padding: 9px 16px; border: 1px solid #172e29; border-radius: 5px; background: #172e29; color: #f5f5ef; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 main.trace button.secondary { background: transparent; color: #172e29; }
@@ -45,5 +46,6 @@ main.trace button:focus-visible, main.trace input:focus-visible, main.trace a:fo
 @media (max-width: 600px) {
   main.trace section { padding: 36px 0 24px; }
   main.trace .totals { gap: 20px; }
+  main.trace .table-hint { display: block; margin: 16px 0 0; font-size: 12px; color: #596962; }
   main.trace table { display: block; overflow-x: auto; white-space: nowrap; }
 }
