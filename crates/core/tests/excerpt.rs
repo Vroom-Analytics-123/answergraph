@@ -1,0 +1,219 @@
+//! Story 2.3: excerpt validation against a stored snapshot.
+//!
+//! Presence is necessary but not truth: a valid excerpt still needs claim-type authority (AD-5).
+//! These cases read a fixture labeled SYNTHETIC, never a licensed source snapshot (AD-9).
+
+use answergraph_core::excerpt::{ExcerptError, normalize_text, validate_excerpt};
+use answergraph_core::fact_schema::Fact;
+use answergraph_core::normalize::normalize_quantity;
+use answergraph_core::vocabulary::{Predicate, Qualifiers, Scalar, Timestamp, Unit, VariantId};
+use proptest::prelude::*;
+
+const SNAPSHOT: &str =
+    include_str!("../../../fixtures/synthetic/SYNTHETIC-sony-a6700-spec-snapshot.txt");
+
+fn fact(
+    predicate: Predicate,
+    value: Scalar,
+    unit: Unit,
+    qualifiers: Qualifiers,
+    excerpt: &str,
+) -> Fact {
+    Fact {
+        subject_id: VariantId::new("sony-a6700").unwrap(),
+        predicate,
+        value,
+        unit,
+        qualifiers,
+        source_id: "synthetic-sony-a6700-spec-snapshot".into(),
+        source_excerpt: excerpt.into(),
+        observed_at: Timestamp::parse("2026-11-28").unwrap(),
+    }
+}
+
+fn weight_fact(grams: f64, includes_battery: Option<bool>, excerpt: &str) -> Fact {
+    fact(
+        Predicate::Weight,
+        Scalar::Number(grams),
+        Unit::Gram,
+        Qualifiers {
+            includes_battery,
+            includes_lens: None,
+            measurement_standard: None,
+        },
+        excerpt,
+    )
+}
+
+#[test]
+fn accepts_an_exact_excerpt_from_the_synthetic_spec_snapshot() {
+    let excerpt = "Body weight (including battery and memory card): 493 g (17.4 oz)";
+    let validated = validate_excerpt(&weight_fact(493.0, Some(true), excerpt), SNAPSHOT)
+        .expect("an excerpt that occurs verbatim must validate");
+
+    assert_eq!(validated.excerpt, excerpt);
+    assert_eq!(validated.matched, "493 g");
+}
+
+#[test]
+fn accepts_the_same_excerpt_with_different_whitespace_case_and_curly_quotes() {
+    let excerpt = "\"Body weight\" (INCLUDING BATTERY AND MEMORY CARD):\n\t493 G";
+    let validated = validate_excerpt(&weight_fact(493.0, Some(true), excerpt), SNAPSHOT)
+        .expect("whitespace, case and curly quotes must not change an occurrence");
+
+    assert_eq!(normalize_text(&validated.excerpt), normalize_text(excerpt));
+    assert!(
+        validated.excerpt.starts_with('“'),
+        "the locator must keep the stored curly quote, got {}",
+        validated.excerpt
+    );
+    assert_eq!(validated.matched, "493 g");
+}
+
+#[test]
+fn rejects_a_fabricated_excerpt_not_in_the_document() {
+    let excerpt = "Weight (including battery and memory card): 480 g";
+    let error = validate_excerpt(&weight_fact(480.0, Some(true), excerpt), SNAPSHOT)
+        .expect_err("an excerpt that does not occur must be rejected");
+
+    assert!(
+        matches!(error, ExcerptError::ExcerptNotFound),
+        "a fabricated excerpt is not a value problem, got {error:?}"
+    );
+    assert!(error.to_string().contains("does not occur"), "{error}");
+}
+
+#[test]
+fn rejects_a_real_excerpt_that_does_not_contain_the_facts_value() {
+    let excerpt = "Shipping weight (packaging included): 449 g";
+    let error = validate_excerpt(&weight_fact(493.0, Some(true), excerpt), SNAPSHOT)
+        .expect_err("a real excerpt with another value must be rejected");
+
+    assert!(
+        matches!(error, ExcerptError::ValueMissing { .. }),
+        "the excerpt occurs but states 449 g, not 493 g, got {error:?}"
+    );
+    assert!(error.to_string().contains("493 g"), "{error}");
+}
+
+#[test]
+fn accepts_when_the_excerpt_states_the_value_in_another_unit() {
+    let excerpt = "Body weight in imperial units: 17.4 oz";
+    let validated = validate_excerpt(&weight_fact(493.0, Some(true), excerpt), SNAPSHOT)
+        .expect("17.4 oz is the same physical weight as 493 g");
+
+    assert_eq!(validated.matched, "17.4 oz");
+}
+
+#[test]
+fn preserves_the_snapshot_locator_and_rejects_wrong_model_or_qualifier_scope() {
+    let excerpt = "Weight (without battery or memory card): 410 g";
+    let validated = validate_excerpt(&weight_fact(410.0, Some(false), excerpt), SNAPSHOT)
+        .expect("the exact excerpt must validate");
+    let sliced: String = SNAPSHOT
+        .chars()
+        .skip(validated.locator.start as usize)
+        .take((validated.locator.end - validated.locator.start) as usize)
+        .collect();
+    assert_eq!(sliced, excerpt, "the locator must slice the stored text");
+    assert!(validated.locator.start > 0, "the excerpt is not at offset 0");
+
+    let wrong_model = weight_fact(
+        493.0,
+        Some(true),
+        "Sony a6600 body weight (including battery and memory card): 493 g",
+    );
+    let error = validate_excerpt(&wrong_model, SNAPSHOT)
+        .expect_err("a value match for another model must be rejected");
+    assert!(
+        matches!(error, ExcerptError::WrongSubject { .. }),
+        "the excerpt names the a6600, not the a6700, got {error:?}"
+    );
+    assert!(error.to_string().contains("a6600"), "{error}");
+
+    let wrong_scope = weight_fact(
+        410.0,
+        Some(false),
+        "Body weight (including battery and memory card): 410 g",
+    );
+    let error = validate_excerpt(&wrong_scope, SNAPSHOT)
+        .expect_err("the same value under the wrong qualifier scope must be rejected");
+    assert!(
+        matches!(error, ExcerptError::WrongQualifierScope { .. }),
+        "the fact says without battery but the excerpt says including battery, got {error:?}"
+    );
+    assert!(error.to_string().contains("includes_battery"), "{error}");
+}
+
+#[test]
+fn validates_text_and_boolean_values_from_their_evidence_phrases() {
+    let mount = fact(
+        Predicate::LensMount,
+        Scalar::Text("Sony E".into()),
+        Unit::None,
+        Qualifiers::default(),
+        "Lens mount: Sony E",
+    );
+    let validated = validate_excerpt(&mount, SNAPSHOT).expect("the lens mount text occurs");
+    assert_eq!(validated.matched, "sony e");
+
+    let sealed = fact(
+        Predicate::WeatherSealed,
+        Scalar::Bool(true),
+        Unit::None,
+        Qualifiers::default(),
+        "Weather-sealed: Yes",
+    );
+    validate_excerpt(&sealed, SNAPSHOT).expect("the synthetic sheet states weather sealing");
+
+    let not_sealed = fact(
+        Predicate::WeatherSealed,
+        Scalar::Bool(false),
+        Unit::None,
+        Qualifiers::default(),
+        "Weather-sealed: No",
+    );
+    validate_excerpt(&not_sealed, "Weather-sealed: No").expect("a negated phrase states false");
+}
+
+proptest! {
+    #[test]
+    fn equivalent_unit_spellings_always_validate(ounces in 0.1f64..2_000.0) {
+        let ounces = (ounces * 10.0).round() / 10.0;
+        let grams = normalize_quantity(ounces, Unit::Ounce, Predicate::Weight).unwrap().value;
+        let excerpt = format!("Body weight (including battery and memory card): {ounces} oz");
+        let source = format!("SYNTHETIC. {excerpt}");
+        let validated = validate_excerpt(&weight_fact(grams, Some(true), &excerpt), &source)
+            .expect("an equivalent unit spelling must validate");
+        prop_assert_eq!(validated.matched, format!("{ounces} oz"));
+    }
+
+    #[test]
+    fn qualifier_scope_mismatches_never_validate(grams in 1u32..10_000, with_battery in any::<bool>()) {
+        let stated = if with_battery { "including battery" } else { "without battery" };
+        let excerpt = format!("Body weight ({stated}): {grams} g");
+        let source = format!("SYNTHETIC. {excerpt}");
+        let matching = weight_fact(grams as f64, Some(with_battery), &excerpt);
+        prop_assert!(validate_excerpt(&matching, &source).is_ok());
+        let mismatched = weight_fact(grams as f64, Some(!with_battery), &excerpt);
+        let rejected = matches!(
+            validate_excerpt(&mismatched, &source),
+            Err(ExcerptError::WrongQualifierScope { .. })
+        );
+        prop_assert!(rejected);
+    }
+
+    #[test]
+    fn excerpt_variants_never_change_a_valid_match(
+        padding in "[ \\t\\n]{0,3}",
+        upper in any::<bool>(),
+    ) {
+        let excerpt = format!("Body weight{padding}(including battery and memory card): 493 g");
+        let excerpt = if upper { excerpt.to_uppercase() } else { excerpt };
+        let source = "SYNTHETIC. Body weight (including battery and memory card): 493 g";
+        let validated = validate_excerpt(&weight_fact(493.0, Some(true), &excerpt), source)
+            .expect("a typography variant must still validate");
+        prop_assert_eq!(validated.matched, "493 g");
+        prop_assert_eq!(normalize_text(&validated.excerpt), normalize_text(&excerpt));
+    }
+}
