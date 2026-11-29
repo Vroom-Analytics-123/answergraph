@@ -386,7 +386,8 @@ const PREDICATE_TERMS: &[(Predicate, &[&str])] = &[
     ),
     (Predicate::LensMount, &["mount"]),
     (Predicate::WeatherSealed, &["sealed", "sealing", "weather"]),
-    (Predicate::SensorFormat, &["format", "sensor"]),
+    // A sensor's resolution is megapixels; `sensor` alone names no one measurement.
+    (Predicate::SensorFormat, &["format"]),
 ];
 
 /// The predicate whose label owns the matched number's line, when it is not the fact's own.
@@ -410,14 +411,17 @@ fn foreign_predicate(
         .copied()
         .find(|&offset| offset >= index)
         .unwrap_or(text.len());
-    // Only the row's own words count; a label belongs to the row its words sit on.
-    let labels_before: Vec<&str> = words(&text[start..index]);
-    let labels_after: Vec<&str> = words(&text[index + number_len..end]);
-    let raw_before: Vec<&str> = text[start..index]
+    // Only the row's own words count; a label belongs to the row its words sit on. A cell's tag
+    // name is stored text, not a label: `<th>` must not read as `format`.
+    let before = without_tags(&text[start..index]);
+    let after = without_tags(&text[index + number_len..end]);
+    let labels_before: Vec<&str> = words(&before);
+    let labels_after: Vec<&str> = words(&after);
+    let raw_before: Vec<&str> = before
         .split(|character: char| !character.is_alphanumeric())
         .filter(|piece| !piece.is_empty())
         .collect();
-    let raw_after: Vec<&str> = text[index + number_len..end]
+    let raw_after: Vec<&str> = after
         .split(|character: char| !character.is_alphanumeric())
         .filter(|piece| !piece.is_empty())
         .collect();
@@ -445,6 +449,27 @@ fn foreign_predicate(
     // A row naming any other predicate is ambiguous, even when it also names the fact's own
     // label: the value cannot be bound to one of two labels on the same row.
     labels.into_iter().find(|label| *label != fact)
+}
+
+/// The span with each `<tag …>` reduced to spaces: its name and attributes are markup, not words.
+fn without_tags(span: &str) -> String {
+    let mut out = String::with_capacity(span.len());
+    let mut in_tag = false;
+    for character in span.chars() {
+        match (in_tag, character) {
+            (false, '<') => {
+                in_tag = true;
+                out.push(' ');
+            }
+            (true, '>') => {
+                in_tag = false;
+                out.push(' ');
+            }
+            (true, _) => out.push(' '),
+            (false, other) => out.push(other),
+        }
+    }
+    out
 }
 
 fn match_value(fact: &Fact, excerpt: &str, breaks: &[usize]) -> Result<String, ExcerptError> {

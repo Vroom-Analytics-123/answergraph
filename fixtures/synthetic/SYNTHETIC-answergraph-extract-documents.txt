@@ -16,10 +16,12 @@ Synthetic Camera ZX-100 — specification sheet
 <tr><th>Weight (without battery or memory card)</th><td>410 g</td></tr>
 </table>
 
+Synthetic Camera ZX-100 burst shooting: 11 fps.
+
 === document: unstructured ===
 Synthetic Camera ZX-100 hands-on notes
 
-Shipment weight: 449 g. The synthetic body is listed at 493 g, which is 17.4 oz.
+Shipment weight: 449 g. The synthetic body is listed at 493 g.
 Weight (without battery or memory card): 410 g
 Synthetic Camera ZX-200 body weight (including battery and memory card): 493 g
 Synthetic Camera ZX-100 burst shooting: 11 fps.
