@@ -2,6 +2,7 @@
 
 pub mod clarify;
 pub mod excerpt;
+pub mod extraction;
 pub mod fact_schema;
 pub mod normalize;
 pub mod offers;
