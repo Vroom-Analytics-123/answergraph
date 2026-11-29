@@ -1,6 +1,6 @@
 {
   "base": "03e4d841ef8408c5639227c25bb3d55f1369a260",
-  "red": "a27314b03b41b1242ddf7db5a532dacd76649fb4",
+  "red": "c7688ce41ad314bf0fb26139178e5383d90726c6",
   "command": ["node", "scripts/run-suite.ts", "cargo"],
   "notes": "The corrected contract is a new public type (PoolAssertion) plus a new RankingRequest::new/with_scope surface, so red is exactly two diagnostics in crates/core/tests/ranking.rs: E0432 for `answergraph_core::ranking::PoolAssertion` and E0599 for the missing `RankingRequest` constructor. Both are declared across the cases because red-check matches diagnostics by file, code and message rather than by case name; every declared case passes at head.",
   "cases": [
