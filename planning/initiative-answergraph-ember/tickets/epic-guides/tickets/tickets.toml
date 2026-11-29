@@ -4,89 +4,97 @@
 id = 1
 type = "story"
 title = "Deterministic clarification engine"
-description = "Category detection, fixed camera question set (≤3), budget parsing from free text, answers → normalized constraints; no Ember."
-verify = "Vitest: same intent + answers → deep-equal constraints; zero Ember calls."
-covers = ["R1"]
+description = "AD-8 resolve_intent: category detection, ≤3 consequential camera questions, budget parsing and explicit assumptions. Skip supplied constraints and normalize answers without inference."
+verify = "cargo test: identical intent and answers yield equal constraints and zero provider calls."
+covers = ["R1", "R7"]
 after = ["1.1"]
 hitl = false
 risk = "low"
 day = "Sat Nov 28"
 tests = [
-  "clarify.test.ts: 'hiking camera under $1,000, mostly video' → category cameras, budget 1000, use video, questions pre-answered",
-  "clarify.test.ts: camera question set has ≤3 questions with fixed options",
-  "clarify.test.ts: skipping all questions yields documented defaults",
-  "clarify.test.ts: identical inputs yield deep-equal constraints",
-  "clarify.test.ts: 'best blender' → unsupported category result",
-  "clarify.test.ts: makes zero Ember client calls",
+  "clarify.rs: 'hiking camera under $1,000, mostly video' → category cameras, budget 1000, use video, questions pre-answered",
+  "clarify.rs: camera question set has ≤3 questions with fixed options",
+  "clarify.rs: skipping all questions yields documented defaults",
+  "clarify.rs: identical inputs yield deep-equal constraints",
+  "clarify.rs: 'best blender' → unsupported category result",
+  "clarify.rs: makes zero Ember client calls",
 ]
-demo = "Test-report GIF of clarify tests, then full-suite summary."
+demo = "Test-report GIF (cargo/Playwright report) of clarify tests, then full-suite summary."
 
 [[entry]]
 id = 2
 type = "story"
 title = "Deterministic ranking engine"
 description = "AD-6 `rank(pool, constraints, ranking@1)` with hard-constraint filtering + exclusion reasons, fixed priority weights, tie-break, Disputed facts use last accepted value."
-verify = "Vitest on a fixture pool: clarification changes the pick deterministically; re-rank makes no Ember call."
-covers = ["R2"]
-after = [1]
+verify = "cargo test with asymmetric fixture candidates and proptest: changed priorities produce expected picks; missingness and commercial metadata cannot improve a score."
+covers = ["R2", "R7"]
+after = [1, "2.2"]
 hitl = false
 risk = "high"
 day = "Sat Nov 28 – Sun Nov 29"
 tests = [
-  "ranking.test.ts: max weight 500 g excludes a 550 g camera with reason 'over weight limit'",
-  "ranking.test.ts: budget filter uses the price fact; missing price excludes with reason 'price unknown'",
-  "ranking.test.ts: priority Video vs Photos changes the top pick on the fixture pool",
-  "ranking.test.ts: equal scores tie-break on subject_id",
-  "ranking.test.ts: a Disputed fact ranks on its last accepted value",
-  "ranking.test.ts: output carries ranking@1 and per-criterion scores",
-  "ranking.test.ts: re-ranking after a preference change makes zero Ember calls",
+  "ranking.rs: max weight 500 g excludes a 550 g camera with reason 'over weight limit'",
+  "ranking.rs: budget filter uses an eligible dated offer of the correct currency/condition; missing or expired price excludes with 'price unknown'",
+  "ranking.rs: priority Video vs Photos changes the top pick on the fixture pool",
+  "ranking.rs: equal scores tie-break on subject_id",
+  "ranking.rs: a Disputed fact ranks on its last accepted value",
+  "ranking.rs: output carries ranking@1 and per-criterion scores",
+  "ranking.rs: re-ranking after a preference change makes zero Ember calls",
+  "ranking.rs: unknown hard attributes exclude; missing soft attributes expose uncertainty without rewarding missingness",
+  "ranking.rs: candidates below ranking@1's declared minimum coverage cannot receive an unconditional top-pick label; boundary cases at/under the threshold differ",
+  "ranking.rs: proptest: candidate iteration order and unrelated candidates do not change fixed-scale scores or tie-breaks",
+  "ranking.rs: changing vendor commission/payment metadata cannot change ranking (not accepted as ranking input)",
+  "ranking.rs: output records candidate set, weights, data cutoff, coverage and best-among-evaluated explanation",
 ]
-demo = "Test-report GIF of ranking tests, then full-suite summary."
+demo = "Test-report GIF (cargo/Playwright report) of ranking tests, then full-suite summary."
 
 [[entry]]
 id = 3
 type = "story"
 title = "Guide renderer, versioning and fact→guide dependency index"
-description = "Pure `renderGuide(log, guideId, version?)`, `guide_created`/`guide_version_published` with stored inputs/outputs, dependency index derived from the log, accountability block."
-verify = "Vitest: replay reproduces each version byte-for-byte; v1 retrievable after v2; index lists dependent guides."
-covers = ["R3"]
+description = "Pure render_guide at an explicit watermark and policy version; immutable version links and render hash. Dependency keys include both cited claims and category/predicate eligibility, so newly eligible candidates cannot be missed. Expose get_guide/explain_claim with evidence ids, freshness and abstention."
+verify = "cargo test: old versions replay without providers; newly eligible candidates invalidate affected guides."
+covers = ["R3", "R7"]
 after = [2, "2.5"]
 hitl = false
 risk = "high"
 day = "Sun Nov 29"
 tests = [
-  "render.test.ts: the same log renders byte-identical GuideView JSON",
-  "render.test.ts: v1 still renders identically after v2 is published",
-  "render.test.ts: next review due = observed_at + shortest freshness horizon among used facts",
-  "dependency-index.test.ts: returns every guide using a fact and none that don't",
-  "replay.test.ts: replaying the log from empty reproduces every guide version's pick and inputs",
+  "render.rs: the same log renders byte-identical GuideView JSON",
+  "render.rs: v1 still renders identically after v2 is published",
+  "render.rs: next review due is the earliest individual observed_at + predicate horizon among used assertions/offers; mixed observation dates cannot borrow a newer source's timestamp",
+  "dependency_index.rs: includes category/predicate-dependent views that never cited a newly eligible candidate; excludes unrelated categories/predicates",
+  "replay.rs: replaying the log from empty reproduces every guide version's pick and inputs",
+  "api_contract.rs: get_guide/explain_claim serialize generated Rust schemas with evidence ids, freshness and abstention; advancing the clock cannot alter archived results",
 ]
-demo = "Test-report GIF of render/index/replay tests, then full-suite summary."
+demo = "Test-report GIF (cargo/Playwright report) of render/index/replay tests, then full-suite summary."
 
 [[entry]]
 id = 4
 type = "story"
 title = "Canonical guide routing and personalized views"
 description = "Canonical key (category + normalized constraints + locale); match routes to the existing guide; same question with different constraints = personalized view, 0 inference."
-verify = "Vitest: near-duplicate intents route to one guide with no guide_created and zero Ember calls."
-covers = ["R4"]
+verify = "cargo test: near-duplicate constraints reuse the same view, different preferences share the evidence pool and private constraints never leak through public ids or caches."
+covers = ["R4", "R7"]
 after = [3]
 hitl = false
 risk = "medium"
 day = "Sun Nov 29"
 tests = [
-  "canonical.test.ts: two phrasings with the same clarified constraints resolve to the same guide id",
-  "canonical.test.ts: a match appends no guide_created and makes zero Ember calls",
-  "canonical.test.ts: same question, different priority → personalized view of the canonical guide, zero Ember calls",
-  "canonical.test.ts: a different category creates a new guide",
+  "canonical.rs: two phrasings with the same clarified constraints resolve to the same guide id",
+  "canonical.rs: a match appends no guide_created and makes zero Ember calls",
+  "canonical.rs: same question, different priority → personalized view of the canonical guide, zero Ember calls",
+  "canonical.rs: an unsupported category returns coverage limits instead of creating a fictional guide",
+  "canonical.rs: stable opaque public view ids do not embed free-form private constraints; personalized views do not mutate another user's latest view",
+  "api_contract.rs: find_guides returns supported coverage/freshness and resolve_intent/compare_products return schema-valid typed results without a second ranking implementation",
 ]
-demo = "Test-report GIF of canonical tests, then full-suite summary."
+demo = "Test-report GIF (cargo/Playwright report) of canonical tests, then full-suite summary."
 
 [[entry]]
 id = 5
 type = "story"
 title = "Build-a-guide flow: intent hero → clarification → live assembly"
-description = "`/` intent hero + chips, POST /api/guides (idempotent), build pipeline (retrieve → extract → rank → render) streaming over `/api/stream` to `/build/:id` with sources, kept/dropped facts with excerpts and spend vs $7, then redirect to the guide."
+description = "React intent hero calls AD-8 resolve_intent/find_guides, then idempotent build_guide for uncovered evidence gaps. Stream sanitized progress, excerpts and spend over scoped /api/stream, then redirect to the stable guide. Provider prompts and private operational events never enter the public stream."
 verify = "Playwright (fake Ember): full flow lands on a rendered guide; near-duplicate shows 'Using an existing guide — 0 Ember calls'; Ember failure shows a visible retry state."
 covers = ["R1", "R5"]
 after = [4, "2.4"]
@@ -101,14 +109,14 @@ tests = [
   "tests/e2e/build.e2e.ts: double-clicking Assemble creates one build (idempotent)",
   "tests/e2e/build.e2e.ts: an unsupported category shows the cameras-only message",
 ]
-demo = "Phone viewport: type 'hiking camera under $1,000, mostly video', tap 'Under $1,000' and 'Video', Assemble, watch sources/facts/cost stream, land on the guide; then full-suite summary."
+demo = "Phone viewport: type 'hiking camera' with budget/use missing, answer the consequential clarification chips, Assemble, watch sources/facts/cost stream, land on the guide; supplied constraints are never asked again. End on the full-suite summary."
 
 [[entry]]
 id = 6
 type = "story"
 title = "Guide page: pick, why, alternatives, evidence, accountability, buy link, preference switch"
 description = "`/g/:id` per ux-answergraph.md with the preference switcher re-ranking client-requested views server-side with zero inference."
-verify = "Playwright: all sections render from the log; buy link is a real vendor URL with rel=sponsored; switching priority changes order with the test-mode Ember call counter still 0."
+verify = "Playwright: sections render with coverage and unknowns; ordinary vendor link is not mislabeled sponsored; compare_products changes priorities with zero provider calls."
 covers = ["R6"]
 after = [5]
 hitl = false
@@ -118,7 +126,8 @@ tests = [
   "tests/e2e/guide-page.e2e.ts: pick card, why-it-fits chips matching the guide's constraints, and alternatives with scores render",
   "tests/e2e/guide-page.e2e.ts: evidence list shows each fact's state word and excerpt",
   "tests/e2e/guide-page.e2e.ts: accountability block shows reviewer, last reviewed, next review due, version and disclosure",
-  "tests/e2e/guide-page.e2e.ts: buy link href is the registry retailer URL with rel 'sponsored noopener' and target _blank",
+  "tests/e2e/guide-page.e2e.ts: plain buy link uses the real retailer URL with noopener; no sponsorship or affiliate relationship is falsely implied",
+  "tests/e2e/guide-page.e2e.ts: pick is qualified as best among evaluated candidates; reviewer reads automated policy, and trade-offs, unknowns and evidence recency are visible",
   "tests/e2e/guide-page.e2e.ts: switching Balanced → Travel reorders picks and the Ember call counter stays 0",
 ]
 demo = "Phone viewport: scroll the guide, open an evidence excerpt, switch Balanced → Travel and watch the order change with '0 Ember calls'; then full-suite summary."

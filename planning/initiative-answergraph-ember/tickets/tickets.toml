@@ -1,6 +1,8 @@
 # Epics of initiative-answergraph-ember, in build order.
 # `target` is the calendar day (PT) the epic must be merged by; unknown keys are ignored by tickets.py.
 # Scope freeze: end of Mon Nov 30. Tue Dec 1 is polish, seeding, measurement and recording only.
+# Original target days are retained for traceability, not asserted feasible estimates. No story is implemented yet.
+# Re-estimate after 1.1/1.4; cut optional Ask/leaderboard before evidence/security/replay safeguards.
 
 [[epic]]
 id = 1
@@ -15,7 +17,7 @@ id = 2
 slug = "epic-evidence"
 title = "Curated sources become verified typed facts"
 description = "Curated camera sources are retrieved safely and Ember-extracted into excerpt-validated, unit-normalized typed facts with evidence states in a shared per-product pool."
-covers = ["R6", "R7", "R8", "R9", "R10", "R11", "R26"]
+covers = ["R6", "R7", "R8", "R9", "R10", "R11", "R26", "R32"]
 after = [{ epic = 1, needs = "event store + Ember client with fake transport" }]
 target = "Sun Nov 29 (midday)"
 
@@ -24,7 +26,7 @@ id = 3
 slug = "epic-guides"
 title = "A shopper builds a personalized living guide"
 description = "Intent → clarification → live assembly → a deterministic, versioned, personalized guide page with buy links; near-duplicates route to the canonical guide."
-covers = ["R12", "R13", "R14", "R15", "R16", "R22"]
+covers = ["R12", "R13", "R14", "R15", "R16", "R22", "R31"]
 after = [{ epic = 1, needs = "app scaffold (3.1 and 3.2 start in parallel with epic 2)" }, { epic = 2, needs = "fact pool + evidence states" }]
 target = "Sun Nov 29 (night)"
 
@@ -33,7 +35,7 @@ id = 4
 slug = "epic-verified-edits"
 title = "Challenges are verified and propagate to every guide"
 description = "A challenge gets an Ember verdict, the deterministic policy decides, and an accepted correction re-renders every dependent guide (one correction, two outcomes) with history kept."
-covers = ["R17", "R18", "R19", "R27"]
+covers = ["R17", "R18", "R19", "R27", "R31"]
 after = [{ epic = 3, needs = "renderer, dependency index, guide page evidence list" }]
 target = "Mon Nov 30 (midday)"
 
@@ -61,5 +63,5 @@ slug = "epic-submission"
 title = "Seeded, measured, and submitted"
 description = "Real guides are seeded inside the $7 envelope, efficiency is measured from the trace, the acceptance suite is green, and the README, trace, video and dashboard screenshot are submitted."
 covers = ["R5", "R29", "R30"]
-after = [{ epic = 6, needs = "scope freeze" }]
+after = [{ epic = 1, needs = "approved live-provider validation before seeding" }, { epic = 5, needs = "points and profile (leaderboard may be explicitly cut)" }, { epic = 6, needs = "hardening, scope freeze and polish before closing acceptance" }]
 target = "Tue Dec 1 – Wed Dec 2 (submit early afternoon PT)"

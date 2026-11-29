@@ -3,7 +3,7 @@ id: 4
 type: epic
 title: "Challenges get an Ember verdict, a deterministic decision, and propagate to every dependent guide"
 parent: initiative-answergraph-ember
-covers: [R17, R18, R19, R27]
+covers: [R17, R18, R19, R27, R31]
 sources:
   - planning/initiative-answergraph-ember/initiative-answergraph-ember.md
 companions:
@@ -25,10 +25,10 @@ Judges watch one real correction update two guides with different outcomes and z
 
 ## Requirements
 
-R1 (parent R17): The Challenge control on each evidence fact takes an evidence URL (registry-allowlisted hosts only, disclosed in the form) and an optional explanation, and appends `challenge_submitted` idempotently.
-R2 (parent R17): The evaluation worker retrieves and extracts the challenger's evidence, then calls Ember with the claim, the existing evidence excerpts, and the new excerpts. The verdict schema is `{warrants_change, reasoning}` or `{insufficient_evidence: true, reasoning}`, extra fields (such as a recommendation) are rejected, and the result is appended as `ember_verdict_recorded`. Failures stay visible and can be retried.
-R3 (parent R18): `decide()` per AD-5 returns accepted, unsupported, disputed, or abstained, and is appended as `decision_made` with `policy@1`. Unsupported leaves the fact, its state, and every guide unchanged. Disputed shows on the fact while picks stay unchanged.
-R4 (parent R19): On accept, the dependency index finds affected guides. Each re-ranks and publishes version+1 with zero Ember calls, the pick changes only where the ranking flips, and prior versions stay renderable.
+R1 (parent R17, R31): The operator-demo Challenge control takes an allowlisted evidence URL and optional public explanation through AD-8 `propose_challenge`, with typed status, idempotency and expected revision. It cannot publish directly; anonymous public users cannot mutate.
+R2 (parent R17): Retrieve and deterministically parse challenger evidence before extracting gaps. DecisionProvider returns the strict warrants_change/insufficient_evidence schema; no recommendation field. Core appends sanitized `provider_verdict_recorded`. Failure is visible with bounded retry and no fabricated verdict.
+R3 (parent R18): Policy returns accepted, unsupported, disputed or abstained with `policy@1`. Only credible unresolved conflicting evidence is Disputed; abstention alone does not discredit a claim. High-impact compatibility/safety changes require human review. Unsupported leaves established facts and versions untouched.
+R4 (parent R19): Revision-checked publication updates the assertion, evaluates cited and category/predicate dependencies (including newly eligible products), and records version+1 for material changes or a no-change reason. All writes are atomic with zero extra inference; old observations and guide versions remain renderable.
 R5 (parent R27): `/g/:id/history` lists versions with pick, contributor, Ember reasoning, `ranking@` and `policy@`, and a fact diff. Each archived version renders exactly as published.
 
 ## Constraints
@@ -38,12 +38,12 @@ R5 (parent R27): `/g/:id/history` lists versions with pick, contributor, Ember r
 ## Done when
 
 - `one-correction-two-outcomes.e2e.ts` passes: the hiking guide's pick changes while the studio guide keeps its pick, both versions bump, and the Ember call count during propagation is 0.
-- `publish-policy.test.ts` covers all four decisions, and the unsupported case leaves state untouched.
+- `publish_policy.rs` covers all four decisions and the unsupported, mere-abstention and high-impact cases.
 - One gated live evaluation runs at ≤ $0.01.
 
 ## Boundaries
 
-- Points awarding belongs to epic-points. This epic emits `decision_made`, which points consume.
+- Points awarding belongs to epic-points. This epic creates the revision-checked publication transaction; story 5.1 adds ledger writes to that same transaction, not a later subscriber.
 - Challenger evidence from arbitrary domains is out of scope (allowlist only, disclosed).
 
 ## References
