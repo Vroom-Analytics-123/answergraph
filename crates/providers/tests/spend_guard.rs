@@ -1,154 +1,182 @@
-use answergraph_providers::spend_guard::{Cap, Ledger, Pricing, Refusal};
+use answergraph_providers::spend_guard::{Caps, Ledger, Refusal, Usage};
 use std::sync::Arc;
 
-/// Per-1M-token Standard pricing, from the Meta Model API pricing page. Prices are strings
-/// because they are exact dollar amounts, not binary floats.
-pub fn pricing() -> Pricing {
-    Pricing::new("0.10", "0.004", "0.50").expect("published Standard prices parse")
+fn pricing() -> answergraph_providers::ember_cost::Pricing {
+    answergraph_providers::ember_cost::Pricing::new("0.10", "0.004", "0.50")
+        .expect("published prices parse")
+}
+
+fn caps() -> Caps {
+    Caps::published()
 }
 
 #[test]
 fn every_bucket_and_cap_reports_spent_reserved_and_remaining() {
     let dir = tempfile::tempdir().unwrap();
-    let ledger = Ledger::open(dir.path().join("trace.db")).unwrap();
+    let ledger = Arc::new(Ledger::open(dir.path().join("trace.db")).unwrap());
     assert_eq!(
-        ledger.totals().all(),
-        Cap::zero(),
-        "a fresh ledger has nothing settled or reserved"
+        ledger.totals().committed().to_string(),
+        "0.000000",
+        "fresh ledger"
+    );
+    assert_eq!(
+        ledger.totals().remaining("10.00").unwrap().to_string(),
+        "10.000000"
     );
 
-    let stamp = ledger
-        .reserve(
-            "extraction",
-            "spike",
-            100_000,
-            1_000,
-            &pricing(),
-            "1.00",
-        )
+    let reservation = ledger
+        .reserve("extraction", "spike", 100_000, 1_000, &pricing(), &caps())
         .unwrap();
-    // Worst case: 0.1M uncached input at $0.10/M plus 1K output at $0.50/M.
-    assert_eq!(stamp.worst_case, "0.010500");
-    assert_eq!(stamp.input_bound, 100_000);
-    assert_eq!(stamp.max_output_tokens, 1_000);
-    assert!(!stamp.share.is_empty(), "a reservation carries its share");
-
+    // Worst case: 0.1M uncached input at $0.10/M + 1K output at $0.50/M.
+    assert_eq!(reservation.worst_case.to_string(), "0.010500");
+    assert_eq!(reservation.input_bound, 100_000);
+    assert!(
+        !reservation.share.is_empty(),
+        "a reservation carries its share"
+    );
     let totals = ledger.totals();
-    assert_eq!(totals.all().reserved, "0.010500");
-    assert_eq!(totals.all().spent, "0.000000");
-    assert_eq!(totals.all().remaining("10.00").unwrap(), "9.989500");
+    assert_eq!(totals.reserved().to_string(), "0.010500");
+    assert_eq!(totals.spent().to_string(), "0.000000");
+    assert_eq!(totals.remaining("10.00").unwrap().to_string(), "9.989500");
 
-    ledger
-        .settle(
-            &stamp,
-            answergraph_providers::spend_guard::Usage {
-                input_tokens: 90_000,
-                cached_input_tokens: 0,
-                output_tokens: 200,
-            },
-            &pricing(),
-        )
-        .unwrap();
+    let trace = ledger.begin(&reservation, "extraction");
+    ledger.finish(
+        &trace,
+        "ok",
+        Some(Usage {
+            input_tokens: 90_000,
+            cached_input_tokens: 0,
+            output_tokens: 200,
+        }),
+        &pricing(),
+    );
     let totals = ledger.totals();
-    assert_eq!(totals.all().spent, "0.009100", "90K input + 200 output");
-    assert_eq!(totals.all().reserved, "0.000000");
-    assert_eq!(totals.by_bucket("spike").spent, "0.009100");
-    assert_eq!(totals.by_bucket("guide").spent, "0.000000");
+    assert_eq!(
+        totals.spent().to_string(),
+        "0.009100",
+        "90K input + 200 output"
+    );
+    assert_eq!(
+        totals.reserved().to_string(),
+        "0.000000",
+        "settlement releases the share"
+    );
+    assert_eq!(totals.by_bucket("spike").to_string(), "0.009100");
+    assert_eq!(totals.by_bucket("guide").to_string(), "0.000000");
+    assert_eq!(totals.remaining("10.00").unwrap().to_string(), "9.990900");
 }
 
 #[test]
 fn refusing_requests_left_the_ledger_untouched() {
     let dir = tempfile::tempdir().unwrap();
     let ledger = Ledger::open(dir.path().join("trace.db")).unwrap();
-
-    // 50K output tokens alone cost $0.025... here the cap itself is the smallest offer.
-    let small = ledger.reserve("extraction", "spike", 1_000, 16, &pricing(), "0.000001");
-    assert!(matches!(small, Err(Refusal::Cap { .. })), "{small:?}");
-
-    // Above the model's 200K-input limit is refused even with an enormous cap.
-    let huge = ledger.reserve(
-        "extraction",
-        "guide",
-        200_001,
-        16,
-        &pricing(),
-        "9.99",
+    let tiny = Caps::new("0.000001", "0.000001").unwrap();
+    assert!(matches!(
+        ledger.reserve("extraction", "spike", 1_000, 16, &pricing(), &tiny),
+        Err(Refusal::Cap { .. })
+    ));
+    assert!(matches!(
+        ledger.reserve("extraction", "guide", 200_001, 16, &pricing(), &caps()),
+        Err(Refusal::ContextWindow {
+            input_bound: 200_001,
+            limit: 200_000
+        })
+    ));
+    assert_eq!(ledger.totals().committed().to_string(), "0.000000");
+    assert!(
+        ledger.rows().unwrap().is_empty(),
+        "a refusal is not a provider attempt"
     );
-    assert!(matches!(huge, Err(Refusal::ContextWindow { .. })), "{huge:?}");
-
-    assert_eq!(ledger.totals().all(), Cap::zero());
 }
 
 #[test]
 fn prior_spend_is_reported_separately_and_never_available_to_new_calls() {
     let dir = tempfile::tempdir().unwrap();
     let ledger = Ledger::open(dir.path().join("trace.db")).unwrap();
-    let stamp = ledger
-        .reserve("evaluation", "guide", 100_000, 1_000, &pricing(), "1.00")
+    let reservation = ledger
+        .reserve("evaluation", "guide", 100_000, 1_000, &pricing(), &caps())
         .unwrap();
-    ledger
-        .unknown_billing(&stamp, "0.010500")
-        .unwrap();
+    let trace = ledger.begin(&reservation, "evaluation");
+    ledger.finish(&trace, "timeout", None, &pricing());
     ledger
         .prior_spend("0.85", "dashboard reconciliation of pre-client spend")
         .unwrap();
 
     let totals = ledger.totals();
-    assert_eq!(totals.prior.spent, "0.850000");
-    assert_eq!(totals.reserved().unwrap(), "0.010500");
-    // The prior-spend cost is kept out of the trace; it is a reconciled adjustment.
-    assert!(
-        ledger
-            .export_jsonl()
-            .unwrap()
-            .lines()
-            .all(|line| !line.contains("pre-client")),
-        "record notes never leak into the export"
+    assert_eq!(totals.prior().to_string(), "0.850000");
+    assert_eq!(
+        totals.reserved().to_string(),
+        "0.010500",
+        "a timeout keeps its worst case"
     );
+    assert_eq!(totals.remaining("1.00").unwrap().to_string(), "0.139500");
+    assert_eq!(
+        totals.by_bucket("guide").to_string(),
+        "0.000000",
+        "prior spend has no bucket"
+    );
+    // A prior-spend note is an operational adjustment, never a provider attempt in the export.
+    let export = ledger.export_jsonl().unwrap();
+    assert_eq!(export.lines().count(), 1);
+    assert!(!export.contains("pre-client"));
 }
 
 #[test]
 fn concurrent_operators_of_one_ledger_use_disjoint_shares_and_remaining_budget() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("trace.db");
-    let ledger = Arc::new(Ledger::open(&path).unwrap());
-    let workers: Vec<_> = (0..8)
-        .map(|_| {
-            let ledger = Arc::clone(&ledger);
-            std::thread::spawn(move || {
-                ledger
-                    .reserve("extraction", "guide", 10_000, 100, &pricing(), "0.020000")
-                    .expect("a reserved share can always be attempted")
-            })
+    let ledger = Arc::new(Ledger::open(dir.path().join("trace.db")).unwrap());
+    let attempt = |ledger: Arc<Ledger>, cap: &'static str| {
+        std::thread::spawn(move || {
+            ledger.reserve(
+                "extraction",
+                "guide",
+                10_000,
+                100,
+                &pricing(),
+                &Caps::new(cap, cap).unwrap(),
+            )
         })
-        .collect();
-    let stamps: Vec<_> = workers.into_iter().map(|w| w.join().unwrap()).collect();
-    let mut shares: Vec<_> = stamps.iter().map(|s| s.share.clone()).collect();
-    shares.sort();
-    shares.dedup();
-    assert_eq!(shares.len(), 8, "every attempt has its own share");
-    // Each worst case is 0.01M*0.1 + 100*$0.50/M = $0.001050; 8 of them are $0.008400.
-    assert_eq!(ledger.totals().reserved().unwrap(), "0.008400");
-
-    let worst_case = stamps[0].worst_case.clone();
-    let outcomes: Vec<_> = (0..8)
-        .map(|_| {
-            let ledger = Arc::clone(&ledger);
-            let worst_case = worst_case.clone();
-            std::thread::spawn(move || {
-                ledger.reserve("extraction", "guide", 10_000, 100, &pricing(), &worst_case)
-            })
-        })
+    };
+    let reservations: Vec<_> = (0..8)
+        .map(|_| attempt(Arc::clone(&ledger), "0.020000"))
         .collect::<Vec<_>>()
         .into_iter()
-        .map(|w| w.join().unwrap())
+        .map(|worker| {
+            worker
+                .join()
+                .unwrap()
+                .expect("each share fits under $0.020000")
+        })
+        .collect();
+    let mut shares: Vec<_> = reservations.iter().map(|r| r.share.clone()).collect();
+    shares.sort();
+    shares.dedup();
+    assert_eq!(
+        shares.len(),
+        8,
+        "every concurrent attempt has its own share"
+    );
+    // Each worst case is 0.01M x $0.10/M + 100 x $0.50/M = $0.001050; eight are $0.008400.
+    assert_eq!(ledger.totals().reserved().to_string(), "0.008400");
+
+    // Eight writers race for a cap with room for only one more worst case.
+    let outcomes: Vec<_> = (0..8)
+        .map(|_| attempt(Arc::clone(&ledger), "0.009450"))
+        .collect::<Vec<_>>()
+        .into_iter()
+        .map(|worker| worker.join().unwrap())
         .collect();
     assert_eq!(
-        outcomes.iter().filter(|o| o.is_ok()).count(),
+        outcomes.iter().filter(|outcome| outcome.is_ok()).count(),
         1,
-        "only one of eight writers can take the last free share"
+        "one winner"
     );
+    assert_eq!(ledger.totals().reserved().to_string(), "0.009450");
 
-    let reopened = Ledger::open(&path).unwrap();
-    assert_eq!(reopened.totals().reserved().unwrap(), "0.009450");
+    let reopened = Ledger::open(dir.path().join("trace.db")).unwrap();
+    assert_eq!(
+        reopened.totals().reserved().to_string(),
+        "0.009450",
+        "durable across handles"
+    );
 }
