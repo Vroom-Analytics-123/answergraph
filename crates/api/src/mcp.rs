@@ -183,7 +183,7 @@ pub(super) async fn handle(
                             "Operator authorization is required for this tool. Sign in or supply the configured bearer credential."
                         }
                         StatusCode::NOT_FOUND => {
-                            "The requested guide, version, or subject was not found. Use find_guides and get_guide to select existing identifiers."
+                            "The requested guide, exploration, version, or subject was not found. Use find_guides and get_guide, or plan_exploration, to select existing identifiers."
                         }
                         StatusCode::CONFLICT => {
                             "The guide version or idempotency key conflicts with current state. Read the current guide before retrying."
@@ -328,6 +328,14 @@ fn tools() -> Vec<Value> {
             "Plan a product exploration from a free-form query, including a category, candidate products, typed criteria and search queries. Requires operator authorization and may use one paid model request. Criteria and products are unverified suggestions, not specifications, prices or stock. Location is not accepted here; local offers are a separate explicit action.",
             json!({"query":{"type":"string","minLength":3,"maxLength":512},"idempotency_key":{"type":"string","minLength":1,"maxLength":128}}),
             &["query"],
+            false,
+            true,
+        ),
+        tool(
+            "research_exploration",
+            "Retrieve bounded, unverified web discovery leads for a saved exploration: one explicit Wikipedia/category query and one product-evidence query, at most five leads. Requires operator authorization. Leads are snippets with a receipt time, never accepted specifications, prices or guaranteed stock. Repeating the call replays stored leads without new searches.",
+            json!({"exploration_id":string}),
+            &["exploration_id"],
             false,
             true,
         ),
