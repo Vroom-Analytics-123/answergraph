@@ -3,6 +3,7 @@
 pub mod clarify;
 pub mod excerpt;
 pub mod fact_schema;
+pub mod guides;
 pub mod normalize;
 pub mod offers;
 pub mod ranking;

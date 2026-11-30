@@ -1,0 +1,123 @@
+.shopper { max-width: 1320px; padding: 28px 52px; }
+.shopper header { gap: 24px; }
+.wordmark { color: #172e29; text-decoration: none; font-weight: 800; font-size: 30px; letter-spacing: -4px; display: flex; align-items: center; }
+.wordmark > span { color: #43816a; }
+.wordmark b { font-size: 17px; letter-spacing: -.7px; margin-left: 16px; font-weight: 650; }
+.offline { margin-left: auto; font-size: 10px; letter-spacing: 1.2px; }
+.demo-notice { border-top: 1px solid #d6dcd3; border-bottom: 1px solid #d6dcd3; color: #635a35; font-size: 11px; background: #f0eddd; padding: 10px 14px; margin-top: 24px; overflow-wrap: anywhere; }
+.shopper section { flex: none; display: block; padding: 0; }
+.shopper .shopper-intro { padding: 52px 0 36px; max-width: 920px; }
+.shopper h1 { font-size: clamp(38px, 5.3vw, 68px); margin: 20px 0; letter-spacing: -.055em; line-height: 1.05; }
+.shopper h1 em { font-family: Georgia, serif; font-weight: 400; color: #43816a; }
+.shopper .lede { font-size: 17px; line-height: 1.65; color: #596962; margin-bottom: 28px; }
+.shopper label { display: block; font-size: 12px; font-weight: 600; }
+.shopper input, .shopper select { font: inherit; font-size: 14px; color: #172e29; border: 1px solid #bcc8bb; border-radius: 5px; padding: 13px; background: #fffef9; min-width: 0; }
+.intent-row { display: flex; gap: 10px; margin-top: 9px; }
+.intent-row input { flex: 1; }
+.shopper button { font: inherit; font-size: 13px; border: 1px solid #172e29; border-radius: 5px; background: #172e29; color: #fffef9; padding: 13px 21px; cursor: pointer; }
+.shopper button span { margin-left: 16px; }
+.shopper button:disabled { opacity: .6; cursor: wait; }
+.shopper :is(button, input, select, summary, a):focus-visible { outline: 3px solid #43816a; outline-offset: 3px; }
+.shopper .micro { font-size: 11px; line-height: 1.65; color: #596962; margin: 12px 0 0; }
+.shopper .clarification { background: #e9ede3; padding: 26px; border-radius: 7px; margin: 0 0 32px; display: grid; grid-template-columns: 1fr 1.3fr; gap: 32px; }
+.shopper h2 { font-size: 27px; font-weight: 550; letter-spacing: -.9px; margin: 10px 0; }
+.clarification p { font-size: 13px; line-height: 1.6; color: #596962; }
+.clarification form { display: flex; flex-direction: column; gap: 14px; }
+.clarification select { display: block; width: 100%; margin-top: 7px; }
+.results-heading { display: flex; align-items: end; justify-content: space-between; gap: 25px; }
+.results-heading p { color: #596962; font-size: 13px; line-height: 1.6; }
+.priority-control { min-width: 180px; }
+.priority-control select { width: 100%; display: block; margin-top: 6px; }
+.ranking-status { font-size: 11px; color: #326a52; margin: 14px 0 20px; }
+.camera-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.camera-card { border: 1px solid #d6dcd3; background: #fffef9; border-radius: 8px; padding: 20px; }
+.camera-card.recommended { border-color: #43816a; box-shadow: 0 0 0 1px #43816a; }
+.card-top { display: flex; justify-content: space-between; gap: 10px; font-size: 9px; color: #596962; letter-spacing: .6px; }
+.recommended .card-top { color: #326a52; }
+.camera-title { display: flex; flex-direction: column; align-items: start; gap: 4px; min-height: 88px; }
+.camera-title h3 { font-size: 25px; font-weight: 550; letter-spacing: -.9px; margin: 14px 0 4px; }
+.camera-title > span { font-size: 16px; }
+.camera-description { min-height: 34px; font-size: 12px; color: #596962; margin: 6px 0 16px; line-height: 1.5; }
+.camera-specs { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 8px; padding-bottom: 20px; border-bottom: 1px solid #d6dcd3; }
+.camera-specs dt { color: #596962; font-size: 10px; margin-bottom: 4px; }
+.camera-specs dd { margin: 0; font-size: 16px; }
+.fit-score { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; margin-top: 18px; }
+.fit-score strong { font-size: 23px; font-weight: 550; }
+.fit-score small { display: inline; font-size: 10px; color: #596962; }
+.tradeoff { font-size: 12px; line-height: 1.6; color: #596962; min-height: 38px; }
+.shopper summary { cursor: pointer; font-size: 12px; padding: 13px 0; color: #326a52; }
+.camera-card summary { border-top: 1px solid #d6dcd3; }
+.camera-card summary span { float: right; }
+.fixture-label { font-size: 11px; font-weight: 600; color: #635a35; }
+.camera-card ul { list-style: none; padding: 0; }
+.camera-card li { border-bottom: 1px solid #e9ede3; padding: 10px 0; }
+.camera-card li span { display: block; font-size: 10px; text-transform: uppercase; color: #596962; margin-bottom: 4px; }
+.camera-card li p { font-size: 13px; line-height: 1.6; margin: 0; }
+.camera-card a { color: #326a52; font-size: 12px; overflow-wrap: anywhere; }
+.method { margin: 24px 0 40px; max-width: 750px; }
+.method p { color: #596962; font-size: 13px; line-height: 1.7; }
+.method code { font-size: 11px; }
+.flow-preview { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; margin: 10px 0 48px; border-top: 1px solid #d6dcd3; padding-top: 24px; }
+.flow-preview span { font-size: 11px; color: #43816a; }
+.flow-preview h2 { font-size: 17px; margin: 12px 0 6px; letter-spacing: -.4px; }
+.flow-preview p { color: #596962; font-size: 12px; line-height: 1.5; }
+.shopper footer { margin-top: auto; }
+.error, .empty-state { padding: 20px; border: 1px solid #d6dcd3; border-radius: 5px; line-height: 1.6; }
+.error { color: #7a2626; }
+.shopper .research-tools { display: grid; grid-template-columns: 1.2fr 1fr; gap: 20px 32px; padding: 26px; margin: 0 0 30px; border: 1px solid #ccd6ca; border-radius: 8px; background: #e9ede3; }
+.research-tools h2 { font-size: 23px; }
+.research-tools p, .guide-accountability p, .correction-panel p { font-size: 13px; line-height: 1.65; color: #42594f; }
+.research-tools form { display: flex; align-items: end; flex-wrap: wrap; gap: 12px; }
+.research-tools label { flex: 1; min-width: 140px; }
+.research-tools input, .correction-panel input, .correction-panel select { display: block; width: 100%; margin-top: 7px; }
+.research-tools .micro, .agent-connect, .research-tools > [aria-label], .research-tools > [role] { grid-column: 1 / -1; }
+.research-tools > [aria-label] a { display: block; padding: 8px 0; color: #326a52; font-size: 13px; }
+.research-tools code, .guide-accountability code { font-size: 11px; overflow-wrap: anywhere; }
+.research-enabled { align-self: center; border-left: 3px solid #43816a; padding-left: 14px; }
+.shopper .guide-accountability { border-left: 3px solid #43816a; padding: 8px 20px; margin-bottom: 28px; background: #eef1e9; }
+.guide-accountability a { color: #326a52; }
+.ember-activity { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
+.shopper .correction-panel { border-top: 1px solid #ccd6ca; padding: 26px 0; margin-bottom: 25px; }
+.correction-panel form { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; max-width: 800px; }
+.correction-panel form label:nth-child(4) { grid-column: 1 / -1; }
+.correction-panel button { justify-self: start; }
+.decision { border: 1px solid #ccd6ca; border-left: 3px solid #43816a; padding: 18px; margin-top: 20px; }
+.decision strong { text-transform: uppercase; font-size: 14px; }
+.camera-card blockquote { margin: 10px 0; padding-left: 10px; border-left: 2px solid #ccd6ca; font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+.exclusions { margin-top: 24px; }
+.exclusions h3 { font-size: 16px; font-weight: 550; }
+.exclusions p { display: flex; justify-content: space-between; max-width: 500px; padding: 12px 0; border-bottom: 1px solid #d6dcd3; font-size: 13px; }
+.exclusions strong { font-weight: 400; color: #7a5743; }
+/* Abstract camera illustrations represent fictional bodies, not product photography. */
+.camera-drawing { height: 145px; display: flex; align-items: center; justify-content: center; margin-top: 12px; background: radial-gradient(ellipse at center, #ebeee4, transparent 70%); }
+.camera-body { position: relative; width: 150px; height: 85px; border-radius: 13px; background: linear-gradient(145deg, #747d70, #374738); box-shadow: 0 13px 14px -8px #172e2950, inset 0 2px 2px #ffffff60; }
+.camera-hump { width: 49px; height: 15px; background: #596551; position: absolute; top: -12px; left: 49px; border-radius: 7px 7px 0 0; }
+.camera-lens { width: 78px; height: 78px; border-radius: 50%; position: absolute; left: 37px; top: 7px; background: repeating-radial-gradient(circle, #27392e 0 4px, #47574a 5px 6px); border: 5px solid #26372b; box-shadow: 3px 5px 5px #0005; display: grid; place-items: center; }
+.camera-lens i { width: 40px; height: 40px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #829989, #253b3e 35%, #0f2020 70%); border: 2px solid #859284; }
+.camera-grip { position: absolute; right: 5px; top: 8px; height: 67px; width: 24px; border-radius: 7px; background: #1c2d2360; }
+.camera-sony-a6700-body .camera-body { background: linear-gradient(145deg, #777b80, #252d34); }
+.camera-fujifilm-x-t5-black .camera-body { background: linear-gradient(145deg, #b4aba0, #5e564d); }
+@media (max-width: 700px) {
+  .shopper { padding: 22px; }
+  .shopper header { gap: 12px; flex-wrap: wrap; }
+  .shopper header > span:not(.offline) { display: none; }
+  .offline { font-size: 8px; }
+  .demo-notice { font-size: 10px; line-height: 1.6; margin-top: 18px; }
+  .shopper .shopper-intro { padding: 32px 0 26px; }
+  .shopper h1 { font-size: 40px; margin: 20px 0; }
+  .shopper .lede { font-size: 15px; }
+  .desktop-break { display: none; }
+  .intent-row { flex-direction: column; }
+  .intent-row input { width: 100%; }
+  .shopper .clarification { grid-template-columns: 1fr; padding: 22px; gap: 10px; }
+  .shopper .research-tools { grid-template-columns: 1fr; padding: 20px; gap: 16px; }
+  .correction-panel form { grid-template-columns: 1fr; }
+  .results-heading { align-items: start; flex-direction: column; gap: 8px; }
+  .priority-control { width: 100%; }
+  .camera-grid { grid-template-columns: 1fr; }
+  .camera-drawing { height: 125px; }
+  .camera-description, .tradeoff { min-height: 0; }
+  .flow-preview { grid-template-columns: 1fr; gap: 15px; }
+  .flow-preview h2 { display: inline; margin-left: 12px; }
+  .flow-preview p { margin-left: 30px; }
+}
