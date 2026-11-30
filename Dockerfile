@@ -1,8 +1,11 @@
-FROM node:24-bookworm-slim AS web
+# Static assets are architecture-neutral; keep esbuild native on ARM build hosts.
+FROM --platform=$BUILDPLATFORM node:24-bookworm-slim AS web
 WORKDIR /build
 RUN npm install --global pnpm@10.34.9
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
+# Vite takes the automatic JSX runtime from this file; without it the bundle throws "React is not defined".
+COPY tsconfig.json tsconfig.json
 COPY web/index.html web/index.html
 COPY web/src web/src
 RUN pnpm exec vite build web
