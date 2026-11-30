@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { EmberActivity, type EmberInfo } from './ShopperPage.tsx';
 
 type Criterion = {
   id: string; label: string; kind: string; origin: 'query' | 'suggested'; why: string;
@@ -10,7 +11,7 @@ type Plan = {
   plan: { category: { id: string; label: string }; products: Candidate[]; criteria: Criterion[]; search_queries: string[]; assumptions: string[]; unknowns: string[] };
   local_offers: { status: string; offers: unknown[]; note: string };
   limits: Record<string, number>;
-  ember?: { model?: string; purpose?: string; mode?: string; trace_id?: string; cost?: number | string; network_attempts?: number };
+  ember?: EmberInfo;
 };
 type Lead = {
   source_id: string; kind: 'category_metadata' | 'product_evidence'; query: string; title: string; url: string;
@@ -41,7 +42,7 @@ const MESSAGE: Record<string, string> = {
 
 function typed(criterion: Criterion) {
   const { amount_cents: amount, currency, number, unit, text } = criterion.value;
-  if (amount != null) return new Intl.NumberFormat('en-US', { style: 'currency', currency: currency ?? 'USD', maximumFractionDigits: 0 }).format(amount / 100);
+  if (amount != null) return new Intl.NumberFormat('en-US', { style: 'currency', currency: currency ?? 'USD', minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(amount / 100);
   if (number != null) return unit ? `${number} ${unit}` : String(number);
   return text ?? '';
 }
@@ -140,26 +141,44 @@ export function ExplorePage() {
     return { ok: response.ok, status: response.status, data };
   }
 
+  // A saved read needs the operator token, so it is retried after sign-in; the id guard keeps a
+  // mount and a sign-in from racing into two reads of the same exploration.
+  const loaded = useRef<string | null>(null);
+  const savedId = () => window.location.pathname.match(/^\/explore\/([^/]+)\/?$/)?.[1];
+
+  async function readSaved() {
+    const raw = savedId();
+    if (!raw) return;
+    const id = decodeURIComponent(raw);
+    if (loaded.current === id) return;
+    loaded.current = id;
+    const saved = await call(`/api/explore/${id}`);
+    if (!saved.ok) {
+      loaded.current = null;
+      setFailure(saved.status === 401
+        ? { source: 'plan', status: 401, message: 'Sign in to read this saved exploration' }
+        : { source: 'plan', status: saved.status, message: MESSAGE[saved.data.error] ?? 'That saved exploration could not be read.' });
+      return;
+    }
+    setPlan(saved.data);
+    setQuery(saved.data.query);
+    setFailure(null);
+    const leads = await call(`/api/explore/${id}/research`);
+    if (leads.ok) setResearch(leads.data);
+    else if (leads.status !== 404) setFailure({ source: 'research', status: leads.status, message: MESSAGE[leads.data.error] ?? 'The saved leads could not be read.' });
+  }
+
   useEffect(() => {
     let active = true;
     void call('/api/research/status').then(status => {
       if (!active) return;
-      setOperator(Boolean(status.data.authorized));
+      const authorized = Boolean(status.data.authorized);
+      setOperator(authorized);
       setMode(status.data.mode ?? '');
       setWritesAvailable(status.data.writes_available !== false);
+      if (authorized) void readSaved();
+      else if (savedId()) setFailure({ source: 'plan', status: 401, message: 'Sign in to read this saved exploration' });
     }).catch(() => {});
-    const match = window.location.pathname.match(/^\/explore\/([^/]+)\/?$/);
-    if (match) void (async () => {
-      const saved = await call(`/api/explore/${encodeURIComponent(match[1])}`);
-      if (!active) return;
-      if (!saved.ok) { setFailure({ source: 'plan', status: saved.status, message: MESSAGE[saved.data.error] ?? 'That saved exploration could not be read.' }); return; }
-      setPlan(saved.data);
-      setQuery(saved.data.query);
-      const leads = await call(`/api/explore/${encodeURIComponent(match[1])}/research`);
-      if (!active) return;
-      if (leads.ok) setResearch(leads.data);
-      else if (leads.status !== 404) setFailure({ source: 'research', status: leads.status, message: MESSAGE[leads.data.error] ?? 'The saved leads could not be read.' });
-    })();
     return () => { active = false; };
   }, []);
 
@@ -176,6 +195,7 @@ export function ExplorePage() {
       const status = await call('/api/research/status');
       if (!status.data.authorized) throw new Error('no session');
       setToken(''); setOperator(true); setMode(status.data.mode ?? '');
+      await readSaved();
     });
   }
 
@@ -215,14 +235,16 @@ export function ExplorePage() {
     <section className="explore-intro">
       <p className="eyebrow">Explore / Plan, then retrieve</p>
       <h1>Start with a product, not a guess.</h1>
-      <p className="lede">Describe what you want to buy. You get a typed plan first, then you choose whether to retrieve leads. Every lead stays unverified until an exact source is read.</p>
-      {!writesAvailable ? <p className="micro">Read-only snapshot: saved explorations can be read, but planning and retrieval are disabled on this host.</p> : !operator ? <form onSubmit={event => { event.preventDefault(); void signIn(); }}><label>Research operator token<input type="password" autoComplete="off" value={token} onChange={event => setToken(event.target.value)} required /></label><button disabled={busy} type="submit">Enable research</button><p className="micro">Research requires an operator token to protect the search and model budget. Reading a saved exploration is public.</p></form> : <p className="research-enabled">Research enabled · {mode === 'synthetic' ? 'synthetic test mode' : 'live mode · budget capped'}</p>}
+      <p className="lede">{writesAvailable
+        ? 'Describe what you want to buy. You get a typed plan first, then you choose whether to retrieve leads. Every lead stays unverified until an exact source is read.'
+        : 'This host serves saved explorations read-only. Open one with the operator token to inspect its recorded plan and leads.'}</p>
+      {!writesAvailable ? <p className="micro">Read-only snapshot: planning and retrieval are disabled on this host. Saved explorations still require the operator token to read.</p> : !operator ? <form onSubmit={event => { event.preventDefault(); void signIn(); }}><label>Research operator token<input type="password" autoComplete="off" value={token} onChange={event => setToken(event.target.value)} required /></label><button disabled={busy} type="submit">Enable research</button><p className="micro">Research requires an operator token to protect the search and model budget. Reading a saved exploration also requires it.</p></form> : <p className="research-enabled">Research enabled · {mode === 'synthetic' ? 'synthetic test mode' : 'live mode · budget capped'}</p>}
 
-      <form className="explore-form" onSubmit={event => { event.preventDefault(); void explore(); }}>
+      {writesAvailable && <form className="explore-form" onSubmit={event => { event.preventDefault(); void explore(); }}>
         <label>What product are you exploring?<input value={query} onChange={event => setQuery(event.target.value)} required maxLength={512} /></label>
         <button type="submit" disabled={busy || !operator}>Plan exploration</button>
-      </form>
-      <p className="micro">Planning makes one model request and no search. It stores the plan, never your location.</p>
+      </form>}
+      {writesAvailable && <p className="micro">Planning makes one model request and no search. It stores the plan, never your location.</p>}
     </section>
 
     {failure && failure.source === 'plan' && <p className="explore-alert" role="alert">{failure.message}</p>}
@@ -230,6 +252,7 @@ export function ExplorePage() {
     {plan && <section className="explore-plan" aria-label="Exploration plan">
       <div className="map-head"><div><p className="eyebrow">01 / Plan</p><h2>{plan.plan.category.label}</h2></div>{plan.synthetic && <p className="map-fixture">Synthetic plan · fixture model output</p>}</div>
       <p className="map-caveat">A plan is intent plus suggestions. It names what to research; it is not a result. Candidates and criteria are unverified, and no price, stock or measured specification is stated anywhere below.</p>
+      {plan.ember && <EmberActivity info={plan.ember} />}
 
       <h3 className="explore-heading">Criteria</h3>
       <ul className="explore-criteria">
