@@ -321,7 +321,7 @@ ${leadTable(first)}
       kicker: 'price_cents · currency · never stock',
       body: `<h1>A price appears only when the snippet is unambiguous</h1>
 ${priceTable(first)}
-<div class="note">The first two snippets each state exactly one price, so they carry <code>price_cents</code> and <code>currency</code>. The range and the price-less guide omit the fields instead of guessing. Variants are not inferred, and no field claims stock, availability or a confirmed current price.</div>`,
+<div class="note">The first two snippets state explicit USD prices and the last an explicit CAD price, so they carry <code>price_cents</code> and <code>currency</code>. The range and the recurring monthly plan omit the fields instead of guessing. Variants are not inferred, and no field claims stock, availability or a confirmed current price.</div>`,
     },
     {
       title: 'Nothing is stored, traced or replayed',
