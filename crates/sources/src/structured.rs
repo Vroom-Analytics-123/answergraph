@@ -197,8 +197,10 @@ fn label_predicate(label: &str) -> Option<Predicate> {
         _ if named(&["weight"]) => Predicate::Weight,
         // A viewfinder's size is not the main screen's: `Electronic viewfinder display` is an
         // EVF row even though it says "display", so the main-screen row must name the screen.
-        _ if named(&["viewfinder", "evf", "eyepiece"]) => return None,
-        _ if named(&["screen", "monitor", "lcd"]) => Predicate::ScreenSize,
+        _ if named(&["viewfinder", "evf", "eyepiece"]) && !named(&["screen", "display"]) => {
+            return None;
+        }
+        _ if named(&["screen", "display", "monitor", "lcd"]) => Predicate::ScreenSize,
         _ if named(&["sensor resolution", "megapixel"]) => Predicate::SensorMegapixels,
         _ if named(&["burst", "continuous shooting", "continuous drive"]) => {
             Predicate::ContinuousFps
@@ -255,7 +257,7 @@ fn split_measurement(value: &str) -> Option<(f64, Option<Unit>)> {
     let value = value.trim();
     // A sign is part of the number: a negative weight is reported so the gate can reject it,
     // rather than the reader dropping the sign and inventing a positive measurement.
-    let digits = value.strip_prefix('-').unwrap_or(value);
+    let digits = value;
     let number_end = digits
         .find(|character: char| !(character.is_ascii_digit() || character == '.'))
         .unwrap_or(digits.len());
