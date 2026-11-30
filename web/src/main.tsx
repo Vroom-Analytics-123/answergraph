@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { TracePage } from './TracePage.tsx';
 import { ShopperPage } from './ShopperPage.tsx';
+import { ExplorePage } from './ExplorePage.tsx';
 import './style.css';
 import './shopper.css';
 
@@ -11,6 +12,12 @@ if (window.location.pathname === '/trace') {
   createRoot(root).render(
     <StrictMode>
       <TracePage />
+    </StrictMode>,
+  );
+} else if (/^\/explore(\/|$)/.test(window.location.pathname)) {
+  createRoot(root).render(
+    <StrictMode>
+      <ExplorePage />
     </StrictMode>,
   );
 } else {
