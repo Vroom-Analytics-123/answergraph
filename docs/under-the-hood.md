@@ -56,9 +56,11 @@ fixtures; `EMBER_MODE=live` uses the persistent files and requires the provider 
    action. At most five leads are kept with URL, title, excerpt, receipt time and
    `unverified: true`. A partial search keeps what succeeded and names the failed query; both
    failing returns an error and stores nothing.
-3. **Plan-time sources** — `plan.sources` is currently `[]`. Leads arrive in the research stage
-   and are stored on the same `exploration:{id}` stream as an `exploration_sources_retrieved`
-   event. Reopening replays stored leads with `search_requests: 0`.
+3. **Plan-time sources** — after the plan validates, one bounded free search runs on its first
+   query and up to five unverified leads are saved in `plan.sources` with `sources_status`. A
+   failed or empty search still saves the plan with `sources: []`; the typed outcome distinguishes
+   `empty` from `no_usable_results`, `rate_limited`, `timeout` and the other failures. Reopening
+   replays the stored plan and leads with `search_requests: 0`, never searching again.
 4. **Local offers** — an optional, consented step accepts only a coarse city or postcode, never a
    street address or GPS. It runs one search, does not store the location or the offers, and a
    reload drops them.
@@ -146,7 +148,7 @@ container, so write routes and paid calls fail closed.
 | Ember input | $0.10 per 1M tokens ($0.004 cached) | One guide extraction recorded 10,866 input / 1,244 output tokens, $0.001709 |
 | Ember output | $0.50 per 1M tokens | Correction assessment recorded $0.000390 |
 | Long context | 3× the standard rates above 200K input tokens | Refused above the model's 200K input limit |
-| Discovery search | $0 at the free keyless limit | At most 2 searches per research action; 1 per local-offer action |
+| Discovery search | $0 at the free keyless limit | At most 1 search per plan, 2 per research action; 1 per local-offer action |
 | Ranking, validation, replay | $0 | Deterministic Rust, no model call |
 | Hosting | Local $0; Cloudflare charges once deployed | Container measured 14–23 MiB RSS against the 256 MiB lite limit |
 
@@ -176,8 +178,12 @@ $10 total; search is free but still rate-limited.
 - Ember's production availability and pricing are the gating unknown for scale. The
   `DecisionProvider` boundary allows an explicit replacement, but a silent runtime fallback is
   forbidden.
-- Plan-time `plan.sources` leads are not implemented yet; research is the shipped source path.
-  The UI reads `research.sources`.
+- Plan-time `plan.sources` leads are saved by the API. The shipped exploration UI still reads only
+  `research.sources`, so research returns the canonical bounded view: category leads, then the
+  plan's saved leads, then new product leads, URL-deduplicated and capped at five. Plan leads stay
+  visible in the current UI and remain available to API consumers until the UI integrates them.
+- The plan's one search is a single attempt with no retry; its typed `sources_status` records the
+  outcome instead of retrying or failing the plan.
 - Accepted correction publication, reputation, expert profiles, ads and payments are not
   implemented.
 - No public deployment, signed-in Claude conversation, total-token-savings claim or
