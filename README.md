@@ -8,17 +8,29 @@ See the [hackathon submission copy and demo narrative](docs/hackathon-demo.md) f
 
 The [submission checklist](docs/submission-checklist.md) tracks the remaining release gates against the [official hackathon rules](https://cerebralvalley.ai/e/muse-ember-hackathon/waiver): a public repository, a three-minute video and a prompt/token trace are required. The repository is public; the video and trace are not published, so this is a draft, not a submitted entry. Contributor and security information: [CONTRIBUTING](CONTRIBUTING.md), [SECURITY](SECURITY.md).
 
-AnswerGraph combines a Rust/Axum evidence engine with a React shopper UI. The shopper supports a curated comparison, versioned research guides, source inspection, correction evaluation, and an MCP endpoint. The review portal and CI use synthetic mode; live research requires explicit budget approval and provider gates.
+AnswerGraph combines a Rust/Axum evidence engine with a React shopper UI. The shopper supports a curated comparison, versioned research guides, source inspection, correction evaluation, a separate product-exploration flow that turns a generic query into a saved plan and unverified discovery leads, and an MCP endpoint. The review portal, CI and exploration demos use synthetic mode; live research and live discovery require explicit budget approval and provider gates.
 
 ## How a guide is built
 
-AnswerGraph is not a crawler or a general search engine. A guide starts from a fixed, reviewed source set and is built by one model with a narrow job; deterministic Rust decides what is accepted and how candidates rank.
+The guide path is not a crawler or a general search engine. A guide starts from a fixed, reviewed source set and is built by one model with a narrow job; deterministic Rust decides what is accepted and how candidates rank.
 
-- **Ember's job.** `muse-ember-1.0` does two things: proposes numeric facts from supplied source text (`build_guide`) and assesses whether a source excerpt supports a proposed correction (`propose_challenge`). Rust validates every value, unit, scope and excerpt, ranks deterministically and applies policy. Ember does not choose products, write the guide's prose or publish anything.
+- **Ember's job.** `muse-ember-1.0` plans an exploration from a query, proposes numeric facts from supplied source text (`build_guide`) and assesses whether a source excerpt supports a proposed correction (`propose_challenge`). Rust validates every plan, value, unit, scope and excerpt, ranks deterministically and applies policy. Ember does not write the guide's prose or publish anything.
 - **No other AI at runtime.** There is no fallback model, embedding service or second provider. Scripted fake transports in tests are fixtures, not a model. Coding assistants and MCP clients such as Claude or ChatGPT bring their own models and spend; the app does not call them.
-- **Sources, not crawling.** Retrieval fetches exactly three approved English Wikipedia articles by fixed URL, with redirects refused and provenance kept. A separate discovery stage can run bounded web searches for unverified product leads, but it never fetches a result URL and no snippet becomes a guide fact. An explicit local search accepts only a consented coarse city/postcode, never a street address or GPS, and stores nothing. `find_guides` searches guides already saved in the store, not the web.
+- **Sources, not crawling.** Guide retrieval fetches exactly three approved English Wikipedia articles by fixed URL, with redirects refused and provenance kept. Product exploration is a separate flow: it runs at most two bounded free web searches for unverified leads, never fetches a result URL, and never feeds a guide fact. An explicit local search accepts only a consented coarse city/postcode, never a street address or GPS, and stores nothing. `find_guides` searches guides already saved in the store, not the web.
 
 The [guide walkthrough](docs/how-guides-work.md) follows one recorded example end to end, including what stays unknown.
+
+## Product exploration
+
+`/explore` handles a query outside the fixed camera set. One traced `muse-ember-1.0` planning request returns a category, up to eight candidate products, up to twelve criteria marked as stated by the shopper or suggested, and one to five search queries; every candidate and criterion is `verified: false`. A separate research action then runs at most two free, keyless Exa searches, keeps at most five leads and saves them with their receipt time.
+
+- Leads are unverified snippets, not facts: no price, stock or rating field exists, no result URL is fetched, and no lead enters the camera guide, its accepted facts or its ranking.
+- The plan and leads persist on the exploration stream; reopening replays them with zero searches. A partial search keeps what succeeded and names the failed query.
+- Local offers are a separate, explicit REST/MCP action: it accepts only a consented coarse city or postcode, never a street address or GPS, stores nothing and has no replay. The browser form for it is not shipped yet.
+- The flow needs an operator token. A public read-only snapshot refuses exploration, including saved plans.
+- Fake mode serves only recorded fixtures and labels every response `synthetic`. No live exploration run is recorded or approved.
+
+Contracts: [discovery API](docs/discovery-api.md) and [search](docs/search.md). Demos: `docs/demos/explore-ui.gif` (synthetic), `docs/demos/discovery-search.gif` (two real free searches, no key) and `docs/demos/discovery-local.gif` (local search API in fake mode).
 
 ## Local setup
 
@@ -81,13 +93,15 @@ Run `pnpm e2e` (ports 4173/4174) only after coordinating: the demo recorder reus
 
 ## Shopper research and MCP
 
-The browser, REST endpoints, and `POST /mcp` share the same operations: `resolve_intent`, `find_guides`, `get_guide`, `compare_products`, `explain_claim`, `build_guide`, and `propose_challenge`. MCP uses stateless Streamable HTTP, protocol `2025-11-25`, JSON responses, and no SSE subscription. Public reads and deterministic re-ranking incur no additional model calls. Builds and challenges require the configured operator bearer token or browser session.
+The browser, REST endpoints, and `POST /mcp` share the same operations: `resolve_intent`, `find_guides`, `get_guide`, `compare_products`, `explain_claim`, `build_guide`, `propose_challenge`, `plan_exploration` and `research_exploration`. `search_local_offers` is REST/MCP only until the browser form merges. MCP uses stateless Streamable HTTP, protocol `2025-11-25`, JSON responses, and no SSE subscription. Public reads and deterministic re-ranking incur no additional model calls. Builds, challenges, both exploration tools and local offers require the configured operator bearer token or browser session.
 
-This research slice retrieves only the Canon EOS R50, Sony a6700, and Fujifilm X-T5 English Wikipedia articles. It creates a separate, licensed community-source registry; it does **not** approve the manufacturer/retailer entries described above. Attribution, license, retrieval time, content hash, source failures, and accepted excerpts remain visible. This is bounded retrieval and saved-guide search, **not general web search**. No fresh retailer offers or independent-test evidence are acquired. Ambiguous facts remain unknown.
+The camera guide path retrieves only the Canon EOS R50, Sony a6700, and Fujifilm X-T5 English Wikipedia articles. It creates a separate, licensed community-source registry; it does **not** approve the manufacturer/retailer entries described above. Attribution, license, retrieval time, content hash, source failures, and accepted excerpts remain visible. Guide retrieval is bounded retrieval and saved-guide search, **not general web search**; the separate exploration flow adds bounded free web search for unverified leads, and no lead becomes an accepted fact. No fresh retailer offers or independent-test evidence are acquired. Ambiguous facts remain unknown.
 
-Live extraction and source assessment use only `muse-ember-1.0` through the traced Ember client. Set `EMBER_MODE=live`, `ALLOW_LIVE_EMBER=1`, `EMBER_BUCKET=guide`, `MODEL_API_KEY` (or `EMBER_API_KEY`), `OPERATOR_TOKEN`, and an **absolute** `EMBER_TOTAL_CEILING`. Reconcile prior provider spend first; the ceiling is prior committed spend plus the approved additional allowance, not a per-request allowance. Never put credentials in Git or MCP prompts. Synthetic mode uses temporary databases and explicitly labeled fixtures; live guides persist beside the trace database.
+Live model work — exploration planning, extraction and source assessment — uses only `muse-ember-1.0` through the traced Ember client. Set `EMBER_MODE=live`, `ALLOW_LIVE_EMBER=1`, `EMBER_BUCKET=guide`, `MODEL_API_KEY` (or `EMBER_API_KEY`), `OPERATOR_TOKEN`, and an **absolute** `EMBER_TOTAL_CEILING`. Reconcile prior provider spend first; the ceiling is prior committed spend plus the approved additional allowance, not a per-request allowance. Never put credentials in Git or MCP prompts. Synthetic mode uses temporary databases and explicitly labeled fixtures; live guides persist beside the trace database. Live discovery uses Exa's free keyless endpoint, not a paid key; its rate limits still apply and are surfaced as errors rather than retried in a loop.
 
 Current correction support is deliberately bounded: community-only ordinary proposals return `unsupported` without changing the guide; compatibility/weather claims require `human_review`. Authoritative accepted corrections and disputed-version publication are **not implemented** in this slice. A saved guide has an immutable `/g/<id>/v/<version>` link; preference re-ranking does not mutate that version.
+
+The Cloudflare package has been built and exercised locally: a Linux/amd64 image, the Worker-to-container path and 20 checks covering saved-guide reads plus denied writes and trace access, without credentials. It is **not deployed**; public HTTPS, a public `/mcp` endpoint and a signed-in Claude session remain open.
 
 ### Claude Free and other MCP clients
 

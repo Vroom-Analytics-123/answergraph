@@ -22,21 +22,33 @@ The recorded example began with "A camera for photos; image quality matters most
 
 Every source keeps its license (CC BY-SA 4.0), license policy, publisher, retrieval time, content hash and snapshot id; per-URL failures are returned as `source_errors` rather than hidden.
 
-This is deliberately not:
+For guide retrieval, this is deliberately not:
 
 - a search engine, sitemap walker, discovery service or link-following crawler;
 - an LLM choosing which products or URLs to fetch;
 - manufacturer specifications, independent tests or retailer offers. Those candidates live in `Registry::proposed()` as `Review::Proposed` with `Rights::Unknown`, and the retriever refuses them (`PendingReview`).
 
-`find_guides` searches guides already saved in the event store, not the web.
+`find_guides` searches guides already saved in the event store, not the web. The separate exploration flow in the next section runs bounded free searches, but it never fetches a result URL and its leads never become guide facts.
 
-## 3. One Ember extraction request per new guide
+## 3. Exploration is a separate flow
+
+A query outside the fixed three-camera set goes to `/explore`, not to guide building. One planning request to `muse-ember-1.0` returns a category, up to eight candidate products, up to twelve criteria marked `query` (the shopper stated it) or `suggested`, and one to five search queries. Candidates and criteria are `verified: false`, and the plan contains no price, stock or measured specification.
+
+A separate research action runs at most two searches through Exa's free keyless MCP endpoint — `"<category> Wikipedia"` and the plan's first product query — and keeps at most five leads. At most two are reserved for category context; product leads fill the rest of the five-lead budget, so all five can be product leads. It never fetches a lead's URL and makes no model call. Each lead stores its query, title, URL, a bounded excerpt and the search receipt time, and is marked `unverified`. Plans and leads persist; reopening replays them with zero searches.
+
+Leads do not feed the guide. The three-camera accepted-fact guide above is a separate flow: nothing from exploration becomes a guide fact, a ranking input or an accepted price.
+
+Local offers are a separate, explicit REST/MCP action on a saved plan. It requires `consent: true`, accepts only a coarse city or postcode plus an ISO country (never a street address or GPS), runs one free search with no model call, and stores nothing: no event, no replay and no logged location. The browser form is not shipped yet.
+
+Fake mode serves four recorded queries and a synthetic search transport; any other query is refused, and every response is labelled `synthetic`. No live exploration run is recorded. The UI demo is `docs/demos/explore-ui.gif`; the module-level `docs/demos/discovery-search.gif` replays two real free searches made without a key.
+
+## 4. One Ember extraction request per new guide
 
 A new guide makes one extraction request carrying up to 18,000 characters of each document to `muse-ember-1.0`. The instructions restrict it to three numeric predicates: weight in grams with an explicit battery/lens scope, sensor megapixels, and 4K frame rate with the exact recorded value. Prices, IBIS, inferred units, ambiguous scopes and facts from another camera are excluded. Documents are treated as untrusted data, and the schema allows at most 12 facts.
 
 The model client can retry a timeout or an unavailable response, and every attempt is reserved and can cost; the recorded run made exactly one attempt. Ember returns a proposal. It does not choose products, write the guide's prose or set the ranking. There is no fallback model, embedding service or second provider, and the coding assistant that wrote this repository is not part of the runtime.
 
-## 4. Rust decides what is accepted
+## 5. Rust decides what is accepted
 
 Each proposed fact must pass all of these checks before it becomes guide evidence:
 
@@ -84,11 +96,11 @@ The same output's other five proposals:
 
 That is three accepted and four rejected, matching the guide's coverage counters.
 
-## 5. Ranking is deterministic, without another AnswerGraph model call
+## 6. Ranking is deterministic, without another AnswerGraph model call
 
 `rank()` scores the accepted facts against the stated priority using fixed weights. Missing criteria reduce coverage instead of being guessed, and a candidate below the 75% coverage minimum is labelled incomplete. `compare_products` returns `additional_model_calls: 0`, and it never mutates the saved version. That is no further AnswerGraph inference, not zero hosting or client cost: an agent reading and explaining the result still spends its own tokens.
 
-## 6. The recorded example
+## 7. The recorded example
 
 | Step | Trace | Cost (USD) | Model calls |
 | --- | --- | --- | --- |
@@ -105,7 +117,7 @@ The extraction proposed seven facts; validation accepted three:
 
 Under Photo detail the saved guide shows Fujifilm at 40.8/100 (55% coverage) and Canon at 18.3/100 (70%). Switching to Video re-scores the same facts to 11.1/100 and 8.2/100 — 1113 and 816 on the API's 0–10,000 scale — with the order unchanged and no model call. Fujifilm earns only its image-quality share (7421 × 15%); Canon adds image-quality and video shares, which is not enough to overtake. Both remain below the 75% coverage minimum, so neither is an unconditional top pick.
 
-## 7. Corrections: evidence support is not authority
+## 8. Corrections: evidence support is not authority
 
 `propose_challenge` takes a subject, predicate, value and one of the three approved source URLs. Ember evaluates whether the document explicitly supports the proposal and returns a short excerpt; Rust re-validates that excerpt. Policy then decides:
 
@@ -115,19 +127,24 @@ Under Photo detail the saved guide shows Fujifilm at 40.8/100 (55% coverage) and
 
 In the recording, Sony's unknown IBIS was challenged with "5-axis optical in-body image stabilization with 5.5 stops of shake reduction." Ember marked the excerpt as supporting the value (`excerpt_validated: true`) for $0.000390, and policy still returned `unsupported`: a community source cannot promote itself to authority. The guide stayed at version 1.
 
-## 8. Current limits
+## 9. Current limits
 
-- The shopper uses the single extraction path above. Story 2.4's structured-first extraction ladder is not wired into it, so do not describe model-only gaps as active here.
-- No accepted correction publication, propagation, price discovery, IBIS ranking, independent-test corroboration or retailer offers.
-- No general web search; coverage gaps stay visible instead of being filled.
-- The Cloudflare package serves saved-guide reads and re-ranking only, with writes disabled; it does not run live research.
+- The shopper guide uses the single extraction path above. Story 2.4's extraction worker (`crates/extract`) is merged and its runtime tests pass, but its structured-first ladder is not wired into `build_guide`, and the narrow regression replay does not establish the original whole-story tests-first/red provenance. Do not describe model-only gaps as active here.
+- Exploration plans and leads are unverified. There is no comprehensive internet coverage, no guaranteed price or stock, no accepted offer, no ads or x402 payment, and local search is API/MCP only with no browser form yet.
+- No accepted correction publication, propagation, IBIS ranking, independent-test corroboration or retailer offers in the guide.
+- The camera guide does no general web search; exploration searches are bounded, free and rate-limited, and their leads never become facts.
+- The Cloudflare package serves saved-guide reads and re-ranking only, with writes disabled and exploration refused. Its Linux/amd64 image and local Worker path passed 20 checks, but it is not deployed.
 - No public deployment and no logged-in Claude conversation are demonstrated. MCP clients such as Claude or ChatGPT bring their own model and spend; no compatibility, speed or total-token-savings benchmark is claimed.
+- No live exploration run is recorded or approved; the exploration demos are synthetic fixtures or a replay of two free searches.
 - Expert profiles, category reputation, karma and product trials are future vision, not shipped features.
 
 ## Where to look
 
 - `crates/api/src/research.rs` — `CAMERAS`, `documents()`, `build()`, `challenge()`, acceptance rules.
+- `crates/api/src/explore.rs` — exploration planning, research and saved replay.
 - `crates/sources/src/registry.rs` — proposed versus approved entries and rights.
 - `crates/sources/src/retriever.rs` — the fetch sandbox, robots and caching.
+- `crates/sources/src/search.rs` — the free keyless Exa search boundary.
 - `crates/core/src/ranking.rs` — deterministic scoring and coverage.
+- [`docs/discovery-api.md`](discovery-api.md) — the exploration contract and its limits.
 - [`docs/hackathon-demo.md`](hackathon-demo.md) — the recorded demo narrative and MCP walkthrough.
