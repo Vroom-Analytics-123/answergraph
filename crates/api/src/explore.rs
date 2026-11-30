@@ -1336,14 +1336,15 @@ fn price_token(text: &str) -> &str {
 fn currency_prefix(before: &str) -> Option<&'static str> {
     let upper = before.trim_end().to_ascii_uppercase();
     for (suffix, currency) in [("CAD", "CAD"), ("CA", "CAD"), ("USD", "USD"), ("US", "USD")] {
-        let Some(start) = upper.len().checked_sub(suffix.len()) else {
+        let Some(prefix) = upper.strip_suffix(suffix) else {
             continue;
         };
-        if &upper[start..] == suffix {
-            let boundary = upper[..start].chars().next_back();
-            if boundary.is_none_or(|character| !character.is_ascii_alphabetic()) {
-                return Some(currency);
-            }
+        if prefix
+            .chars()
+            .next_back()
+            .is_none_or(|character| !character.is_alphabetic())
+        {
+            return Some(currency);
         }
     }
     None
@@ -1955,6 +1956,32 @@ mod tests {
         assert_eq!(price("€1.234,56"), None);
         assert_eq!(price("Dyson V15 Detect"), None);
         assert_eq!(price("No price is stated"), None);
+    }
+
+    #[test]
+    fn local_lead_extraction_survives_non_ascii_currency_prefixes() {
+        let lead = |title: &str, url: &str| SearchResult {
+            title: title.into(),
+            url: url.into(),
+            text: "snippet without another amount".into(),
+            observed_at: "2026-11-30T08:00:00Z".into(),
+        };
+        let leads = local_leads(
+            &[
+                lead("価格US$279", "https://a.example.com/1"),
+                lead("éé$279", "https://b.example.com/2"),
+                lead("US$279", "https://c.example.com/3"),
+            ],
+            true,
+        );
+        assert_eq!(leads.len(), 3);
+        assert!(
+            leads[0].get("price_cents").is_none(),
+            "a currency prefix glued to a non-ASCII letter is ambiguous"
+        );
+        assert!(leads[1].get("price_cents").is_none());
+        assert_eq!(leads[2]["price_cents"], 27_900);
+        assert_eq!(leads[2]["currency"], "USD");
     }
 
     #[test]
