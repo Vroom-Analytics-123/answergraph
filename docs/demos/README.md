@@ -90,8 +90,9 @@ fake-mode Axum server. It is not a numbered BMAD story and has no `pnpm demo` re
 - Leads are unverified snippets with a receipt time and a source link. A price appears only when the
   snippet states one exact amount, with its currency; a range or a monthly plan shows "Price not
   stated". No lead confirms stock or availability.
-- The location lives only in page state: it is not in the URL, not stored, and a reload drops the
-  leads. Repeating the action searches again rather than replaying anything.
+- The location lives only in page state: it is not in the URL, AnswerGraph does not store it, and a
+  reload drops the leads. The search query goes to Exa, the outbound search provider. Repeating the
+  action searches again rather than replaying anything.
 - Fake mode serves synthetic retailer fixtures, so the section is labelled synthetic. No Ember call,
   no paid search and no deployment.
 
