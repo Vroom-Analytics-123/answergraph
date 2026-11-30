@@ -10,14 +10,6 @@
     {
       "suite": "cargo",
       "file": "crates/extract/tests/main.rs",
-      "name": "appends_claim_observed_and_evidence_linked_transactionally_without_overwriting_previous_observations",
-      "failure": {
-        "kind": "assertion"
-      }
-    },
-    {
-      "suite": "cargo",
-      "file": "crates/extract/tests/main.rs",
       "name": "an_extraction_into_a_shared_pool_finishes_and_writes_one_transactional_batch",
       "failure": {
         "kind": "assertion"
@@ -26,7 +18,7 @@
     {
       "suite": "cargo",
       "file": "crates/extract/tests/main.rs",
-      "name": "a_pooled_weight_for_another_camera_does_not_cover_this_cameras_weight",
+      "name": "a_weight_already_in_the_pool_for_another_camera_does_not_cover_this_cameras_weight",
       "failure": {
         "kind": "assertion"
       }
@@ -35,22 +27,6 @@
       "suite": "cargo",
       "file": "crates/extract/tests/main.rs",
       "name": "a_structured_row_for_another_camera_is_not_this_cameras_coverage",
-      "failure": {
-        "kind": "assertion"
-      }
-    },
-    {
-      "suite": "cargo",
-      "file": "crates/extract/tests/main.rs",
-      "name": "an_electronic_viewfinder_size_is_not_the_main_screen_size",
-      "failure": {
-        "kind": "assertion"
-      }
-    },
-    {
-      "suite": "cargo",
-      "file": "crates/extract/tests/main.rs",
-      "name": "a_row_the_gate_rejected_is_not_paid_for_again",
       "failure": {
         "kind": "assertion"
       }
@@ -78,39 +54,12 @@
       "failure": {
         "kind": "assertion"
       }
-    },
-    {
-      "suite": "cargo",
-      "file": "crates/extract/tests/main.rs",
-      "name": "drops_an_invalid_fact_and_reports_invalid_fact",
-      "failure": {
-        "kind": "assertion"
-      }
-    },
-    {
-      "suite": "cargo",
-      "file": "crates/extract/tests/injection.rs",
-      "name": "a_document_telling_the_model_to_override_policy_yields_only_validated_fact_events_and_no_state_or_points_events",
-      "failure": {
-        "kind": "assertion"
-      }
     }
   ],
   "red": "e8e2fe1",
   "contract": {
     "red": "e8e2fe1",
-    "cases": [
-      "appends_claim_observed_and_evidence_linked_transactionally_without_overwriting_previous_observations",
-      "an_extraction_into_a_shared_pool_finishes_and_writes_one_transactional_batch",
-      "a_pooled_weight_for_another_camera_does_not_cover_this_cameras_weight",
-      "a_structured_row_for_another_camera_is_not_this_cameras_coverage",
-      "an_electronic_viewfinder_size_is_not_the_main_screen_size",
-      "a_row_the_gate_rejected_is_not_paid_for_again",
-      "an_unchanged_document_hash_makes_zero_ember_calls_on_a_rerun",
-      "malformed_output_is_retried_once_then_a_visible_failure_writes_no_events",
-      "structured_markup_with_wrong_units_or_variant_is_rejected_by_the_same_gate_as_model_output",
-      "drops_an_invalid_fact_and_reports_invalid_fact"
-    ],
-    "note": "These cases are restated as the extraction contract at e8e2fe1 ([contract]) and corrected at 0c97c1c, after the draft's tests were found to encode the draft's behavior. They fail at their own assertions on the pre-contract head 2cd2ccc and pass at the verifier head."
+    "kind": "regression-contract replay",
+    "note": "The declared red e8e2fe1 is the [contract] commit that restated the story's tests as the contract. It is not tests-first proof for the whole story: the worker, parser and gate existed before it. The replay runs the current corrected tests against the pre-corrected code (2cd2ccc, the state e8e2fe1 tested), so each declared case here fails by its own assertion in code that had not yet been corrected, and passes at the verifier head."
   }
 }
