@@ -398,8 +398,9 @@ fn a_row_naming_no_model_is_confirmed_by_the_heading_above_it() {
     // The table's own heading names the camera, so its rows need not repeat the model name.
     let heading = "Sony α6700 (ILCE-6700) — synthetic specification sheet";
     let row = "Weight (without battery or memory card): 410 g";
-    let validated = validate_excerpt_under(&weight_fact(410.0, Some(false), row), SNAPSHOT, heading)
-        .expect("the row's heading names the fact's camera");
+    let validated =
+        validate_excerpt_under(&weight_fact(410.0, Some(false), row), SNAPSHOT, heading)
+            .expect("the row's heading names the fact's camera");
     assert_eq!(
         validated.attribution,
         SubjectAttribution::Confirmed,

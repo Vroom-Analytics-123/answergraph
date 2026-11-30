@@ -379,11 +379,13 @@ impl Document {
                 .lines()
                 .find(|line| camera_name(line).is_some())
                 .map(|line| {
-                    line.split(|character: char| !(character.is_ascii_alphanumeric() || character == ' ' || character == '-'))
-                        .next()
-                        .unwrap_or_default()
-                        .trim()
-                        .to_owned()
+                    line.split(|character: char| {
+                        !(character.is_ascii_alphanumeric() || character == ' ' || character == '-')
+                    })
+                    .next()
+                    .unwrap_or_default()
+                    .trim()
+                    .to_owned()
                 })
                 .unwrap_or_default(),
             body: visible
@@ -661,7 +663,6 @@ struct Gate<'a> {
     presented: Vec<Predicate>,
     /// The subset of `presented` whose structured read the gate rejected.
     rejected: Vec<Predicate>,
-
 }
 
 impl Gate<'_> {
@@ -881,7 +882,6 @@ impl Gate<'_> {
             .is_some_and(|subject| *subject == claim.subject_id)
     }
 
-
     fn skipped(&self, gaps: &[Predicate]) -> Vec<(Predicate, SkipReason)> {
         EXTRACTABLE
             .iter()
@@ -1073,4 +1073,3 @@ fn named(value: &Value) -> Option<bool> {
             .any(|known| known == name),
     )
 }
-

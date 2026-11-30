@@ -129,7 +129,6 @@ fn json_ld(text: &str) -> Vec<StructuredFact> {
                 qualifiers: Qualifiers::default(),
                 // No words of its own: the worker takes the page's sentence about sealing, or
                 // none, for the gate to judge.
-
                 excerpt: String::new(),
                 heading: String::new(),
                 source: "Product",

@@ -9,9 +9,9 @@
 
 mod support;
 
-use answergraph_core::{EventStore, NewEvent};
 use answergraph_core::fact_schema::Claim;
 use answergraph_core::vocabulary::{Predicate, Qualifiers, Scalar, Timestamp, Unit, VariantId};
+use answergraph_core::{EventStore, NewEvent};
 use answergraph_extract::extract::{DropReason, Extractor, Outcome, SkipReason};
 use serde_json::{Value, json};
 use support::{Harness, Script, document, output, snapshot};
@@ -203,7 +203,10 @@ fn appends_claim_observed_and_evidence_linked_transactionally_without_overwritin
         .find(|event| event.payload["claim_id"] == json!(existing.identity().as_str()))
         .expect("the earlier observation is still stored");
     assert_eq!(earlier.payload["value"], json!(7.0));
-    assert_eq!(earlier.payload["origin_cluster"], json!("synthetic-earlier"));
+    assert_eq!(
+        earlier.payload["origin_cluster"],
+        json!("synthetic-earlier")
+    );
     let observed = observed_rows(&harness.store)
         .into_iter()
         .filter(|row| row[0] != json!("continuous_fps") || row[1] != json!(7.0))
@@ -656,12 +659,12 @@ fn the_same_identity_from_an_independent_source_links_corroborating_evidence_not
 fn an_unchanged_document_hash_makes_zero_ember_calls_on_a_rerun() {
     // One real answer fills the document's payload gap; the burst it states is read from its text,
     // so the document is still not fully covered when the same content comes back.
-    let harness = Harness::new(Script::new([output(json!([        fact(
-            "screen_size",
-            json!(3.0),
-            "in",
-            "Synthetic Camera ZX-100 screen: 3.0 in",
-        ),    ]))]));
+    let harness = Harness::new(Script::new([output(json!([fact(
+        "screen_size",
+        json!(3.0),
+        "in",
+        "Synthetic Camera ZX-100 screen: 3.0 in",
+    ),]))]));
     let document = snapshot(
         "synthetic-zx-100-spec",
         "https://synthetic.example/zx-100",
@@ -772,11 +775,9 @@ fn a_full_spec_table_makes_zero_calls_and_a_partial_table_sends_only_the_gaps() 
     // Every predicate the structured markup states is zero-inference; the call covers only the
     // predicates the document does not state at all.
     assert!(
-        full.requested.iter().all(|predicate| ![
-            Predicate::Weight,
-            Predicate::SensorMegapixels,
-        ]
-        .contains(predicate)),
+        full.requested.iter().all(
+            |predicate| ![Predicate::Weight, Predicate::SensorMegapixels,].contains(predicate)
+        ),
         "structured facts never pay for inference: {full:?}"
     );
     assert_eq!(harness.script.calls(), full.calls as usize);
@@ -896,7 +897,12 @@ fn structured_markup_with_wrong_units_or_variant_is_rejected_by_the_same_gate_as
     // The same policy gate rejects invalid units and mismatched qualifier scopes in model output,
     // while the document's own table rows still become facts.
     let modelled = Harness::new(Script::new([output(json!([
-        fact("weight", json!(493), "fps", "The synthetic body is listed at 493 g"),
+        fact(
+            "weight",
+            json!(493),
+            "fps",
+            "The synthetic body is listed at 493 g"
+        ),
         fact(
             "weight",
             json!(493),
@@ -1008,7 +1014,10 @@ fn an_extraction_into_a_shared_pool_finishes_and_writes_one_transactional_batch(
             "https://synthetic.example/zx-100",
             "Synthetic Lab",
             "synthetic",
-            &format!("Synthetic Camera ZX-100 — specification sheet\n\n{}", document("full")),
+            &format!(
+                "Synthetic Camera ZX-100 — specification sheet\n\n{}",
+                document("full")
+            ),
         ),
         &[],
         NOW,
@@ -1034,7 +1043,11 @@ fn an_extraction_into_a_shared_pool_finishes_and_writes_one_transactional_batch(
     read.sort();
     assert_eq!(
         read,
-        ["sensor_megapixels 26.1 mp", "weight 410.0 g", "weight 493.0 g"],
+        [
+            "sensor_megapixels 26.1 mp",
+            "weight 410.0 g",
+            "weight 493.0 g"
+        ],
         "the rows the fixture legitimately states; the EVF row is not the main screen: {outcome:?}"
     );
     let order = event_types(&harness.store);
