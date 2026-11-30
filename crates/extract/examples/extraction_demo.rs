@@ -211,7 +211,12 @@ fn main() {
     let spec_sheet = document("full");
     let supplier_note = document("unstructured");
     let forum_note = document("injection");
-    let titled = |name: &str, body: &str| format!("Synthetic Camera ZX-100 — {name}\n\n{body}");
+    // The fixtures are fragments whose first line names their kind; a retrieved page also titles
+    // itself, so the page shown starts from the body with one title line above it.
+    let titled = |name: &str, body: &str| {
+        let body = body.lines().skip_while(|line| line.trim().is_empty()).skip(1).collect::<Vec<_>>().join("\n");
+        format!("Synthetic Camera ZX-100 — {name}\n\n{}", body.trim())
+    };
 
     // 1. A spec sheet: JSON-LD and its table are read, covering every predicate they state.
     let sheet = pool.extract(

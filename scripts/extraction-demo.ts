@@ -33,8 +33,10 @@ th{font-size:10px;text-transform:uppercase;letter-spacing:.7px;color:#596962}
 .pill{display:inline-block;padding:1px 7px;border-radius:99px;background:#dbe7df;color:#20483a;font-size:11px}
 .pill.warn{background:#f3e3c8;color:#7a4b0d}.pill.bad{background:#f2d7d3;color:#8a2c20}.pill.mute{background:#e3e3dc;color:#596962}
 .row{display:grid;grid-template-columns:1fr 1fr;gap:14px}.big{font-size:22px;font-weight:700}
+.events{margin-top:4px}.event{padding:6px 0;border-bottom:1px solid #d6dcd3;overflow-wrap:anywhere}
+.event.link{padding-left:14px}.event.link .excerpt{font-size:12px}.event small{color:#596962;font-size:10px;margin-left:6px}
 .note{margin-top:12px;padding:10px 12px;background:#eef1e9;border-left:3px solid #4c6b5c;font-size:12px}
-footer{position:fixed;bottom:12px;left:34px;right:34px;font-size:10px;color:#596962;border-top:1px solid #d6dcd3;padding-top:7px}
+footer{margin-top:22px;font-size:10px;color:#596962;border-top:1px solid #d6dcd3;padding-top:7px}
 </style>`;
 
 const shell = (title: string, kicker: string, body: string) =>
@@ -143,14 +145,16 @@ function main() {
       body: `<h1>The shared fact pool</h1>
 <div class="row"><div><p class="label">Claims</p><div class="big">${claims.length}</div></div>
 <div><p class="label">Evidence links</p><div class="big">${links.length}</div></div></div>
-<table><thead><tr><th>event</th><th>predicate</th><th>value</th><th>origin</th><th>excerpt</th></tr></thead><tbody>
+<div class="events">
 ${report.pool.events
   .map(
     (event) =>
-      `<tr><td>${escape(event.type)}</td><td><code>${escape(String(event.predicate ?? '—'))}</code></td><td>${escape(String(event.value ?? '—'))} ${escape(units[String(event.unit)] ?? String(event.unit ?? ''))}</td><td>${escape(String(event.origin))}</td><td>${escape(String(event.excerpt ?? ''))}</td></tr>`,
+      event.type === 'claim_observed'
+        ? `<div class="event claim"><span class="pill">claim_observed</span> <code>${escape(String(event.predicate))}</code> ${escape(String(event.value))} ${escape(units[String(event.unit)] ?? '')} <small>${escape(String(event.origin))}</small></div>`
+        : `<div class="event link"><span class="pill mute">evidence_linked</span> <span class="excerpt">${escape(String(event.excerpt ?? ''))}</span> <small>${escape(String(event.origin))}</small></div>`,
   )
-  .join('')}
-</tbody></table>
+  .join('\n')}
+</div>
 <div class="note">Every claim is an observation with a link to the words that state it; nothing here selects an assertion or awards points.</div>`,
     },
   ];
