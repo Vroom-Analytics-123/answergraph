@@ -1,0 +1,298 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+
+type Criterion = {
+  id: string; label: string; kind: string; origin: 'query' | 'suggested'; why: string;
+  value: { text: string | null; number: number | null; unit: string | null; currency: string | null; amount_cents: number | null };
+};
+type Candidate = { title: string; kind: 'named_model' | 'category_example'; aliases: string[]; reason: string; verified: false };
+type Plan = {
+  exploration_id: string; version: number; status: string; synthetic: boolean; query: string; created_at: string; replayed?: boolean;
+  plan: { category: { id: string; label: string }; products: Candidate[]; criteria: Criterion[]; search_queries: string[]; assumptions: string[]; unknowns: string[] };
+  local_offers: { status: string; offers: unknown[]; note: string };
+  limits: Record<string, number>;
+  ember?: { model?: string; purpose?: string; mode?: string; trace_id?: string; cost?: number | string; network_attempts?: number };
+};
+type Lead = {
+  source_id: string; kind: 'category_metadata' | 'product_evidence'; query: string; title: string; url: string;
+  excerpt: string; observed_at: string; unverified: true; synthetic: boolean;
+};
+type Research = {
+  exploration_id: string; research_version: number; status: 'complete' | 'partial' | 'empty'; synthetic: boolean; created_at: string;
+  queries: { kind: string; query: string; outcome: string; returned: number }[];
+  sources: Lead[];
+  errors: { kind: string; query: string; detail: string | null }[];
+  limits: Record<string, number>; search_requests: number; replayed?: boolean;
+};
+type Failure = { source: 'plan' | 'research'; status: number; message: string; queries?: { kind: string; query: string; outcome: string; returned: number }[]; errors?: { kind: string; query: string; detail: string | null }[] };
+
+const word = (value: string) => value.replaceAll('_', ' ');
+const host = (url: string) => { try { return new URL(url).hostname; } catch { return url; } };
+const KIND: Record<string, string> = { category_metadata: 'Category metadata', product_evidence: 'Product evidence' };
+const MESSAGE: Record<string, string> = {
+  synthetic_fixture_unavailable: 'This preview has no recorded fixture for that query.',
+  personal_data_not_storable: 'A query that looks like an email address or phone number is refused, because the store keeps no personal data.',
+  idempotency_conflict: 'That request key was already used for a different query.',
+  operator_sign_in_required: 'Research requires an operator token.',
+  exploration_not_found: 'That saved exploration was not found.',
+  request_too_large: 'The request was too large.',
+  invalid_arguments: 'The request carried an unexpected field.',
+  invalid_json: 'The request was not valid JSON.',
+};
+
+function typed(criterion: Criterion) {
+  const { amount_cents: amount, currency, number, unit, text } = criterion.value;
+  if (amount != null) return new Intl.NumberFormat('en-US', { style: 'currency', currency: currency ?? 'USD', maximumFractionDigits: 0 }).format(amount / 100);
+  if (number != null) return unit ? `${number} ${unit}` : String(number);
+  return text ?? '';
+}
+
+/** The saved plan is the only source of the lead graph: a column exists only for a recorded lead kind. */
+function LeadGraph({ category, leads }: { category: string; leads: Lead[] }) {
+  const canvas = useRef<HTMLDivElement>(null);
+  const nodes = useRef(new Map<string, HTMLElement>());
+  const [paths, setPaths] = useState<{ key: string; d: string }[]>([]);
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  const columns: { label: string; kind: Lead['kind'] }[] = [
+    { label: 'Category leads', kind: 'category_metadata' },
+    { label: 'Product leads', kind: 'product_evidence' },
+  ];
+
+  useLayoutEffect(() => {
+    const element = canvas.current;
+    if (!element) return;
+    const draw = () => {
+      const base = element.getBoundingClientRect();
+      const box = (id: string) => {
+        const node = nodes.current.get(id);
+        if (!node) return null;
+        const rect = node.getBoundingClientRect();
+        return { x: rect.left - base.left, y: rect.top - base.top, w: rect.width, h: rect.height };
+      };
+      const from = box('plan');
+      const next = from ? leads.flatMap(lead => {
+        const to = box(lead.source_id);
+        if (!to) return [];
+        const x1 = from.x + from.w;
+        const y1 = from.y + from.h / 2;
+        const x2 = to.x;
+        const y2 = to.y + to.h / 2;
+        return [{ key: lead.source_id, d: `M${x1},${y1} C${x1 + 40},${y1} ${x2 - 40},${y2} ${x2},${y2}` }];
+      }) : [];
+      setPaths(next);
+      setSize({ width: element.scrollWidth, height: element.scrollHeight });
+    };
+    draw();
+    const observer = new ResizeObserver(draw);
+    observer.observe(element);
+    for (const node of nodes.current.values()) observer.observe(node);
+    return () => observer.disconnect();
+  }, [leads]);
+
+  const register = (id: string) => (node: HTMLElement | null) => { if (node) nodes.current.set(id, node); };
+
+  return <div className="map-scroll">
+    <div className="map-canvas" ref={canvas}>
+      <svg className="map-edges" width={size.width} height={size.height} aria-hidden="true" focusable="false">
+        <defs><marker id="lead-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" /></marker></defs>
+        {paths.map(path => <path key={path.key} d={path.d} className="map-edge" markerEnd="url(#lead-arrow)" />)}
+      </svg>
+      <div className="map-columns" aria-label="Lead graph" role="group">
+        <div className="map-column">
+          <p className="map-column-label">Saved plan</p>
+          <div className="map-node map-node--intent" ref={register('plan')}>
+            <span className="map-node-kind">Plan</span>
+            <strong>{category}</strong>
+            <span className="map-node-meta">Intent and suggested criteria only. No lead is a verified fact.</span>
+          </div>
+        </div>
+        {columns.map(column => {
+          const items = leads.filter(lead => lead.kind === column.kind);
+          return <div className="map-column" key={column.kind}>
+            <p className="map-column-label">{column.label}</p>
+            {items.length === 0
+              ? <div className="map-node map-node--gap"><span className="map-node-kind">No lead</span><span className="map-node-meta">This search returned nothing usable.</span></div>
+              : items.map(lead => <div className="map-node map-node--source" data-testid="lead-node" key={lead.source_id} ref={register(lead.source_id)}>
+                <span className="map-node-kind">{KIND[lead.kind]}</span>
+                <strong>{lead.title}</strong>
+                <span className="map-node-meta">{host(lead.url)} · unverified</span>
+              </div>)}
+          </div>;
+        })}
+      </div>
+    </div>
+  </div>;
+}
+
+export function ExplorePage() {
+  const [operator, setOperator] = useState(false);
+  const [writesAvailable, setWritesAvailable] = useState(true);
+  const [mode, setMode] = useState('');
+  const [token, setToken] = useState('');
+  const [query, setQuery] = useState('cordless vacuum for pet hair under $300');
+  const [plan, setPlan] = useState<Plan | null>(null);
+  const [research, setResearch] = useState<Research | null>(null);
+  const [failure, setFailure] = useState<Failure | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function call(path: string, body?: unknown) {
+    const response = await fetch(path, body === undefined ? undefined : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const data = await response.json().catch(() => ({}));
+    return { ok: response.ok, status: response.status, data };
+  }
+
+  useEffect(() => {
+    let active = true;
+    void call('/api/research/status').then(status => {
+      if (!active) return;
+      setOperator(Boolean(status.data.authorized));
+      setMode(status.data.mode ?? '');
+      setWritesAvailable(status.data.writes_available !== false);
+    }).catch(() => {});
+    const match = window.location.pathname.match(/^\/explore\/([^/]+)\/?$/);
+    if (match) void (async () => {
+      const saved = await call(`/api/explore/${encodeURIComponent(match[1])}`);
+      if (!active) return;
+      if (!saved.ok) { setFailure({ source: 'plan', status: saved.status, message: MESSAGE[saved.data.error] ?? 'That saved exploration could not be read.' }); return; }
+      setPlan(saved.data);
+      setQuery(saved.data.query);
+      const leads = await call(`/api/explore/${encodeURIComponent(match[1])}/research`);
+      if (!active) return;
+      if (leads.ok) setResearch(leads.data);
+      else if (leads.status !== 404) setFailure({ source: 'research', status: leads.status, message: MESSAGE[leads.data.error] ?? 'The saved leads could not be read.' });
+    })();
+    return () => { active = false; };
+  }, []);
+
+  async function work(action: () => Promise<void>) {
+    setBusy(true); setFailure(null);
+    try { await action(); } catch { setFailure({ source: 'plan', status: 0, message: 'The request could not be sent.' }); }
+    finally { setBusy(false); }
+  }
+
+  async function signIn() {
+    await work(async () => {
+      const response = await fetch('/api/operator/sign-in', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) });
+      if (!response.ok) throw new Error('sign-in failed');
+      const status = await call('/api/research/status');
+      if (!status.data.authorized) throw new Error('no session');
+      setToken(''); setOperator(true); setMode(status.data.mode ?? '');
+    });
+  }
+
+  async function explore() {
+    await work(async () => {
+      const outcome = await call('/api/explore/plan', { query });
+      if (!outcome.ok) {
+        setPlan(null); setResearch(null);
+        setFailure({ source: 'plan', status: outcome.status, message: MESSAGE[outcome.data.error] ?? 'The plan could not be created.' });
+        return;
+      }
+      setPlan(outcome.data); setResearch(null);
+      window.history.pushState(null, '', `/explore/${outcome.data.exploration_id}`);
+    });
+  }
+
+  async function retrieve() {
+    if (!plan) return;
+    await work(async () => {
+      const outcome = await call(`/api/explore/${encodeURIComponent(plan.exploration_id)}/research`, {});
+      if (outcome.ok) { setResearch(outcome.data); return; }
+      setResearch(null);
+      setFailure({
+        source: 'research', status: outcome.status,
+        message: outcome.data.error === 'search_failed' ? 'Both searches failed. Nothing was saved.' : MESSAGE[outcome.data.error] ?? 'The leads could not be retrieved.',
+        queries: outcome.data.queries, errors: outcome.data.errors,
+      });
+    });
+  }
+
+  const statusWord = research ? { complete: 'Research complete', partial: 'Research partial', empty: 'Research empty' }[research.status] : '';
+  const narrow = typeof window !== 'undefined' && window.matchMedia('(max-width: 700px)').matches;
+
+  return <main className="shopper explore">
+    <header><a className="wordmark" href="/">Answer<span>Graph</span><b>Evidence before answers.</b></a><span className="offline">EXPLORATION PREVIEW</span></header>
+
+    <section className="explore-intro">
+      <p className="eyebrow">Explore / Plan, then retrieve</p>
+      <h1>Start with a product, not a guess.</h1>
+      <p className="lede">Describe what you want to buy. You get a typed plan first, then you choose whether to retrieve leads. Every lead stays unverified until an exact source is read.</p>
+      {!writesAvailable ? <p className="micro">Read-only snapshot: saved explorations can be read, but planning and retrieval are disabled on this host.</p> : !operator ? <form onSubmit={event => { event.preventDefault(); void signIn(); }}><label>Research operator token<input type="password" autoComplete="off" value={token} onChange={event => setToken(event.target.value)} required /></label><button disabled={busy} type="submit">Enable research</button><p className="micro">Research requires an operator token to protect the search and model budget. Reading a saved exploration is public.</p></form> : <p className="research-enabled">Research enabled · {mode === 'synthetic' ? 'synthetic test mode' : 'live mode · budget capped'}</p>}
+
+      <form className="explore-form" onSubmit={event => { event.preventDefault(); void explore(); }}>
+        <label>What product are you exploring?<input value={query} onChange={event => setQuery(event.target.value)} required maxLength={512} /></label>
+        <button type="submit" disabled={busy || !operator}>Plan exploration</button>
+      </form>
+      <p className="micro">Planning makes one model request and no search. It stores the plan, never your location.</p>
+    </section>
+
+    {failure && failure.source === 'plan' && <p className="explore-alert" role="alert">{failure.message}</p>}
+
+    {plan && <section className="explore-plan" aria-label="Exploration plan">
+      <div className="map-head"><div><p className="eyebrow">01 / Plan</p><h2>{plan.plan.category.label}</h2></div>{plan.synthetic && <p className="map-fixture">Synthetic plan · fixture model output</p>}</div>
+      <p className="map-caveat">A plan is intent plus suggestions. It names what to research; it is not a result. Candidates and criteria are unverified, and no price, stock or measured specification is stated anywhere below.</p>
+
+      <h3 className="explore-heading">Criteria</h3>
+      <ul className="explore-criteria">
+        {plan.plan.criteria.map(criterion => <li key={criterion.id} data-origin={criterion.origin}>
+          <span className={`origin origin--${criterion.origin}`}>{criterion.origin === 'query' ? 'You said' : 'Suggested'}</span>
+          <strong>{criterion.label}</strong>
+          <span className="explore-value">{typed(criterion)}</span>
+          <p>{criterion.why}</p>
+        </li>)}
+      </ul>
+
+      <h3 className="explore-heading">Candidate products</h3>
+      <ul className="explore-candidates">
+        {plan.plan.products.map(candidate => <li key={candidate.title} data-testid="plan-candidate">
+          <span className="origin origin--unverified">unverified</span>
+          <strong>{candidate.title}</strong>
+          <span className="explore-value">{candidate.kind === 'named_model' ? 'Named model' : 'Category example'}{candidate.aliases.length > 0 ? ` · also ${candidate.aliases.join(', ')}` : ''}</span>
+          <p>{candidate.reason}</p>
+        </li>)}
+      </ul>
+
+      <div className="explore-notes">
+        <div><h4>Assumptions</h4><ul>{plan.plan.assumptions.map(note => <li key={note}>{note}</li>)}</ul></div>
+        <div><h4>Still unknown</h4><ul>{plan.plan.unknowns.map(note => <li key={note}>{note}</li>)}</ul></div>
+      </div>
+      <p className="micro">Searches queued for this plan: {plan.plan.search_queries.map(word).join(' · ')}. Local offers are not part of this preview; {plan.local_offers.note.toLowerCase()}</p>
+      <button type="button" disabled={busy || !operator} onClick={() => void retrieve()}>Research these leads</button>
+      <p className="micro">Retrieval runs at most two free searches, one for category context and one for product evidence. It makes no model call and sends no location. Later visits replay the saved leads.</p>
+    </section>}
+
+    {failure && failure.source === 'research' && <section className="explore-research" aria-label="Research leads">
+      <p className="explore-alert" role="alert">{failure.message}</p>
+      {failure.queries && <ul className="explore-queries">{failure.queries.map(entry => <li key={`${entry.kind}:${entry.query}`} data-testid="research-query">{word(entry.kind)} · {entry.query} · {word(entry.outcome)}</li>)}</ul>}
+      {failure.errors?.some(entry => entry.detail) && <ul className="explore-errors">{failure.errors.map(entry => <li key={`${entry.kind}:${entry.query}`} data-testid="research-error">Search error: {word(entry.kind)}{entry.detail ? ` · ${entry.detail}` : ''}</li>)}</ul>}
+      <p className="micro">The plan is still saved; only the leads are missing. Retrying runs the same two searches again.</p>
+    </section>}
+
+    {research && <section className="explore-research" aria-label="Research leads">
+      <div className="map-head"><div><p className="eyebrow">02 / Leads</p><h2>{statusWord}</h2></div>{research.synthetic && <p className="map-fixture">Synthetic leads · fixture search results</p>}</div>
+      <p className="research-status">{research.replayed ? `Replayed from the saved exploration · ${research.search_requests} searches` : `Retrieved just now · ${research.search_requests} searches`}</p>
+      <p className="map-caveat">Every item below is an unverified lead. There are no prices, stock levels or ratings here, and {research.synthetic ? 'these are synthetic fixtures, not live search results' : 'a lead is not a verified fact'}.</p>
+
+      <ul className="explore-queries">{research.queries.map(entry => <li key={`${entry.kind}:${entry.query}`} data-testid="research-query">{word(entry.kind)} · {entry.query} · {word(entry.outcome)} · {entry.returned} returned</li>)}</ul>
+      {research.errors.some(entry => entry.detail) && <ul className="explore-errors">{research.errors.map(entry => <li key={`${entry.kind}:${entry.query}`} data-testid="research-error">Search error: {word(entry.kind)}{entry.detail ? ` · ${entry.detail}` : ''}</li>)}</ul>}
+
+      {research.sources.length === 0
+        ? <p className="explore-alert" role="status">No usable leads. This is not a success: the searches ran and returned nothing worth showing.</p>
+        : <>
+          <LeadGraph category={plan?.plan.category.label ?? research.exploration_id} leads={research.sources} />
+          <details className="map-list" open={narrow}>
+            <summary>Read the leads as a list</summary>
+            <ul aria-label="Leads as a list">
+              {research.sources.map(lead => <li key={lead.source_id} data-testid="lead" data-kind={lead.kind}>
+                <span className="origin origin--unverified">unverified lead</span>
+                {lead.synthetic && <span className="origin origin--synthetic">synthetic</span>}
+                <strong data-testid="lead-title">{lead.title}</strong>
+                <p>{lead.excerpt}</p>
+                <p className="lead-meta">{KIND[lead.kind]} · queried “{lead.query}” · observed {lead.observed_at}</p>
+                <a href={lead.url} target="_blank" rel="noreferrer">Open source · {host(lead.url)}</a>
+              </li>)}
+            </ul>
+          </details>
+        </>}
+    </section>}
+  </main>;
+}
