@@ -79,8 +79,10 @@ at `https://api.meta.ai/v1/responses`. It has three narrow jobs:
 - propose numeric facts from supplied source text,
 - assess whether an excerpt supports a proposed correction.
 
-It does not write guide prose, choose products, rank candidates or publish anything. There is no
-fallback model, embedding service or second provider. Coding assistants and MCP clients bring
+It proposes unverified exploration candidates and criteria, but it does not select accepted
+products, write guide prose, rank accepted facts or publish anything. A candidate remains a
+suggestion, not a verified choice. There is no fallback model, embedding service or second
+provider. Coding assistants and MCP clients bring
 their own models and spend; the application does not call them.
 
 Every request goes through the same client:
@@ -148,9 +150,11 @@ container, so write routes and paid calls fail closed.
 | Ranking, validation, replay | $0 | Deterministic Rust, no model call |
 | Hosting | Local $0; Cloudflare charges once deployed | Container measured 14–23 MiB RSS against the 256 MiB lite limit |
 
-The spend guard reserves worst-case cost before each call and reconciles the ledger after it, so
-an uncertain attempt cannot silently exceed the approved ceiling. The hackathon envelope is $10
-total; search is free but still rate-limited.
+The spend guard reserves worst-case cost before each call and reconciles the ledger after it.
+That ceiling holds for one preserved and reconciled authoritative ledger: a missing or replaced
+ledger starts a fresh one, so this is not a provider-account-wide or global cap, and protection
+across a live restart or ledger loss on a public host is not verified. The hackathon envelope is
+$10 total; search is free but still rate-limited.
 
 ## 7. Deployment shapes
 
@@ -167,8 +171,8 @@ total; search is free but still rate-limited.
 
 - SQLite WAL is a single-host authority. Multiple API instances or high write concurrency would
   need a server database; that is not implemented.
-- The free keyless search endpoint has no SLA and shared rate limits. A public launch needs a
-  paid, keyed search quota and a coverage/SLA decision.
+- The free keyless search endpoint has no SLA and shared rate limits. Predictable coverage or an
+  SLA may require a keyed paid plan; that is a recommendation, not implemented here.
 - Ember's production availability and pricing are the gating unknown for scale. The
   `DecisionProvider` boundary allows an explicit replacement, but a silent runtime fallback is
   forbidden.
