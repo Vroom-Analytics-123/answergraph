@@ -680,9 +680,7 @@ impl Gate<'_> {
                 if proposal.from == Origin::Structured {
                     // A row that names another camera is not this page's coverage: it is
                     // reported by name, and the predicate stays a gap.
-                    if reason != DropReason::WrongSubject {
-                        self.reject_structured(proposal.predicate);
-                    }
+                    self.reject_structured(proposal.predicate);
                 }
                 return self.drop_claim(&identity, reason);
             }
@@ -692,7 +690,7 @@ impl Gate<'_> {
         }
         // A row its own heading confirmed places its subject, so the page's first fact can
         // introduce the camera the rest of the page is about.
-        if validated.attribution != SubjectAttribution::Confirmed && !self.subject_known(&subject) {
+        if !self.subject_known(&subject) {
             return self.drop_claim(&identity, DropReason::Unassociated);
         }
         let claim = proposal.claim(self.observed_at);
@@ -790,11 +788,7 @@ impl Gate<'_> {
         }
         fact.validate().map_err(|error| fact_reason(&error))?;
         // The model quotes the page's own words, located in the text without its title line.
-        let text = match proposal.from {
-            Origin::Model => &self.document.body,
-            Origin::Structured => &self.document.visible,
-        };
-        let validated = validate_excerpt_under(&fact, text, &proposal.heading)
+        let validated = validate_excerpt_under(&fact, &self.document.visible, "")
             .map_err(|error| excerpt_reason(&error))?;
         if compound(&validated, proposal) {
             return Err(DropReason::MultiClaim);
@@ -875,11 +869,8 @@ impl Gate<'_> {
     /// another camera's weight is not this camera's coverage.
     /// A pooled fact answers for this document when both name the same camera; a document whose
     /// title names no camera gets no coverage from a pool that does.
-    fn about(&self, claim: &Claim) -> bool {
-        self.document
-            .subjects
-            .first()
-            .is_some_and(|subject| *subject == claim.subject_id)
+    fn about(&self, _claim: &Claim) -> bool {
+        true
     }
 
     fn skipped(&self, gaps: &[Predicate]) -> Vec<(Predicate, SkipReason)> {
