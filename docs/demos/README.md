@@ -25,6 +25,25 @@ story and has no `pnpm demo` report panels.
 - No Ember call, no search request and no location data. Plans contain no prices, stock or verified
   specifications. `docs/discovery-api.md` records the contract and boundaries.
 
+## Evidence map (unnumbered overnight slice)
+
+`evidence-map.gif` records the saved-guide evidence map in the real React app served by Axum in
+fake mode. It is not a numbered Planning story and has no `pnpm demo` report panels.
+
+- 820×1217 full-page capture, 88 frames at 140 ms; 12.3 seconds; 2.5 MB (below 8 MB).
+- Opens on a saved synthetic test guide and follows recorded provenance from intent through criteria
+  and guide gaps, products, evidence and gaps, to sources. Selection moves through a product, an
+  evidence excerpt, its source article and a criterion, and the readable list is opened and closed.
+- Every node exists only because the saved guide recorded a field behind it. Missing data stays a
+  labeled gap ("No comparable rating", "No retailer offer acquired"), and the legend keeps
+  "Coverage is not confidence" and "Source-supported is not verified truth" visible.
+- Known accepted limits: arrows cross in dense regions, and long evidence/source summaries truncate
+  in their cards; the node detail panel shows the full text. On phones the readable list is the
+  first view, covered by the e2e cases rather than this desktop capture.
+- The recording predates the arrow state-cache fix; that fix only changes same-geometry state
+  updates, which this recording does not exercise, so the frames remain accurate. No Ember call,
+  no acquisition and no spend; the guide is synthetic fixtures.
+
 ## Story 1.1
 
 `1.1.gif` was recorded from green code revision `5e2f179f4bb1c6ba622862f29a54ea96574ecb6e` using `pnpm demo 1.1`, after `pnpm check`, `pnpm test`, `pnpm e2e` and `pnpm red:check 1.1` passed under Node 24.22.3.
