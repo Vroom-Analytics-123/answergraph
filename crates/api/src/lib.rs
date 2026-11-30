@@ -88,6 +88,10 @@ pub fn app(config: Config) -> Router {
         .route("/api/propose_challenge", post(research_request))
         .route("/api/explore/plan", post(explore::plan_request))
         .route("/api/explore/{id}", get(explore::read_request))
+        .route(
+            "/api/explore/{id}/research",
+            get(explore::research_read_request).post(explore::research_request),
+        )
         .route("/api/research/status", get(research_status))
         .route("/mcp", post(mcp::handle))
         .route("/api/operator/sign-in", post(sign_in))

@@ -325,6 +325,49 @@ fn rejects_a_payload_that_violates_its_types_schema_and_stores_schema_version_on
 }
 
 #[test]
+fn research_sources_must_stay_unverified_https_leads_with_a_known_status() {
+    let store = EventStore::open_in_memory().unwrap();
+    let source = |url: &str, unverified: bool| {
+        json!({
+            "source_id": "src-1", "kind": "product_evidence", "query": "cordless vacuum review",
+            "title": "A lead", "url": url, "excerpt": "Snippet.", "observed_at": "2026-11-30T08:00:00Z",
+            "unverified": unverified, "synthetic": true
+        })
+    };
+    let event = |status: &str, source: Value| {
+        NewEvent::new(
+            "exploration_sources_retrieved",
+            json!({
+                "exploration_id": "explore-1", "research_version": 1, "status": status,
+                "synthetic": true, "created_at": "2026-11-30T08:00:00Z",
+                "queries": [], "sources": [source], "errors": [],
+                "limits": {"max_search_requests": 2}, "search_requests": 1
+            }),
+        )
+    };
+    for bad in [
+        event("complete", source("http://example.com/lead", true)),
+        event("complete", source("https://example.com/lead", false)),
+        event("done", source("https://example.com/lead", true)),
+    ] {
+        let error = store
+            .append("exploration:explore-1", None, vec![bad], "bad")
+            .unwrap_err();
+        assert!(matches!(error, AppendError::Schema { .. }), "{error:?}");
+    }
+    assert!(store.read_all().unwrap().is_empty());
+    store
+        .append(
+            "exploration:explore-1",
+            None,
+            vec![event("complete", source("https://example.com/lead", true))],
+            "ok",
+        )
+        .unwrap();
+    assert_eq!(store.read_all().unwrap().len(), 1);
+}
+
+#[test]
 fn read_all_returns_events_in_seq_order_with_the_injected_clocks_timestamps() {
     let store = EventStore::open_in_memory_with_clock(Box::new(FixedClock::new(T0))).unwrap();
     store
