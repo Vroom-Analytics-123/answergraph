@@ -460,6 +460,10 @@ test('assertionFailure accepts harness assertions and rejects a generic panic', 
   assert.equal(assertionFailure('assertion', 'assertion failed: x > 0'), true);
   assert.equal(assertionFailure('assertion', 'panicked at src/lib.rs:1:\nboom'), false);
   assert.equal(assertionFailure('assertion', 'thread panicked at src/lib.rs:1:1:\nboom'), false);
+  const body = "thread 'case' panicked at src/lib.rs:2:5:\nthe contract was violated";
+  assert.equal(assertionFailure('assertion', body, { file: 'src/lib.rs', text: '\n    assert!(false, "the contract was violated");' }), true);
+  assert.equal(assertionFailure('assertion', body, { file: 'src/lib.rs', text: '\n    panic!("assertion failed: the contract was violated");' }), false);
+  assert.equal(assertionFailure('assertion', body, { file: 'other.rs', text: '\n    assert!(false);' }), false);
   assert.equal(assertionFailure('missing-api', 'assertion `left == right` failed'), false);
 });
 
