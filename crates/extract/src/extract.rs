@@ -8,7 +8,9 @@
 //! evidence link, or nothing at all. The worker never selects an assertion and never awards
 //! points; state and points belong to later stories through other events.
 
-use answergraph_core::excerpt::{ExcerptError, ValidatedExcerpt, validate_excerpt};
+use answergraph_core::excerpt::{
+    ExcerptError, SubjectAttribution, ValidatedExcerpt, validate_excerpt_under,
+};
 use answergraph_core::extraction::proposal_schema_for;
 use answergraph_core::fact_schema::{Claim, Fact, FactError, ValidityInterval};
 use answergraph_core::vocabulary::{Predicate, Qualifiers, Scalar, Timestamp, Unit, VariantId};
@@ -344,6 +346,8 @@ struct Document {
     content_hash: String,
     text: String,
     visible: String,
+    /// The page without its title line: the words a model's excerpt is located in.
+    body: String,
     /// The document's own subject line: the camera its spec table and rows are about.
     subjects: Vec<VariantId>,
     /// That line's own words (`Synthetic Camera ZX-100`), for finding its sentences.
@@ -382,6 +386,13 @@ impl Document {
                         .to_owned()
                 })
                 .unwrap_or_default(),
+            body: visible
+                .lines()
+                .enumerate()
+                .filter(|(index, line)| !(*index == 0 && camera_name(line).is_some()))
+                .map(|(_, line)| line)
+                .collect::<Vec<_>>()
+                .join("\n"),
             visible,
             text,
         })
@@ -548,6 +559,7 @@ fn proposed_from_model(fact: Fact, _now: &str) -> Proposed {
         unit: fact.unit,
         qualifiers: fact.qualifiers,
         excerpt: fact.source_excerpt,
+        heading: String::new(),
         source_id: fact.source_id,
         from: Origin::Model,
     }
@@ -575,6 +587,8 @@ struct Proposed {
     unit: Unit,
     qualifiers: Qualifiers,
     excerpt: String,
+    /// The heading a structured row sits under; empty for a model's proposal.
+    heading: String,
     source_id: String,
     from: Origin,
 }
@@ -588,6 +602,7 @@ impl From<StructuredFact> for Proposed {
             unit: fact.unit,
             qualifiers: fact.qualifiers,
             excerpt: fact.excerpt,
+            heading: fact.heading,
             source_id: fact.source.to_owned(),
             from: Origin::Structured,
         }
@@ -674,7 +689,9 @@ impl Gate<'_> {
         if proposal.from == Origin::Structured {
             self.presented.push(proposal.predicate);
         }
-        if !self.subject_known(&subject) {
+        // A row its own heading confirmed places its subject, so the page's first fact can
+        // introduce the camera the rest of the page is about.
+        if validated.attribution != SubjectAttribution::Confirmed && !self.subject_known(&subject) {
             return self.drop_claim(&identity, DropReason::Unassociated);
         }
         let claim = proposal.claim(self.observed_at);
@@ -771,7 +788,12 @@ impl Gate<'_> {
             };
         }
         fact.validate().map_err(|error| fact_reason(&error))?;
-        let validated = validate_excerpt(&fact, &self.document.visible)
+        // The model quotes the page's own words, located in the text without its title line.
+        let text = match proposal.from {
+            Origin::Model => &self.document.body,
+            Origin::Structured => &self.document.visible,
+        };
+        let validated = validate_excerpt_under(&fact, text, &proposal.heading)
             .map_err(|error| excerpt_reason(&error))?;
         if compound(&validated, proposal) {
             return Err(DropReason::MultiClaim);

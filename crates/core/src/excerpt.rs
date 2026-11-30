@@ -100,6 +100,17 @@ fn straighten(character: char) -> char {
 }
 
 pub fn validate_excerpt(fact: &Fact, source_text: &str) -> Result<ValidatedExcerpt, ExcerptError> {
+    validate_excerpt_under(fact, source_text, "")
+}
+
+/// [`validate_excerpt`] for a fact that sits under a heading which names its subject: a table row
+/// is judged in its own table's context, so the row need not repeat the model name, and a row
+/// naming a different model is still foreign.
+pub fn validate_excerpt_under(
+    fact: &Fact,
+    source_text: &str,
+    heading: &str,
+) -> Result<ValidatedExcerpt, ExcerptError> {
     fact.validate().map_err(ExcerptError::Fact)?;
     let stored = normalized(source_text);
     let proposed = normalized(&fact.source_excerpt);
@@ -122,7 +133,7 @@ pub fn validate_excerpt(fact: &Fact, source_text: &str) -> Result<ValidatedExcer
     // joins two snapshot rows must not erase their boundary. Typography still compares loosely
     // because the located text normalizes the same way as the proposal.
     let located = normalized(&excerpt);
-    let attribution = check_subject(fact, &located.text)?;
+    let attribution = check_subject(fact, &located.text, heading)?;
     reject_wrong_scope(fact, &located.text)?;
     let matched = match_value(fact, &located.text, &located.breaks)?;
 
@@ -235,7 +246,11 @@ fn subject_designators(subject_id: &str) -> Vec<String> {
 /// Rejects an excerpt that names another brand or a different model of the fact's subject, and
 /// reports how far the excerpt identifies the subject. Identity comes from the variant id, so no
 /// per-model catalog is needed. A brand alone is `BrandOnly`, never model confirmation.
-fn check_subject(fact: &Fact, excerpt: &str) -> Result<SubjectAttribution, ExcerptError> {
+fn check_subject(
+    fact: &Fact,
+    excerpt: &str,
+    heading: &str,
+) -> Result<SubjectAttribution, ExcerptError> {
     let subject_id = fact.subject_id.as_str();
     let subject_brand = subject_id
         .split('-')
@@ -243,6 +258,13 @@ fn check_subject(fact: &Fact, excerpt: &str) -> Result<SubjectAttribution, Excer
     let mentioned = identity_tokens(excerpt);
     let designators = subject_designators(subject_id);
     let models = model_tokens(excerpt);
+    // The heading above a row is its identity context: a row that names no model is about the
+    // heading's camera, while a row that names another model is still foreign.
+    // A heading names its model in words (`Sony α6700`), so its tokens are the raw ones.
+    let heading_designators: Vec<String> = identity_tokens(heading)
+        .into_iter()
+        .filter(|word| word.chars().any(|character| character.is_ascii_digit()))
+        .collect();
 
     let mut foreign: Vec<String> = Vec::new();
     for token in &mentioned {
@@ -267,6 +289,11 @@ fn check_subject(fact: &Fact, excerpt: &str) -> Result<SubjectAttribution, Excer
         .iter()
         .any(|model| designators.iter().any(|designator| model == designator));
     let exact = exact || models.iter().any(|model| designators.contains(model));
+    let exact = exact
+        || (models.is_empty()
+            && heading_designators
+                .iter()
+                .any(|model| designators.contains(model)));
     if exact {
         return Ok(SubjectAttribution::Confirmed);
     }
