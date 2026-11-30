@@ -147,4 +147,5 @@ In the recording, Sony's unknown IBIS was challenged with "5-axis optical in-bod
 - `crates/sources/src/search.rs` — the free keyless Exa search boundary.
 - `crates/core/src/ranking.rs` — deterministic scoring and coverage.
 - [`docs/discovery-api.md`](discovery-api.md) — the exploration contract and its limits.
+- [`docs/under-the-hood.md`](under-the-hood.md) — runtime components, request flows, trust boundaries and cost model.
 - [`docs/hackathon-demo.md`](hackathon-demo.md) — the recorded demo narrative and MCP walkthrough.
