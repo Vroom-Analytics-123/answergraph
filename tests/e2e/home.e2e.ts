@@ -10,4 +10,9 @@ test('/ responds 200 with the product title and no console errors', async ({ pag
   await expect(page.getByRole('link', { name: 'AnswerGraph home' })).toBeVisible();
   await page.waitForLoadState('networkidle');
   expect(errors).toEqual([]);
+
+  // The exploration entry is visible from the home page and leaves the camera flow intact.
+  await page.getByRole('link', { name: 'Explore a product' }).click();
+  await expect(page).toHaveURL(/\/explore$/);
+  await expect(page.getByRole('heading', { name: 'Start with a product, not a guess.' })).toBeVisible();
 });

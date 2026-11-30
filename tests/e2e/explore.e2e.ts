@@ -1,13 +1,29 @@
 import { test, expect } from '@playwright/test';
 
+const TOKEN = 'e2e-fixture-operator-token';
 const CORDLESS = 'cordless vacuum for pet hair under $300';
 const DYSON = 'dyson v15 detect vs shark stratos cordless vacuum';
 const ROBOT = 'robot vacuum under $400 for pet hair';
 
-async function signIn(page: import('@playwright/test').Page) {
+// The server keeps at most 16 live operator sessions, so the suite signs in once per worker and
+// reuses that cookie instead of spending a session on every case.
+let session: import('@playwright/test').Cookie | undefined;
+
+test.beforeAll(async ({ browser }) => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
   await page.goto('/explore');
-  await page.getByLabel('Research operator token').fill('e2e-fixture-operator-token');
+  await page.getByLabel('Research operator token').fill(TOKEN);
   await page.getByRole('button', { name: 'Enable research' }).click();
+  await expect(page.getByText('Research enabled · synthetic test mode')).toBeVisible();
+  session = (await context.storageState()).cookies.find(cookie => cookie.name === 'answergraph_operator');
+  await context.close();
+  expect(session).toBeDefined();
+});
+
+async function signIn(page: import('@playwright/test').Page) {
+  await page.context().addCookies([session!]);
+  await page.goto('/explore');
   await expect(page.getByText('Research enabled · synthetic test mode')).toBeVisible();
 }
 
@@ -165,4 +181,79 @@ test('the phone view keeps leads readable without sideways overflow', async ({ p
   await expect(list.getByRole('listitem').first()).toBeVisible();
   const layout = await page.evaluate(() => ({ document: document.documentElement.scrollWidth, viewport: window.innerWidth }));
   expect(layout.document).toBeLessThanOrEqual(layout.viewport);
+});
+
+test('a saved exploration opens after sign-in without planning or searching again', async ({ page, browser }) => {
+  await signIn(page);
+  await plan(page, CORDLESS);
+  await research(page);
+  const saved = page.url();
+
+  // A fresh context has no operator cookie, so the saved read is refused until sign-in.
+  const fresh = await browser.newContext();
+  const reader = await fresh.newPage();
+  const posts: string[] = [];
+  reader.on('request', request => {
+    if (request.method() === 'POST' && request.url().includes('/api/explore')) posts.push(request.url());
+  });
+  await reader.goto(saved);
+  await expect(reader.getByText('Sign in to read this saved exploration')).toBeVisible();
+  await expect(reader.getByRole('region', { name: 'Exploration plan' })).toHaveCount(0);
+
+  await reader.getByLabel('Research operator token').fill(TOKEN);
+  await reader.getByRole('button', { name: 'Enable research' }).click();
+
+  await expect(reader.getByRole('region', { name: 'Exploration plan' })).toContainText('Cordless vacuum');
+  await expect(reader.getByRole('region', { name: 'Research leads' })).toContainText('Research complete');
+  await expect(reader.getByRole('region', { name: 'Research leads' })).toContainText('Replayed');
+  // The saved plan and leads come from GET; nothing is re-planned or re-searched.
+  expect(posts).toEqual([]);
+  await fresh.close();
+});
+
+test('a read-only host offers no planning action and says so accurately', async ({ page }) => {
+  await page.route('**/api/research/status', route => route.fulfill({
+    json: { authorized: false, mode: 'synthetic', writes_available: false, model: 'muse-ember-1.0', mcp_path: '/mcp' },
+  }));
+  await page.goto('/explore');
+  await expect(page.getByText(/Read-only snapshot/)).toContainText('disabled on this host');
+  await expect(page.getByRole('button', { name: 'Plan exploration' })).toHaveCount(0);
+  await expect(page.getByLabel('What product are you exploring?')).toHaveCount(0);
+  await expect(page.getByText(/Reading a saved exploration is public/)).toHaveCount(0);
+});
+
+test('the plan shows the recorded Ember call instead of implying it was free', async ({ page }) => {
+  await signIn(page);
+  await plan(page, CORDLESS);
+  const activity = page.getByText(/muse-ember-1\.0 · planning/);
+  await expect(activity).toBeVisible();
+  await expect(activity).toContainText('synthetic');
+  await expect(activity).toContainText('scripted');
+  await expect(activity).toContainText(/simulated \$|cost unconfirmed/);
+});
+
+test('a fractional budget keeps its cents instead of rounding', async ({ page }) => {
+  const planBody = {
+    exploration_id: 'explore-cents', version: 1, status: 'planned', synthetic: true,
+    query: 'cordless vacuum', created_at: '2026-11-30T00:00:00Z',
+    plan: {
+      category: { id: 'cordless_vacuum', label: 'Cordless vacuum' },
+      products: [{ title: 'Test model', kind: 'named_model', aliases: [], reason: 'A candidate to research.', verified: false }],
+      criteria: [{
+        id: 'budget', label: 'Budget', kind: 'price_max', origin: 'query', why: 'The shopper stated a ceiling.',
+        value: { text: null, number: null, unit: null, currency: 'USD', amount_cents: 30049 },
+      }],
+      search_queries: ['cordless vacuum review'], assumptions: [], unknowns: ['Nothing is verified yet.'],
+    },
+    local_offers: { status: 'not_requested', offers: [], note: 'Location is sent only when you explicitly search local offers.' },
+    limits: { max_model_requests: 1, max_network_attempts: 2, max_products: 8, max_criteria: 12, max_search_queries: 5, max_sources: 5 },
+    ember: { model: 'muse-ember-1.0', purpose: 'planning', mode: 'synthetic', trace_id: 'trc-cents', cost_usd: '0.000123', network_attempts: 1, retried: false, replayed: false, ok: true },
+  };
+  await page.route('**/api/explore/plan', route => route.fulfill({ json: planBody }));
+  await signIn(page);
+  await plan(page, 'cordless vacuum');
+  const region = page.getByRole('region', { name: 'Exploration plan' });
+  await expect(region).toContainText('$300.49');
+  await expect(region).not.toContainText('$300.00');
+  await expect(page.getByText(/muse-ember-1\.0 · planning/)).toContainText('simulated $0.000123');
 });
