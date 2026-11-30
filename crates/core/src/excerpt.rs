@@ -100,6 +100,17 @@ fn straighten(character: char) -> char {
 }
 
 pub fn validate_excerpt(fact: &Fact, source_text: &str) -> Result<ValidatedExcerpt, ExcerptError> {
+    validate_excerpt_under(fact, source_text, "")
+}
+
+/// [`validate_excerpt`] for a fact that sits under a heading which names its subject: a table row
+/// is judged in its own table's context, so the row need not repeat the model name, and a row
+/// naming a different model is still foreign.
+pub fn validate_excerpt_under(
+    fact: &Fact,
+    source_text: &str,
+    heading: &str,
+) -> Result<ValidatedExcerpt, ExcerptError> {
     fact.validate().map_err(ExcerptError::Fact)?;
     let stored = normalized(source_text);
     let proposed = normalized(&fact.source_excerpt);
@@ -122,7 +133,7 @@ pub fn validate_excerpt(fact: &Fact, source_text: &str) -> Result<ValidatedExcer
     // joins two snapshot rows must not erase their boundary. Typography still compares loosely
     // because the located text normalizes the same way as the proposal.
     let located = normalized(&excerpt);
-    let attribution = check_subject(fact, &located.text)?;
+    let attribution = check_subject(fact, &located.text, heading)?;
     reject_wrong_scope(fact, &located.text)?;
     let matched = match_value(fact, &located.text, &located.breaks)?;
 
@@ -235,7 +246,11 @@ fn subject_designators(subject_id: &str) -> Vec<String> {
 /// Rejects an excerpt that names another brand or a different model of the fact's subject, and
 /// reports how far the excerpt identifies the subject. Identity comes from the variant id, so no
 /// per-model catalog is needed. A brand alone is `BrandOnly`, never model confirmation.
-fn check_subject(fact: &Fact, excerpt: &str) -> Result<SubjectAttribution, ExcerptError> {
+fn check_subject(
+    fact: &Fact,
+    excerpt: &str,
+    heading: &str,
+) -> Result<SubjectAttribution, ExcerptError> {
     let subject_id = fact.subject_id.as_str();
     let subject_brand = subject_id
         .split('-')
@@ -243,6 +258,13 @@ fn check_subject(fact: &Fact, excerpt: &str) -> Result<SubjectAttribution, Excer
     let mentioned = identity_tokens(excerpt);
     let designators = subject_designators(subject_id);
     let models = model_tokens(excerpt);
+    // The heading above a row is its identity context: a row that names no model is about the
+    // heading's camera, while a row that names another model is still foreign.
+    // A heading names its model in words (`Sony α6700`), so its tokens are the raw ones.
+    let heading_designators: Vec<String> = identity_tokens(heading)
+        .into_iter()
+        .filter(|word| word.chars().any(|character| character.is_ascii_digit()))
+        .collect();
 
     let mut foreign: Vec<String> = Vec::new();
     for token in &mentioned {
@@ -267,6 +289,11 @@ fn check_subject(fact: &Fact, excerpt: &str) -> Result<SubjectAttribution, Excer
         .iter()
         .any(|model| designators.iter().any(|designator| model == designator));
     let exact = exact || models.iter().any(|model| designators.contains(model));
+    let exact = exact
+        || (models.is_empty()
+            && heading_designators
+                .iter()
+                .any(|model| designators.contains(model)));
     if exact {
         return Ok(SubjectAttribution::Confirmed);
     }
@@ -386,7 +413,8 @@ const PREDICATE_TERMS: &[(Predicate, &[&str])] = &[
     ),
     (Predicate::LensMount, &["mount"]),
     (Predicate::WeatherSealed, &["sealed", "sealing", "weather"]),
-    (Predicate::SensorFormat, &["format", "sensor"]),
+    // A sensor's resolution is megapixels; `sensor` alone names no one measurement.
+    (Predicate::SensorFormat, &["format"]),
 ];
 
 /// The predicate whose label owns the matched number's line, when it is not the fact's own.
@@ -410,14 +438,17 @@ fn foreign_predicate(
         .copied()
         .find(|&offset| offset >= index)
         .unwrap_or(text.len());
-    // Only the row's own words count; a label belongs to the row its words sit on.
-    let labels_before: Vec<&str> = words(&text[start..index]);
-    let labels_after: Vec<&str> = words(&text[index + number_len..end]);
-    let raw_before: Vec<&str> = text[start..index]
+    // Only the row's own words count; a label belongs to the row its words sit on. A cell's tag
+    // name is stored text, not a label: `<th>` must not read as `format`.
+    let before = without_tags(&text[start..index]);
+    let after = without_tags(&text[index + number_len..end]);
+    let labels_before: Vec<&str> = words(&before);
+    let labels_after: Vec<&str> = words(&after);
+    let raw_before: Vec<&str> = before
         .split(|character: char| !character.is_alphanumeric())
         .filter(|piece| !piece.is_empty())
         .collect();
-    let raw_after: Vec<&str> = text[index + number_len..end]
+    let raw_after: Vec<&str> = after
         .split(|character: char| !character.is_alphanumeric())
         .filter(|piece| !piece.is_empty())
         .collect();
@@ -445,6 +476,27 @@ fn foreign_predicate(
     // A row naming any other predicate is ambiguous, even when it also names the fact's own
     // label: the value cannot be bound to one of two labels on the same row.
     labels.into_iter().find(|label| *label != fact)
+}
+
+/// The span with each `<tag …>` reduced to spaces: its name and attributes are markup, not words.
+fn without_tags(span: &str) -> String {
+    let mut out = String::with_capacity(span.len());
+    let mut in_tag = false;
+    for character in span.chars() {
+        match (in_tag, character) {
+            (false, '<') => {
+                in_tag = true;
+                out.push(' ');
+            }
+            (true, '>') => {
+                in_tag = false;
+                out.push(' ');
+            }
+            (true, _) => out.push(' '),
+            (false, other) => out.push(other),
+        }
+    }
+    out
 }
 
 fn match_value(fact: &Fact, excerpt: &str, breaks: &[usize]) -> Result<String, ExcerptError> {

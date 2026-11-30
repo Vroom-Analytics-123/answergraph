@@ -1,0 +1,74 @@
+{
+  "base": "7ed783e",
+  "command": [
+    "node",
+    "scripts/run-suite.ts",
+    "cargo"
+  ],
+  "notes": "Story 2.4 builds the extraction worker in crates/extract over the Story 2.3 excerpt validator: structured JSON-LD and spec tables are read first, only the predicates a page leaves uncovered pay for a model call, and every proposal (parsed or modelled) passes one gate (vocabulary, excerpt, claim identity) before claims and evidence links are written in one batch. This manifest's proof scope is narrow: the seven cases below are a later regression replay of the four corrections made after the story's first review — pool coverage per subject, a rejected structured row never paid for again, a spec row read under its heading, and an EVF size that is not the main screen. They are proven at the negative-control [red] revision that holds the current tests with only those four corrections reverted. This is not evidence that the story was built tests-first. The story's original eleven cases pass on the pre-correction code once their support harness is repaired, and this manifest does not claim they failed for missing behavior. Every value in docs/demos/2.4.gif comes from the worker's own output over SYNTHETIC fixtures with a scripted fake transport: 0 real calls, $0.00.",
+  "cases": [
+    {
+      "suite": "cargo",
+      "file": "crates/extract/tests/main.rs",
+      "name": "appends_claim_observed_and_evidence_linked_transactionally_without_overwriting_previous_observations",
+      "failure": {
+        "kind": "assertion"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/extract/tests/main.rs",
+      "name": "an_extraction_into_a_shared_pool_finishes_and_writes_one_transactional_batch",
+      "failure": {
+        "kind": "assertion"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/extract/tests/main.rs",
+      "name": "a_pooled_weight_for_another_camera_does_not_cover_this_cameras_weight",
+      "failure": {
+        "kind": "assertion"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/extract/tests/main.rs",
+      "name": "a_structured_row_for_another_camera_is_not_this_cameras_coverage",
+      "failure": {
+        "kind": "assertion"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/extract/tests/main.rs",
+      "name": "an_electronic_viewfinder_size_is_not_the_main_screen_size",
+      "failure": {
+        "kind": "assertion"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/extract/tests/main.rs",
+      "name": "a_row_the_gate_rejected_is_not_paid_for_again",
+      "failure": {
+        "kind": "assertion"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/extract/tests/main.rs",
+      "name": "a_full_spec_table_makes_zero_calls_and_a_partial_table_sends_only_the_gaps",
+      "failure": {
+        "kind": "assertion"
+      }
+    }
+  ],
+  "red": "3e4f0073bb478340d367015b87111a166ea0b9a7",
+  "contract": {
+    "red": "3e4f0073bb478340d367015b87111a166ea0b9a7",
+    "kind": "later regression replay",
+    "note": "The declared red is the later regression negative control, which holds the current extraction tests with only the four review corrections reverted (pool coverage per subject, a rejected structured row never paid for again, a spec row read under its heading, and an EVF size that is not the main screen). It is not tests-first evidence for the story: with the repaired support harness the original eleven cases pass on the pre-correction source, and this manifest does not claim they failed for missing behavior. Red-check replays the seven declared cases onto the negative control and requires each to fail by its own assertion and pass at head."
+  },
+  "diff_base": "178532d194829409c5bb0c8af15e98507d5552b8"
+}
