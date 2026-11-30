@@ -207,9 +207,9 @@ export function checkRed(story: string) {
   if (!Array.isArray(manifest.cases) || !manifest.cases.length) throw new Error('Declare the red case identifiers and expected failures.');
   execFileSync('git', ['merge-base', '--is-ancestor', manifest.base, manifest.red]);
   execFileSync('git', ['merge-base', '--is-ancestor', manifest.red, head]);
-  // A tests-first commit is marked [red]. A commit that restates the contract of an earlier,
-  // already-failing story may be marked [contract]: it is still replayed and judged case by case,
-  // with the same assertion, attribution and unrelated-failure checks.
+  // A tests-first commit is marked [red]. A commit that restates or replays the contract of an
+  // earlier, already-tested story may be marked [contract]; it is replayed and judged case by
+  // case with the same assertion, attribution and unrelated-failure checks.
   const subject = git('show', '-s', '--format=%s', manifest.red);
   if (!subject.includes('[red]') && !subject.includes('[contract]')) {
     throw new Error('The declared red revision is not a [red] or [contract] commit.');
@@ -248,7 +248,7 @@ export function checkRed(story: string) {
       return report;
     });
     for (const report of redReports) for (const test of report.tests) {
-      if (test.status === 'failed' && !manifest.cases.some((declared: any) => declared.suite === report.suite && declared.file === test.file && (typeof declared.redName === 'string' ? declared.redName : declared.name) === test.name)) throw new Error(`Undeclared or unrelated failure at red: ${test.name}`);
+      if (test.status === 'failed' && !manifest.cases.some((declared: any) => declared.suite === report.suite && declared.file === test.file && declared.name === test.name)) throw new Error(`Undeclared or unrelated failure at red: ${test.name}`);
     }
     for (const report of redReports) for (const diagnostic of report.diagnostics ?? []) {
       if (!manifest.cases.some((declared: any) => matchesDiagnostic(declared, diagnostic))) throw new Error(`Unrelated or undeclared compiler failure: ${diagnostic.message}`);
@@ -274,10 +274,7 @@ export function checkRed(story: string) {
       const redReport = redReports.find(report => report.suite === declared.suite);
       const redDiagnostics = redReport && redReport.exitCode !== 0 ? diagnosticsFor(declared, redReport) : [];
       if (redDiagnostics.some(diagnostic => matchesDiagnostic(declared, diagnostic))) continue;
-      // A renamed case is the same case: the manifest names it as it is at head and, when it was
-      // called something else at the red revision, says so explicitly.
-      const redName = typeof declared.redName === 'string' ? declared.redName : declared.name;
-      const redCase = redReport?.tests.filter(test => test.file === declared.file && test.name === redName);
+      const redCase = redReport?.tests.filter(matches);
       if (redCase?.length !== 1 || redCase[0].status !== 'failed') throw new Error(`Declared case did not fail at red: ${declared.name}`);
       const error = redCase[0].error ?? '';
       const expected = declared.failure;
