@@ -38,7 +38,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         ledger: Arc::new(Ledger::open(&database)?),
         operator_token: Some("e2e-fixture-operator-token".into()),
         trace_dir: root.path().into(),
-        clock: Arc::new(|| 1_767_000_000),
+        // Keep the curated shopper snapshot current in deterministic offline browser tests.
+        clock: Arc::new(|| 1_795_995_600),
     });
     let port = std::env::var("PORT").unwrap_or_else(|_| "4173".into());
     let listener = tokio::net::TcpListener::bind(format!("127.0.0.1:{port}")).await?;

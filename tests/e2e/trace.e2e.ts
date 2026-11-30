@@ -24,12 +24,14 @@ test('/trace shows rows, totals against $10 and $7, a test-mode banner, and expo
   await expect(page.getByText('Test mode')).toBeVisible();
   await expect(page.getByText('Test mode')).toContainText('no real Ember calls');
   await expect(page.getByRole('table')).toBeVisible();
-  const rows = page.getByRole('row');
-  await expect(rows).toHaveCount(2, { timeout: 5_000 }); // header + at least one call
+  await expect(page.getByRole('row').filter({ hasText: 'synthetic fixture' })).toHaveCount(1);
   await expect(page.getByRole('heading', { name: 'Ember spend' }).locator('..')).toContainText('$0.00 of $10');
   await expect(page.getByRole('heading', { name: 'Guide budget' }).locator('..')).toContainText('$0.00 of $7');
   const view = await (await page.request.get('/api/trace')).json();
-  expect(view.totals.total_spend).toBe('0.000020');
+  // Parallel research tests add calls to this fixture server; the seeded call stays identifiable.
+  const seeded = view.calls.find((call: { purpose: string }) => call.purpose === 'synthetic fixture');
+  expect(seeded.cost).toBe('0.000020');
+  expect(Number(view.totals.total_spend)).toBeGreaterThanOrEqual(0.000020);
   await expect(page.getByRole('columnheader', { name: 'Purpose' })).toBeVisible();
   await expect(page.getByRole('columnheader', { name: 'Cost' })).toBeVisible();
 
@@ -38,8 +40,9 @@ test('/trace shows rows, totals against $10 and $7, a test-mode banner, and expo
   const file = await download;
   expect(file.suggestedFilename()).toBe('answergraph-trace.jsonl');
   await expect(page.getByRole('status').filter({ hasText: 'Export ready' })).toBeVisible();
-  const exported = JSON.parse((await readFile((await file.path())!, 'utf8')).trim());
-  expect(exported.trace_id).toBe(view.calls[0].trace_id);
+  const records = (await readFile((await file.path())!, 'utf8')).trim().split('\n').map(line => JSON.parse(line));
+  const exported = records.find(record => record.trace_id === seeded.trace_id);
+  expect(exported.trace_id).toBe(seeded.trace_id);
   expect(exported.input_tokens).toBe(100);
   expect(exported.output_tokens).toBe(20);
   expect(JSON.stringify(exported)).not.toContain('fixture-not-a-real-api-key');

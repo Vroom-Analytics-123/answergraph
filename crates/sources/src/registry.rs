@@ -15,6 +15,7 @@ pub enum SourceKind {
     Manufacturer,
     IndependentTest,
     RetailerOffer,
+    Community,
 }
 
 impl SourceKind {
@@ -23,6 +24,7 @@ impl SourceKind {
             Self::Manufacturer => "manufacturer",
             Self::IndependentTest => "independent_test",
             Self::RetailerOffer => "retailer_offer",
+            Self::Community => "community",
         }
     }
 }
