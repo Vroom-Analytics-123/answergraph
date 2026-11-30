@@ -214,13 +214,22 @@ fn main() {
     // The fixtures are fragments whose first line names their kind; a retrieved page also titles
     // itself, so the page shown starts from the body with one title line above it.
     let titled = |name: &str, body: &str| {
-        let body = body.lines().skip_while(|line| line.trim().is_empty()).skip(1).collect::<Vec<_>>().join("\n");
+        let body = body
+            .lines()
+            .skip_while(|line| line.trim().is_empty())
+            .skip(1)
+            .collect::<Vec<_>>()
+            .join("\n");
         format!("Synthetic Camera ZX-100 — {name}\n\n{}", body.trim())
     };
 
     // 1. A spec sheet: JSON-LD and its table are read, covering every predicate they state.
     let sheet = pool.extract(
-        snapshot("spec-sheet", "synthetic-manufacturer", &titled("specification sheet", spec_sheet)),
+        snapshot(
+            "spec-sheet",
+            "synthetic-manufacturer",
+            &titled("specification sheet", spec_sheet),
+        ),
         &[],
         "demo-1",
     );
@@ -229,7 +238,11 @@ fn main() {
     // 2. A supplier note: only the gaps it states pay for a call.
     let known = pool.claims();
     let supplier = pool.extract(
-        snapshot("supplier-note", "synthetic-supplier", &titled("hands-on notes", supplier_note)),
+        snapshot(
+            "supplier-note",
+            "synthetic-supplier",
+            &titled("hands-on notes", supplier_note),
+        ),
         &known,
         "demo-2",
     );
@@ -245,7 +258,11 @@ fn main() {
     // 3. A note that talks to the model: fabricated excerpts and invented facts are dropped.
     let known = pool.claims();
     let forum = pool.extract(
-        snapshot("forum-note", "synthetic-forum", &titled("hands-on notes", forum_note)),
+        snapshot(
+            "forum-note",
+            "synthetic-forum",
+            &titled("hands-on notes", forum_note),
+        ),
         &known,
         "demo-3",
     );
@@ -254,7 +271,11 @@ fn main() {
     let known = pool.claims();
     let calls_before_reuse = pool.transport.calls();
     let reuse = pool.extract(
-        snapshot("supplier-note", "synthetic-supplier", &titled("hands-on notes", supplier_note)),
+        snapshot(
+            "supplier-note",
+            "synthetic-supplier",
+            &titled("hands-on notes", supplier_note),
+        ),
         &known,
         "demo-4",
     );
