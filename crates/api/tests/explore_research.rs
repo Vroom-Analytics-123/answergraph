@@ -255,7 +255,7 @@ async fn researches_a_saved_plan_with_bounded_unverified_leads() {
 }
 
 #[tokio::test]
-async fn research_never_repeats_a_plan_lead() {
+async fn research_returns_a_bounded_deduplicated_union_with_plan_leads() {
     let root = tempfile::tempdir().unwrap();
     let app = application(root.path());
     let created = plan(app.clone(), VACUUM).await;
@@ -264,34 +264,27 @@ async fn research_never_repeats_a_plan_lead() {
         .unwrap()
         .iter()
         .filter_map(|source| source["url"].as_str().map(str::to_owned))
-        .collect::<std::collections::HashSet<_>>();
+        .collect::<Vec<_>>();
     assert!(!planned.is_empty(), "planning keeps leads: {created}");
     let id = created["exploration_id"].as_str().unwrap();
 
     let (status, body) = research(app.clone(), id).await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    let researched = body["sources"]
-        .as_array()
-        .unwrap()
+    let sources = body["sources"].as_array().unwrap();
+    assert!(sources.len() <= 5, "at most five leads: {body}");
+    let researched = sources
         .iter()
         .filter_map(|source| source["url"].as_str())
         .collect::<Vec<_>>();
-    assert!(!researched.is_empty(), "research still adds leads: {body}");
-    for url in &researched {
-        assert!(
-            !planned.contains(*url),
-            "a plan lead is not displayed twice: {url}"
-        );
-    }
-    let combined = planned
-        .iter()
-        .map(String::as_str)
-        .chain(researched.iter().copied())
-        .collect::<std::collections::HashSet<_>>();
+    let unique = researched.iter().collect::<std::collections::HashSet<_>>();
+    assert_eq!(unique.len(), researched.len(), "no page appears twice");
     assert_eq!(
-        combined.len(),
-        planned.len() + researched.len(),
-        "combined leads have unique URLs"
+        sources[0]["kind"], "category_metadata",
+        "the category lead still comes first: {body}"
+    );
+    assert!(
+        planned.iter().any(|url| researched.contains(&url.as_str())),
+        "the canonical research view keeps saved plan evidence: {body}"
     );
 }
 

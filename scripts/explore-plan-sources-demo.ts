@@ -32,6 +32,7 @@ async function ready(): Promise<void> {
 }
 
 type Lead = { title: string; url: string; excerpt: string; observed_at: string; kind: string };
+type Research = { status: string; search_requests: number; replayed: boolean; sources: Lead[] };
 type Plan = {
   exploration_id: string;
   sources: Lead[];
@@ -93,8 +94,11 @@ async function main() {
         );
 
       const chip = (outcome: string) => {
-        const failed = !['ok', 'empty'].includes(outcome);
-        const colour = failed ? '#a4342b' : outcome === 'ok' ? '#1f6b3a' : '#7a5a12';
+        const colour = ['ok', 'complete'].includes(outcome)
+          ? '#1f6b3a'
+          : ['empty', 'partial'].includes(outcome)
+            ? '#7a5a12'
+            : '#a4342b';
         return `<code style="background:${colour}14;color:${colour};border:1px solid ${colour}33;border-radius:999px;padding:2px 10px">${outcome}</code>`;
       };
       const leads = (sources: Lead[]) =>
@@ -137,6 +141,42 @@ async function main() {
       await wait(2000);
       await page.mouse.wheel(0, 420);
       await wait(1600);
+
+      const researched = await page.evaluate(
+        async ({ origin, token, id }) => {
+          const response = await fetch(`${origin}/api/explore/${id}/research`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+            body: '{}',
+          });
+          return response.json();
+        },
+        { origin: ORIGIN, token: TOKEN, id: created.exploration_id },
+      );
+      const researchCard = (title: string, view: Research) =>
+        `<section style="background:#fff;border:1px solid #dde2e8;border-radius:12px;padding:20px 22px;margin:0 0 18px">` +
+        `<h2 style="font-size:17px;margin:0 0 8px">${title}</h2>` +
+        `<p style="margin:0 0 6px">${chip(view.status)} <span style="color:#5a6673;font-size:13px">search_requests ${view.search_requests} · replayed ${view.replayed} · ${view.sources.length} leads · saved plan leads included</span></p>` +
+        `<ul style="margin:8px 0 0;padding-left:0;list-style:none">${leads(view.sources)}</ul>` +
+        `</section>`;
+      await append(researchCard('POST /api/explore/{id}/research · canonical view for the current UI', researched));
+      await wait(2000);
+      await page.mouse.wheel(0, 420);
+      await wait(1600);
+
+      const researchReplay = await page.evaluate(
+        async ({ origin, token, id }) => {
+          const response = await fetch(`${origin}/api/explore/${id}/research`, {
+            headers: { authorization: `Bearer ${token}` },
+          });
+          return response.json();
+        },
+        { origin: ORIGIN, token: TOKEN, id: created.exploration_id },
+      );
+      await append(researchCard('GET /api/explore/{id}/research · replay', researchReplay));
+      await wait(1800);
+      await page.mouse.wheel(0, 380);
+      await wait(1500);
 
       for (const [query, title] of [
         [DYSON, 'rate-limited search'],

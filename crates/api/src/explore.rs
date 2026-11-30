@@ -830,13 +830,7 @@ pub(super) async fn research(
     let category = plan["plan"]["category"]["label"]
         .as_str()
         .ok_or_else(|| internal("the saved plan has no category label"))?;
-    // A plan's saved leads are shown already, so research never repeats their URLs.
-    let mut seen = plan["sources"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|source| source["url"].as_str().map(str::to_owned))
-        .collect::<HashSet<_>>();
+    let plan_leads = plan["sources"].as_array().cloned().unwrap_or_default();
     let category_query = bound_query(&format!("{category} Wikipedia"));
     let product_query = plan["plan"]["search_queries"]
         .as_array()
@@ -881,7 +875,36 @@ pub(super) async fn research(
             })),
         ));
     }
-    let sources = select_leads(&groups, state.mode.is_fake(), &mut seen);
+    // The research view is canonical for the shipped UI: category leads first, then the plan's
+    // saved leads, then new product leads, URL-deduplicated and capped at five in total.
+    let mut seen = HashSet::new();
+    let category_groups = groups
+        .iter()
+        .filter(|(kind, _, _)| *kind == "category")
+        .cloned()
+        .collect::<Vec<_>>();
+    let product_groups = groups
+        .iter()
+        .filter(|(kind, _, _)| *kind == "product")
+        .cloned()
+        .collect::<Vec<_>>();
+    let mut sources = select_leads(&category_groups, state.mode.is_fake(), &mut seen);
+    for lead in &plan_leads {
+        if sources.len() == MAX_SOURCE_LEADS {
+            break;
+        }
+        if let Some(url) = lead["url"].as_str()
+            && seen.insert(url.to_owned())
+        {
+            sources.push(lead.clone());
+        }
+    }
+    sources.extend(select_leads(
+        &product_groups,
+        state.mode.is_fake(),
+        &mut seen,
+    ));
+    sources.truncate(MAX_SOURCE_LEADS);
     let status = if errors.is_empty() {
         if sources.is_empty() {
             "empty"

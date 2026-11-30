@@ -178,9 +178,10 @@ $10 total; search is free but still rate-limited.
 - Ember's production availability and pricing are the gating unknown for scale. The
   `DecisionProvider` boundary allows an explicit replacement, but a silent runtime fallback is
   forbidden.
-- Plan-time `plan.sources` leads are saved by the API, but the exploration UI still reads only
-  `research.sources`; plan leads stay API-only until the UI integrates them. Research skips URLs a
-  plan already shows, so the combined view never duplicates a lead.
+- Plan-time `plan.sources` leads are saved by the API. The shipped exploration UI still reads only
+  `research.sources`, so research returns the canonical bounded view: category leads, then the
+  plan's saved leads, then new product leads, URL-deduplicated and capped at five. Plan leads stay
+  visible in the current UI and remain available to API consumers until the UI integrates them.
 - The plan's one search is a single attempt with no retry; its typed `sources_status` records the
   outcome instead of retrying or failing the plan.
 - Accepted correction publication, reputation, expert profiles, ads and payments are not
