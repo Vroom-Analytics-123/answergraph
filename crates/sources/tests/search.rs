@@ -182,6 +182,27 @@ async fn valid_asymmetric_results_are_parsed_in_order() {
 }
 
 #[tokio::test]
+async fn excerpt_lines_that_look_like_metadata_are_kept() {
+    let transport = FakeTransport::reply(
+        200,
+        "text/event-stream",
+        sse_payload(&[record(
+            "Review",
+            "https://example.com/review",
+            "Published: the review says otherwise.\nAuthor: still part of the excerpt.",
+        )]),
+    );
+
+    let results = search(&transport, "camera")
+        .await
+        .expect("a valid response");
+    assert_eq!(
+        results[0].text,
+        "Published: the review says otherwise.\nAuthor: still part of the excerpt."
+    );
+}
+
+#[tokio::test]
 async fn plain_json_rpc_response_is_accepted_too() {
     let transport = FakeTransport::reply(
         200,

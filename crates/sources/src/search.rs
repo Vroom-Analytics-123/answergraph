@@ -405,7 +405,9 @@ fn parse_records(text: &str) -> Vec<Record> {
             if let Some(record) = current.as_mut() {
                 record.url = url.trim().to_string();
             }
-        } else if line.starts_with("Published: ") || line.starts_with("Author: ") {
+        } else if !in_highlights
+            && (line.starts_with("Published: ") || line.starts_with("Author: "))
+        {
             // The receipt time is ours; the page's own dates are not part of this contract.
         } else if line.trim() == "Highlights:" {
             in_highlights = true;
