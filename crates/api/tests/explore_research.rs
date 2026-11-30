@@ -247,8 +247,96 @@ async fn researches_a_saved_plan_with_bounded_unverified_leads() {
         true,
     )
     .await;
-    assert_eq!(saved_plan["sources"], json!([]));
+    assert_eq!(
+        saved_plan["sources"], created["sources"],
+        "research does not rewrite the plan or its leads"
+    );
     assert_eq!(model_calls(app).await, 1, "research makes no Ember call");
+}
+
+#[tokio::test]
+async fn research_returns_a_bounded_deduplicated_union_with_plan_leads() {
+    let root = tempfile::tempdir().unwrap();
+    let app = application(root.path());
+    let created = plan(app.clone(), VACUUM).await;
+    let planned = created["sources"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|source| source["url"].as_str().map(str::to_owned))
+        .collect::<Vec<_>>();
+    assert!(!planned.is_empty(), "planning keeps leads: {created}");
+    let id = created["exploration_id"].as_str().unwrap();
+
+    let (status, body) = research(app.clone(), id).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let sources = body["sources"].as_array().unwrap();
+    assert!(sources.len() <= 5, "at most five leads: {body}");
+    let researched = sources
+        .iter()
+        .filter_map(|source| source["url"].as_str())
+        .collect::<Vec<_>>();
+    let unique = researched.iter().collect::<std::collections::HashSet<_>>();
+    assert_eq!(unique.len(), researched.len(), "no page appears twice");
+    assert_eq!(
+        sources[0]["kind"], "category_metadata",
+        "the category lead still comes first: {body}"
+    );
+    assert!(
+        planned.iter().any(|url| researched.contains(&url.as_str())),
+        "the canonical research view keeps saved plan evidence: {body}"
+    );
+}
+
+#[tokio::test]
+async fn plans_saved_before_plan_time_sources_still_read_and_research() {
+    let root = tempfile::tempdir().unwrap();
+    let ledger = Ledger::open(root.path().join("trace.db")).unwrap();
+    let store = answergraph_core::EventStore::open(ledger.directory().join("guides.db")).unwrap();
+    let old = json!({
+        "exploration_id":"explore-old-plan","version":1,"status":"planned","synthetic":true,
+        "query":"cordless vacuum for pet hair under $300","created_at":"2026-11-01T00:00:00Z",
+        "plan":{
+            "category":{"id":"cordless_vacuum","label":"Cordless vacuum"},
+            "products":[],"criteria":[],
+            "search_queries":["cordless vacuum pet hair review"],
+            "assumptions":[],"unknowns":[]
+        },
+        "sources":[],
+        "local_offers":{"status":"not_requested","offers":[]},
+        "limits":{"max_model_requests":1,"max_network_attempts":2,"max_products":8,
+                  "max_criteria":12,"max_search_queries":5,"max_sources":5},
+        "ember":{"model":"muse-ember-1.0","purpose":"planning","mode":"synthetic",
+                 "trace_id":"trc-old","cost_usd":"0","network_attempts":1,"retried":false,
+                 "replayed":false,"ok":true},
+        "request_hash":"old-plan-hash"
+    });
+    store
+        .append(
+            "exploration:explore-old-plan",
+            None,
+            vec![answergraph_core::NewEvent::new("exploration_planned", old)],
+            "old-plan",
+        )
+        .unwrap();
+    drop(store);
+
+    let app = application(root.path());
+    let (status, read) = call(
+        app.clone(),
+        "GET",
+        "/api/explore/explore-old-plan",
+        Value::Null,
+        true,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{read}");
+    assert_eq!(read["sources"], json!([]));
+    assert_eq!(read["search_requests"], 0, "an old plan is not re-searched");
+
+    let (status, body) = research(app, "explore-old-plan").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_unverified_leads(&body);
 }
 
 #[tokio::test]
