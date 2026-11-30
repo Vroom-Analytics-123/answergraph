@@ -142,7 +142,8 @@ pub(super) async fn plan(
             "note": "Location is sent only when you explicitly search local offers.",
         },
         "limits": {
-            "max_model_calls": 1,
+            "max_model_requests": 1,
+            "max_network_attempts": 2,
             "max_products": MAX_PRODUCTS,
             "max_criteria": MAX_CRITERIA,
             "max_search_queries": MAX_SEARCH_QUERIES,
