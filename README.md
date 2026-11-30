@@ -103,7 +103,7 @@ Live model work — exploration planning, extraction and source assessment — u
 
 Current correction support is deliberately bounded: community-only ordinary proposals return `unsupported` without changing the guide; compatibility/weather claims require `human_review`. Authoritative accepted corrections and disputed-version publication are **not implemented** in this slice. A saved guide has an immutable `/g/<id>/v/<version>` link; preference re-ranking does not mutate that version.
 
-The Cloudflare package has been built and exercised locally: a Linux/amd64 image, the Worker-to-container path and 20 checks covering saved-guide reads plus denied writes and trace access, without credentials. It is **not deployed**; public HTTPS, a public `/mcp` endpoint and a signed-in Claude session remain open.
+The Cloudflare package has been built and exercised locally: a Linux/amd64 image, the Worker-to-container path and 20 checks covering saved-guide reads plus denied writes and trace access, without credentials. It is **not deployed**; public HTTPS, a public `/mcp` endpoint and a signed-in Claude session remain open. A hosting agent should start from [docs/deployment-handoff.md](docs/deployment-handoff.md) for entry points, state, the single-ledger requirement and acceptance checks.
 
 ### Claude Free and other MCP clients
 
