@@ -214,6 +214,8 @@ export function ExplorePage() {
 
   useEffect(() => {
     let active = true;
+    const handed = new URLSearchParams(window.location.search).get('q');
+    if (handed) setQuery(handed);
     void call('/api/research/status').then(status => {
       if (!active) return;
       const authorized = Boolean(status.data.authorized);
