@@ -30,6 +30,8 @@ test('the local action appears only with a plan, stays off until consent, and re
   const region = local(page);
   await expect(region).toBeVisible();
   await expect(region).toContainText('Searches again if you repeat it');
+  await expect(region).toContainText('AnswerGraph does not store it');
+  await expect(region).toContainText('Exa');
   const button = region.getByRole('button', { name: 'Search local offers' });
   await expect(button).toBeDisabled();
 
@@ -168,4 +170,33 @@ test('the local action works on a phone and is absent on a read-only host', asyn
   await page.goto('/explore');
   await expect(page.getByText(/unavailable on this host/).first()).toBeVisible();
   await expect(page.getByRole('region', { name: 'Local leads' })).toHaveCount(0);
+});
+
+test('a local response for an old plan cannot attach to a new one', async ({ page }) => {
+  await signIn(page);
+  await plan(page, CORDLESS);
+  await locate(page, 'US', 'Oakland');
+
+  // Hold the local response so a different plan can be created while it is pending.
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/local-offers', async route => { await gate; await route.continue(); });
+  const pending = page.waitForRequest(request => request.url().endsWith('/local-offers'));
+  await local(page).getByRole('button', { name: 'Search local offers' }).click();
+  await pending;
+
+  await page.getByLabel('What product are you exploring?').fill(ROBOT);
+  await page.getByRole('button', { name: 'Plan exploration' }).click();
+  await expect(page.getByRole('region', { name: 'Exploration plan' })).toContainText('Robot vacuum');
+
+  const answered = page.waitForResponse(response => response.url().endsWith('/local-offers'));
+  release();
+  await answered;
+  await page.waitForTimeout(400);
+
+  // The obsolete response must not attach cordless leads to the robot plan, and it must not leave
+  // the new plan's action stuck busy.
+  await expect(page.getByTestId('local-lead')).toHaveCount(0);
+  await local(page).getByRole('checkbox').check();
+  await expect(local(page).getByRole('button', { name: 'Search local offers' })).toBeEnabled();
 });
