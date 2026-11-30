@@ -49,11 +49,14 @@ fake mode. It is not a numbered Planning story and has no `pnpm demo` report pan
 `explore-ui.gif` records the real `/explore` page driven by `node scripts/explore-demo.ts` against a
 fake-mode Axum server. It is not a numbered Planning story and has no `pnpm demo` report panels.
 
-- 880×720 at 5 fps; 144 frames; 28.8 seconds; 6.0 MB (below 8 MB).
-- Shows the operator gate, a typed plan with "you said" and "suggested" criteria and unverified
-  candidates, the separate retrieval action, the lead graph with its readable list, a reload that
-  replays the saved leads with zero searches, a partial retrieval that keeps the category leads and
-  names the failed query, a total failure that saves nothing, and an unrecorded query refused.
+- 880×720 at 5 fps; 147 frames; 29.4 seconds; 6.4 MB (below 8 MB).
+- Opens on the home camera page and enters through its "Explore a product" link, so the existing
+  shopper flow is visibly intact.
+- Shows the operator gate, a typed plan with "you said" and "suggested" criteria, unverified
+  candidates and the recorded Ember call (model, purpose, mode, trace, cost and attempts), the
+  separate retrieval action, the lead graph with its readable list, a reload that replays the saved
+  leads with zero searches, a partial retrieval that keeps the category leads and names the failed
+  query, a total failure that saves nothing, and an unrecorded query refused.
 - Every state is a real response from the running server. Fake mode serves recorded fixtures, so the
   page says `synthetic`; nothing here is live Ember output, a paid search or a verified fact.
 - Leads are unverified: there are no price, stock or rating fields, and `observed_at` is when the
