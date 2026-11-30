@@ -12,7 +12,7 @@ const runner = resolve('scripts/run-node.ts');
 const passing = "assert.equal(3 + 4, 7)";
 const assertion = "assert.equal(3 + 4, 8)";
 
-async function check(t: TestContext, body: string, options: { kind?: string; exception?: object; headFails?: boolean; extraFailure?: boolean; rust?: boolean; wrongApi?: boolean; rustAssertion?: boolean; marker?: string } = {}) {
+async function check(t: TestContext, body: string, options: { kind?: string; exception?: object; headFails?: boolean; extraFailure?: boolean; rust?: boolean; wrongApi?: boolean; rustAssertion?: boolean; rustCustomAssertion?: boolean; marker?: string } = {}) {
   await import('./red-check.ts');
   const root = mkdtempSync(`${tmpdir()}/answergraph-tdd-`);
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -25,7 +25,9 @@ async function check(t: TestContext, body: string, options: { kind?: string; exc
   writeFileSync(`${root}/package.json`, '{"type":"module"}');
   writeFileSync(`${root}/.gitignore`, '.reports/\ntarget/\n');
   copyFileSync(runner, `${root}/scripts/run-node.ts`);
-  const rustTest = '#[test] fn declared_behavior() { assert_eq!(missing_public_api(), 7); }';
+  const rustTest = options.rustCustomAssertion
+    ? '#[test] fn declared_behavior() { assert!(missing_public_api() == 7, "the contract was violated"); }'
+    : '#[test] fn declared_behavior() { assert_eq!(missing_public_api(), 7); }';
   if (options.rust) {
     for (const name of ['reports.ts', 'run-suite.ts']) copyFileSync(resolve('scripts', name), `${root}/scripts/${name}`);
     mkdirSync(`${root}/crates/core/src`, { recursive: true });
@@ -222,6 +224,11 @@ test('accepts a declared assertion failure and green head', async (t) => {
   assert.match(result.output, /verified red/i);
   const rust = await check(t, passing, { rust: true, rustAssertion: true });
   assert.equal(rust.status, 0, rust.output);
+});
+
+test('recognizes a Rust assertion with a custom message from its clean source location', async (t) => {
+  const result = await check(t, passing, { rust: true, rustAssertion: true, rustCustomAssertion: true });
+  assert.equal(result.status, 0, result.output);
 });
 
 test('accepts only the specifically declared missing public API', async (t) => {
