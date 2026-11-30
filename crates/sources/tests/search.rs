@@ -270,6 +270,23 @@ async fn truly_empty_results_are_ok_and_not_an_error() {
 }
 
 #[tokio::test]
+async fn unrecognized_nonempty_tool_text_is_malformed_not_empty() {
+    let transport = FakeTransport::reply(
+        200,
+        "text/event-stream",
+        sse_payload(&["Sorry, the index returned an unexpected format.".to_string()]),
+    );
+
+    let error = search(&transport, "camera")
+        .await
+        .expect_err("unrecognized text");
+    assert!(
+        matches!(error, SearchError::MalformedResponse(_)),
+        "unrecognized text gave {error:?}"
+    );
+}
+
+#[tokio::test]
 async fn malformed_sse_and_json_are_reported_as_malformed() {
     for body in [
         "event: message\ndata: {\"result\":{\"content\":"
