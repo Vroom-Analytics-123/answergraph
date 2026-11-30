@@ -61,7 +61,9 @@ At most five leads are kept. Category leads are reserved first (at most two), th
 fill the budget; duplicate URLs are dropped. Each lead carries `source_id`, `kind`
 (`category_metadata` or `product_evidence`), the `query`, `title`, `url`, a bounded `excerpt`,
 `observed_at` (the search receipt time, not the page's date), `unverified: true`, and `synthetic`.
-There are no price, stock or rating fields.
+There are no price, stock or rating fields. A record with a blank title or excerpt is dropped
+rather than stored or filled in; if every record is unusable, `status` is `empty` and `sources`
+is `[]`.
 
 `status` is `complete` when both queries succeed, `partial` when one fails, and `empty` when both
 succeed with no usable leads. Failures are disclosed in `queries[]` and `errors[]` with stable
@@ -82,7 +84,8 @@ serialized by the existing research lock: the first persists, the others replay.
 
 Fake mode is the default and serves only recorded fixture queries
 (`cordless vacuum for pet hair under $300`, `dyson v15 detect vs shark stratos cordless vacuum`,
-`robot vacuum under $400 for pet hair`). Any other fake-mode query returns
+`robot vacuum under $400 for pet hair`, `cordless vacuum with no usable snippets`). Any other
+fake-mode query returns
 `422 synthetic_fixture_unavailable` with no model call. Fake-mode research also runs a synthetic
 search transport through the real parser, so every lead is marked `synthetic: true` and no request
 reaches Exa. Live mode uses the existing traced `EmberClient` and the free keyless search
