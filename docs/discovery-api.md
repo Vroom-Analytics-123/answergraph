@@ -36,7 +36,9 @@ Response: see `docs/demos/discovery-api.gif` for the exact rendered shape. The i
 - `ember` — `model`, `purpose`, `mode`, `trace_id`, `cost_usd`, `network_attempts`, `retried`,
   `replayed`, `ok`. `mode: "synthetic"` means a recorded fixture replaced the model; it is not a
   live Ember result.
-- `limits` — one logical model request, and the product/criteria/query/source bounds.
+- `limits` — `max_model_requests: 1` counts logical planning requests; `max_network_attempts: 2`
+  allows the existing client's one timeout/unreachable retry; plus the product/criteria/query/source
+  bounds. `ember.network_attempts` reports what actually happened.
 
 `GET /api/explore/{exploration_id}` returns the same shape with `replayed: true`. Both routes, and
 the MCP tool `plan_exploration`, require the operator credential; a production snapshot without one

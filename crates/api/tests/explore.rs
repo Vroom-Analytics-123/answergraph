@@ -205,8 +205,17 @@ async fn plans_a_non_camera_query_and_replays_it_without_another_model_call() {
     assert_eq!(first["sources"], json!([]));
     assert_eq!(first["local_offers"]["status"], "not_requested");
     assert_eq!(first["local_offers"]["offers"], json!([]));
-    assert_eq!(first["limits"]["max_model_calls"], 1);
+    assert_eq!(first["limits"]["max_model_requests"], 1);
+    assert_eq!(
+        first["limits"]["max_network_attempts"], 2,
+        "the existing client may retry a timeout once"
+    );
     assert_eq!(first["limits"]["max_sources"], 5);
+    let attempts = first["ember"]["network_attempts"].as_u64().unwrap();
+    assert!(
+        (1..=2).contains(&attempts),
+        "attempts are reported, not capped: {attempts}"
+    );
     assert_eq!(first["ember"]["mode"], "synthetic");
     assert_eq!(first["ember"]["purpose"], "planning");
     assert_eq!(first["ember"]["ok"], true);
