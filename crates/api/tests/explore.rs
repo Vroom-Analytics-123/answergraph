@@ -17,6 +17,8 @@ use tower::ServiceExt;
 const TOKEN: &str = "explore-test-operator";
 const VACUUM: &str = "cordless vacuum for pet hair under $300";
 const NAMED: &str = "dyson v15 detect vs shark stratos cordless vacuum";
+const NO_SNIPPET: &str = "cordless vacuum with no usable snippets";
+const NO_LEADS: &str = "cordless vacuum with no search leads";
 
 fn application(root: &std::path::Path) -> Router {
     app(Config {
@@ -202,13 +204,12 @@ async fn plans_a_non_camera_query_and_replays_it_without_another_model_call() {
     assert!(!products.is_empty());
     assert!(products.iter().all(|p| p["verified"] == false));
     assert!(products.iter().all(|p| p.get("price_cents").is_none()));
-    assert_eq!(first["sources"], json!([]));
     assert_eq!(first["local_offers"]["status"], "not_requested");
     assert_eq!(first["local_offers"]["offers"], json!([]));
     assert_eq!(first["limits"]["max_model_requests"], 1);
     assert_eq!(
-        first["limits"]["max_network_attempts"], 2,
-        "the existing client may retry a timeout once"
+        first["limits"]["max_network_attempts"], 3,
+        "one model request, one retry, and one plan-time search"
     );
     assert_eq!(first["limits"]["max_sources"], 5);
     let attempts = first["ember"]["network_attempts"].as_u64().unwrap();
@@ -258,6 +259,115 @@ async fn plans_a_non_camera_query_and_replays_it_without_another_model_call() {
     )
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn planning_keeps_bounded_unverified_leads_from_one_search_and_replays_them() {
+    let root = tempfile::tempdir().unwrap();
+    let app = application(root.path());
+    let (status, created) = plan(app.clone(), json!({"query":VACUUM})).await;
+    assert_eq!(status, StatusCode::OK, "{created}");
+    let id = created["exploration_id"].as_str().unwrap().to_owned();
+    assert_eq!(
+        created["search_requests"], 1,
+        "one bounded free search runs during planning"
+    );
+    assert_eq!(created["sources_status"]["outcome"], "ok", "{created}");
+    assert_eq!(
+        created["sources_status"]["query"], created["plan"]["search_queries"][0],
+        "the plan's first query is the one searched"
+    );
+
+    let sources = created["sources"].as_array().unwrap();
+    assert!(!sources.is_empty(), "the search leads are kept: {created}");
+    assert!(sources.len() <= 5, "at most five leads: {created}");
+    for source in sources {
+        assert_eq!(source["kind"], "product_evidence", "{source}");
+        assert_eq!(source["unverified"], true, "{source}");
+        assert_eq!(source["synthetic"], true, "{source}");
+        assert!(
+            source["url"]
+                .as_str()
+                .is_some_and(|url| url.starts_with("https://")),
+            "{source}"
+        );
+        assert!(
+            source["title"]
+                .as_str()
+                .is_some_and(|title| !title.trim().is_empty()),
+            "{source}"
+        );
+        assert!(
+            source["excerpt"]
+                .as_str()
+                .is_some_and(|text| !text.trim().is_empty()),
+            "{source}"
+        );
+        assert!(
+            source["observed_at"]
+                .as_str()
+                .is_some_and(|at| at.ends_with('Z')),
+            "the receipt time is recorded: {source}"
+        );
+        assert!(
+            source.get("price_cents").is_none() && source.get("in_stock").is_none(),
+            "a lead never carries verified price or stock: {source}"
+        );
+    }
+    let urls = sources
+        .iter()
+        .filter_map(|source| source["url"].as_str())
+        .collect::<Vec<_>>();
+    let unique = urls.iter().collect::<std::collections::HashSet<_>>();
+    assert_eq!(unique.len(), urls.len(), "a page is never shown twice");
+
+    let (status, replay) = plan(app.clone(), json!({"query":VACUUM})).await;
+    assert_eq!(status, StatusCode::OK, "{replay}");
+    assert_eq!(replay["replayed"], true);
+    assert_eq!(replay["sources"], created["sources"]);
+    assert_eq!(
+        replay["search_requests"], 0,
+        "a saved plan is never searched again"
+    );
+
+    let (status, read) = call(
+        application(root.path()),
+        "GET",
+        &format!("/api/explore/{id}"),
+        Value::Null,
+        true,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{read}");
+    assert_eq!(read["replayed"], true);
+    assert_eq!(read["sources"], created["sources"]);
+    assert_eq!(read["sources_status"], created["sources_status"]);
+    assert_eq!(read["search_requests"], 0, "a replay runs no search");
+}
+
+#[tokio::test]
+async fn plan_search_outcomes_are_typed_and_never_fail_the_plan() {
+    for (query, outcome) in [
+        (NAMED, "rate_limited"),
+        (NO_SNIPPET, "no_usable_results"),
+        (NO_LEADS, "empty"),
+    ] {
+        let root = tempfile::tempdir().unwrap();
+        let app = application(root.path());
+        let (status, body) = plan(app, json!({"query":query})).await;
+        assert_eq!(status, StatusCode::OK, "{query}: {body}");
+        assert_eq!(body["status"], "planned", "{query}: {body}");
+        assert_eq!(body["sources"], json!([]), "{query}: {body}");
+        assert_eq!(
+            body["sources_status"]["outcome"], outcome,
+            "{query}: {body}"
+        );
+        assert_eq!(
+            body["sources_status"]["query"], body["plan"]["search_queries"][0],
+            "{query}: {body}"
+        );
+        assert_eq!(body["search_requests"], 1, "{query}: {body}");
+    }
 }
 
 #[tokio::test]
