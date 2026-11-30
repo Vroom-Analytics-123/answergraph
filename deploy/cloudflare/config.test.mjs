@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync, existsSync, mkdtempSync } from 'node:fs';
+import { readFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -36,10 +36,12 @@ test('image includes only explicit snapshot, no operational ledger or credential
   assert(!/^COPY \. /m.test(docker));
 });
 
-test('third-party notices are served by the production build and copied into the image', () => {
+test('third-party notices are served by the production build and copied into the image', t => {
   const root = new URL('../../', import.meta.url);
   const source = readFileSync(new URL('web/public/third-party-notices.txt', root));
   const out = mkdtempSync(join(tmpdir(), 'answergraph-notices-'));
+  // Clean the build output whether the assertions below pass or fail.
+  t.after(() => rmSync(out, { recursive: true, force: true }));
   // Run the real production build: a build that drops the notice must fail here, not only in review.
   const build = spawnSync(process.execPath,
     ['node_modules/vite/bin/vite.js', 'build', 'web', '--outDir', out, '--emptyOutDir', '--logLevel', 'error'],
