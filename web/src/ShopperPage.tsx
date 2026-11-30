@@ -14,7 +14,7 @@ type Camera = {
   spec_source: string; price_source: string | null; stabilization_note: string; video_note: string;
   evidence: { predicate: string; summary: string; source_url?: string; source_excerpt?: string }[];
 };
-type EmberInfo = { model?: string; mode?: string; purpose?: string; trace_id?: string; cost?: string | null; network_attempts?: number };
+export type EmberInfo = { model?: string; mode?: string; purpose?: string; trace_id?: string; cost?: string | null; cost_usd?: string | null; network_attempts?: number };
 type Guide = { guide_id: string; version: number; view: Result; reason: string; render_hash: string };
 type Result = {
   source_checked_at?: string; evaluated_at?: string;
@@ -40,8 +40,9 @@ function savedView(view: Result): Result {
   return { ...view, catalog: Object.fromEntries(Object.entries(view.catalog ?? {}).map(([id, camera]) => [id, { ...camera, name: camera.label ?? camera.name }])) };
 }
 
-function EmberActivity({ info }: { info: EmberInfo }) {
-  return <p className="ember-activity">{info.model ?? 'muse-ember-1.0'} · {info.purpose} · {info.mode} · trace {info.trace_id ?? 'not sent'} · {info.cost == null ? 'cost unconfirmed' : `${info.mode === 'synthetic' ? 'simulated ' : ''}$${info.cost}`} · {info.network_attempts ?? 0} {info.mode === 'synthetic' ? 'scripted' : 'network'} attempts</p>;
+export function EmberActivity({ info }: { info: EmberInfo }) {
+  const cost = info.cost ?? info.cost_usd;
+  return <p className="ember-activity">{info.model ?? 'muse-ember-1.0'} · {info.purpose} · {info.mode} · trace {info.trace_id ?? 'not sent'} · {cost == null ? 'cost unconfirmed' : `${info.mode === 'synthetic' ? 'simulated ' : ''}$${cost}`} · {info.network_attempts ?? 0} {info.mode === 'synthetic' ? 'scripted' : 'network'} attempts</p>;
 }
 
 export function ShopperPage() {
@@ -125,7 +126,7 @@ export function ShopperPage() {
   const ranking = result?.ranking;
   const ready = Boolean(ranking);
   return <main className="shopper">
-    <header><a className="wordmark" href="/" aria-label="AnswerGraph home">a<span>g</span><b>AnswerGraph</b></a><span>Evidence before answers.</span><span className="offline">SOURCE-LINKED PREVIEW</span></header>
+    <header><a className="wordmark" href="/" aria-label="AnswerGraph home">a<span>g</span><b>AnswerGraph</b></a><span>Evidence before answers.</span><span className="offline">SOURCE-LINKED PREVIEW</span><a className="nav-link" href="/explore">Explore a product</a></header>
     <div className="demo-notice">{guide ? `${result?.ember?.mode === 'synthetic' ? 'SYNTHETIC TEST GUIDE' : 'LIVE-SOURCED GUIDE'} · ${guide.guide_id} · source claims are not certainty` : 'Real manufacturer facts · curated source snapshot · no live AI calls'}</div>
     <section className="shopper-intro">
       <p className="eyebrow"><span /> Buying intelligence for people and agents</p>
