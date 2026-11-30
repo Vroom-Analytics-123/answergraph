@@ -110,6 +110,15 @@ fake-mode Axum server. It is not a numbered Planning story and has no `pnpm demo
 - The camera guide is served at `/cameras`; `/` is the intent entry. Intent text is handed over in
   this tab's memory and cleared on arrival, so private text never enters the URL.
 
+## Plan leads UI (unnumbered slice)
+
+`plan-sources-ui.gif` records the plan-time leads on `/explore`, driven by `node scripts/plan-sources-demo.ts` against a fake-mode Axum server.
+
+- 390×844 phone viewport at 5 fps; 30 frames; 6.0 seconds; 1.6 MB (below 8 MB).
+- Shows four unverified, synthetic plan leads with their query, receipt time and source link, then research, whose product column says "Already shown with the plan" rather than that the search found nothing, and finally a rate-limited plan search shown as a warning with the plan still usable.
+- The status line distinguishes ok, valid empty, records that could not be used, and a failed search; a replay reads zero searches.
+- No price, stock or verified fact is shown; every lead is a dated, unverified search result. No paid call and nothing deployed.
+
 ## Story 1.1
 
 `1.1.gif` was recorded from green code revision `5e2f179f4bb1c6ba622862f29a54ea96574ecb6e` using `pnpm demo 1.1`, after `pnpm check`, `pnpm test`, `pnpm e2e` and `pnpm red:check 1.1` passed under Node 24.22.3.

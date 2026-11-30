@@ -268,3 +268,6 @@
   .home { padding: 20px 18px 24px; }
   .home-next { grid-template-columns: 1fr; }
 }
+
+.plan-leads-status--empty { color: #596962; }
+.plan-leads-status--failed { color: #8a5a12; }
