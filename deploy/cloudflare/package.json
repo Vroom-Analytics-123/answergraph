@@ -1,0 +1,13 @@
+{
+  "name": "answergraph-cloudflare",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "node --test config.test.mjs",
+    "check:snapshot": "node check-snapshot.mjs",
+    "dev": "wrangler dev"
+  },
+  "devDependencies": {
+    "wrangler": "4.169.1"
+  }
+}

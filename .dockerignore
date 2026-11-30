@@ -1,0 +1,30 @@
+# Deny by default; only source and the deliberately exported public snapshot enter Docker.
+**
+!Cargo.toml
+!Cargo.lock
+!rust-toolchain.toml
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.json
+!crates/
+!crates/*/
+!crates/*/Cargo.toml
+!crates/*/src/
+!crates/*/src/**
+!web/
+!web/index.html
+!web/src/
+!web/src/**
+!deploy/
+!deploy/cloudflare/
+!deploy/cloudflare/snapshot/
+!deploy/cloudflare/snapshot/guides.db
+# Never re-include credentials or operational data nested in an allowed source directory.
+**/.env*
+**/.dev.vars*
+**/*.pem
+**/*.key
+**/data/**
+**/trace.db*
+**/export.jsonl

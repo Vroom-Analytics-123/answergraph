@@ -360,7 +360,7 @@ impl<T: Transport, R: Resolver> Retriever<T, R> {
         let text = text::normalize_text(&text::readable_text(&fetched.content_type, &fetched.body));
         let content_hash = text::text_hash(&text);
         let snapshot_id = snapshot_id(&fetched.url, &content_hash);
-        let retrieved_at = rfc3339(self.clock.now_ms());
+        let retrieved_at = text::rfc3339(self.clock.now_ms());
         let mut document = RetrievedDocument {
             snapshot_id,
             url: fetched.url.as_str().to_string(),
@@ -987,7 +987,7 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-fn is_public_ip(ip: IpAddr) -> bool {
+pub(crate) fn is_public_ip(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(address) => is_public_v4(address),
         IpAddr::V6(address) => {
@@ -1024,54 +1024,15 @@ fn is_public_v4(address: Ipv4Addr) -> bool {
         || octets[0] >= 240)
 }
 
-/// RFC 3339 UTC without a fractional part: the snapshot event's retrieval time.
-fn rfc3339(ms: i64) -> String {
-    let seconds = ms.div_euclid(1000);
-    let millis = ms.rem_euclid(1000);
-    let days = seconds.div_euclid(86_400);
-    let second_of_day = seconds.rem_euclid(86_400);
-    let (year, month, day) = civil_from_days(days);
-    let hour = second_of_day / 3600;
-    let minute = (second_of_day % 3600) / 60;
-    let second = second_of_day % 60;
-    if millis == 0 {
-        format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}Z")
-    } else {
-        format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}.{millis:03}Z")
-    }
-}
-
-fn civil_from_days(days: i64) -> (i64, u32, u32) {
-    let days = days + 719_468;
-    let era = if days >= 0 { days } else { days - 146_096 } / 146_097;
-    let day_of_era = days - era * 146_097;
-    let year_of_era =
-        (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
-    let year = year_of_era + era * 400;
-    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    let month_prime = (5 * day_of_year + 2) / 153;
-    let day = day_of_year - (153 * month_prime + 2) / 5 + 1;
-    let month = if month_prime < 10 {
-        month_prime + 3
-    } else {
-        month_prime - 9
-    };
-    (
-        if month <= 2 { year + 1 } else { year },
-        month as u32,
-        day as u32,
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn rfc3339_formats_the_epoch_and_a_known_instant() {
-        assert_eq!(rfc3339(0), "1970-01-01T00:00:00Z");
-        assert_eq!(rfc3339(1_790_000_000_000), "2026-09-21T14:13:20Z");
-        assert_eq!(rfc3339(1_790_000_000_123), "2026-09-21T14:13:20.123Z");
+        assert_eq!(text::rfc3339(0), "1970-01-01T00:00:00Z");
+        assert_eq!(text::rfc3339(1_790_000_000_000), "2026-09-21T14:13:20Z");
+        assert_eq!(text::rfc3339(1_790_000_000_123), "2026-09-21T14:13:20.123Z");
     }
 
     #[test]

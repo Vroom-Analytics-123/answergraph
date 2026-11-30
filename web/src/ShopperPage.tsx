@@ -1,0 +1,199 @@
+import { useEffect, useState } from 'react';
+
+type Answer = { question: string; value: string };
+type Question = { id: string; prompt: string; options: { value: string; label: string }[] };
+type Resolution = {
+  status: string; questions: Question[]; coverage_note: string | null;
+  constraints: { budget_max_usd_cents: number | null; priority: string | null } | null;
+  assumptions: { note: string }[];
+};
+type Camera = {
+  name: string; label?: string; description: string; price_cents: number | null; price_current: boolean; weight_g: number | null;
+  megapixels: number | null; fps_4k: number | null; ibis_stops: number | null;
+  spec_source: string; price_source: string | null; stabilization_note: string; video_note: string;
+  evidence: { predicate: string; summary: string; source_url?: string; source_excerpt?: string }[];
+};
+type EmberInfo = { model?: string; mode?: string; purpose?: string; trace_id?: string; cost?: string | null; network_attempts?: number };
+type Guide = { guide_id: string; version: number; view: Result; reason: string; render_hash: string };
+type Result = {
+  source_checked_at?: string; evaluated_at?: string;
+  ember?: EmberInfo;
+  sources?: { url: string; publisher?: string; retrieved_at?: string; content_hash?: string; license?: string; error?: string }[];
+  source_errors?: { url: string; error: string }[];
+  limitations?: string[];
+  resolution: Resolution; catalog?: Record<string, Camera>;
+  ranking?: {
+    explanation: string; ranking: string;
+    candidates: { subject_id: string; score: number; coverage_percent: number }[];
+    excluded: { subject_id: string; reason: string }[];
+    weights: { criterion: string; weight_percent: number }[];
+  };
+};
+const priorities = [
+  ['portability', 'Travel light'], ['video_quality', 'Video'],
+  ['image_quality', 'Photo detail'], ['low_light', 'Stabilization'],
+];
+const money = (cents: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(cents / 100);
+const reason = (value: string) => value.replaceAll('_', ' ');
+function savedView(view: Result): Result {
+  return { ...view, catalog: Object.fromEntries(Object.entries(view.catalog ?? {}).map(([id, camera]) => [id, { ...camera, name: camera.label ?? camera.name }])) };
+}
+
+function EmberActivity({ info }: { info: EmberInfo }) {
+  return <p className="ember-activity">{info.model ?? 'muse-ember-1.0'} · {info.purpose} · {info.mode} · trace {info.trace_id ?? 'not sent'} · {info.cost == null ? 'cost unconfirmed' : `${info.mode === 'synthetic' ? 'simulated ' : ''}$${info.cost}`} · {info.network_attempts ?? 0} {info.mode === 'synthetic' ? 'scripted' : 'network'} attempts</p>;
+}
+
+export function ShopperPage() {
+  const [intent, setIntent] = useState('A camera for travel');
+  const [answers, setAnswers] = useState<Answer[]>([]);
+  const [result, setResult] = useState<Result | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [guide, setGuide] = useState<Guide | null>(null);
+  const [operator, setOperator] = useState(false);
+  const [writesAvailable, setWritesAvailable] = useState(false);
+  const [mode, setMode] = useState('');
+  const [token, setToken] = useState('');
+  const [search, setSearch] = useState('');
+  const [found, setFound] = useState<Guide[]>([]);
+  const [searched, setSearched] = useState(false);
+  const [decision, setDecision] = useState<{ decision: string; reasoning?: string; reason?: string; ember?: EmberInfo } | null>(null);
+  const [correctionValue, setCorrectionValue] = useState('5.5');
+  const [correctionSubject, setCorrectionSubject] = useState('sony-a6700-body');
+  const [correctionPredicate, setCorrectionPredicate] = useState('ibis_stops');
+  const [correctionUrl, setCorrectionUrl] = useState('https://en.wikipedia.org/wiki/Sony_%CE%B16700');
+
+  async function api(path: string, body?: unknown) {
+    const response = await fetch(path, body === undefined ? undefined : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const data = await response.json();
+    if (!response.ok) throw new Error(typeof data.error === 'string' ? data.error : 'Request failed. No change was published.');
+    return data;
+  }
+  useEffect(() => {
+    let active = true;
+    void api('/api/research/status').then(status => { if (active) { setOperator(status.authorized); setMode(status.mode); setWritesAvailable(status.writes_available); } }).catch(() => {});
+    const match = window.location.pathname.match(/^\/g\/([^/]+)(?:\/v\/(\d+))?\/?$/);
+    if (match) void api(`/api/get_guide/${encodeURIComponent(match[1])}${match[2] ? `/v/${match[2]}` : ''}`).then((saved: Guide) => {
+      if (active) { setGuide(saved); setResult(savedView(saved.view)); }
+    }).catch(failure => { if (active) setError(String(failure)); });
+    return () => { active = false; };
+  }, []);
+
+  async function work(action: () => Promise<void>) {
+    setBusy(true); setError('');
+    try { await action(); } catch (failure) { setError(failure instanceof Error ? failure.message : 'Request failed.'); }
+    finally { setBusy(false); }
+  }
+  async function signIn() {
+    await work(async () => {
+      const response = await fetch('/api/operator/sign-in', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) });
+      if (!response.ok) throw new Error('Operator sign-in failed. Check the token.');
+      const status = await api('/api/research/status');
+      if (!status.authorized) throw new Error('Operator session could not be established.');
+      setToken(''); setOperator(true); setMode(status.mode);
+    });
+  }
+  async function build() {
+    await work(async () => {
+      const built = await api('/api/build_guide', { intent, answers: answers.filter(entry => entry.value !== 'skip'), skipped: answers.filter(entry => entry.value === 'skip').map(entry => entry.question), idempotency_key: crypto.randomUUID() });
+      if (!built.guide) { setResult(built); return; }
+      const saved = built.guide as Guide;
+      setGuide(saved); setResult(savedView(saved.view)); setDecision(null);
+      window.history.pushState(null, '', `/g/${saved.guide_id}`);
+    });
+  }
+
+  async function compare(next: Answer[]) {
+    setBusy(true); setError('');
+    try {
+      const response = await fetch('/api/demo/compare', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ intent, answers: next.filter(entry => entry.value !== 'skip'), skipped: next.filter(entry => entry.value === 'skip').map(entry => entry.question) }),
+      });
+      if (!response.ok) throw new Error('Comparison could not be completed. Please try again.');
+      setResult(await response.json() as Result);
+      setGuide(null); setDecision(null);
+      window.history.replaceState(null, '', '/');
+      setAnswers(next);
+    } catch (failure) { setError(failure instanceof Error ? failure.message : 'Unable to connect.'); }
+    finally { setBusy(false); }
+  }
+  function answer(question: string, value: string) {
+    setAnswers(current => [...current.filter(entry => entry.question !== question), { question, value }]);
+  }
+  const ranking = result?.ranking;
+  const ready = Boolean(ranking);
+  return <main className="shopper">
+    <header><a className="wordmark" href="/" aria-label="AnswerGraph home">a<span>g</span><b>AnswerGraph</b></a><span>Evidence before answers.</span><span className="offline">SOURCE-LINKED PREVIEW</span></header>
+    <div className="demo-notice">{guide ? `${result?.ember?.mode === 'synthetic' ? 'SYNTHETIC TEST GUIDE' : 'LIVE-SOURCED GUIDE'} · ${guide.guide_id} · source claims are not certainty` : 'Real manufacturer facts · curated source snapshot · no live AI calls'}</div>
+    <section className="shopper-intro">
+      <p className="eyebrow"><span /> Buying intelligence for people and agents</p>
+      <h1>Expert knowledge.<br /><em>Better buying decisions.</em></h1>
+      <p className="lede">Our vision: experts earn credit for what they know.<br className="desktop-break" /> Buyers and their agents get evidence they can inspect and reuse.</p>
+      <form onSubmit={event => { event.preventDefault(); setAnswers([]); void compare([]); }}>
+        <label htmlFor="intent">What are you looking for?</label>
+        <div className="intent-row"><input id="intent" value={intent} disabled={busy} maxLength={1000} required onChange={event => { setIntent(event.target.value); setResult(null); setGuide(null); setDecision(null); setAnswers([]); }} placeholder="A camera for travel" /><button disabled={busy} type="submit">{busy ? 'Working…' : 'Find my camera'} <span aria-hidden="true">↗</span></button></div>
+      </form>
+      <p className="micro">Cameras only for this preview. No sign-up. No paid placements.</p>
+    </section>
+    <section className="audience-pitch" aria-label="For buyers and experts">
+      <div><p className="eyebrow">For buyers & buying agents · Available now</p><h2>Start with evidence. Not from scratch.</h2><p>Inspect source-linked camera facts, trade-offs and gaps in the app or through compatible MCP clients. Re-rank saved evidence without another AnswerGraph model call.</p><p className="micro">Evidence dates are visible; continuous freshness is not guaranteed. Agents still use tokens to read and explain results. Total token savings have not been benchmarked.</p></div>
+      <div><p className="eyebrow">For experts & influencers · Future vision</p><h2>Make your experience count.</h2><p>Contribute firsthand knowledge through the app or a compatible agent, and earn category reputation and karma for evidence-backed contributions.</p><p className="micro">Contributor profiles, reputation, karma, plugins and early product trials are not available yet. Trials would depend on future partnerships; gifted products and sponsorships should be disclosed.</p></div>
+    </section>
+    {error && <p className="error" role="alert">{error}</p>}
+    <section className="research-tools" aria-label="Research and saved guides">
+      <div><p className="eyebrow">From preview to a lasting guide</p><h2>Research once. Inspect every claim.</h2><p>Build retrieves the three supported camera articles, checks extracted facts, and saves a versioned guide. Blocked sources and missing evidence stay visible.</p></div>
+      {!writesAvailable ? <p className="micro">Read-only snapshot: search saved guides, inspect sources and change priorities. New research and corrections are disabled on this host.</p> : !operator ? <form onSubmit={event => { event.preventDefault(); void signIn(); }}><label>Research operator token<input type="password" autoComplete="off" value={token} onChange={event => setToken(event.target.value)} required /></label><button disabled={busy} type="submit">Enable research</button><p className="micro">Reading guides is public. Research and corrections require authorization to protect the model budget.</p></form> : <p className="research-enabled">Research enabled · {mode === 'synthetic' ? 'synthetic test mode' : 'live mode · budget capped'}</p>}
+      {writesAvailable && ready && !guide && <button disabled={busy || !operator} onClick={() => void build()}>Build sourced guide</button>}
+      {busy && <p role="status">Working… Research may retrieve sources and ask Ember; no result is published until validation completes.</p>}
+      <form className="saved-search" onSubmit={event => { event.preventDefault(); void work(async () => { const data = await api(`/api/find_guides?query=${encodeURIComponent(search)}`); setFound(data.guides); setSearched(true); }); }}><label>Search saved guides<input value={search} onChange={event => setSearch(event.target.value)} maxLength={200} placeholder="camera, video, photo" /></label><button disabled={busy} type="submit">Search guides</button></form>
+      {searched && <div aria-label="Saved guide search results">{found.length ? found.map(item => <a key={item.guide_id} href={`/g/${item.guide_id}`}>Camera guide · {item.view.resolution?.constraints?.priority ?? 'balanced'} · v{item.version} ↗</a>) : <p>No saved guides match. Build a supported camera guide above.</p>}</div>}
+      <details className="agent-connect"><summary>Use AnswerGraph from Claude or another AI agent</summary><p>Any MCP-capable agent can search saved guides, inspect evidence and compare preferences without another Ember call. Authorized research and corrections use the same backend as this page.</p><code>{window.location.origin}/mcp</code><p>Claude Free currently permits one custom remote connector. Add the publicly reachable HTTPS MCP URL under Customize → Connectors → Add custom connector. This runner preview requires Amp sign-in, so Claude’s cloud cannot use its URL directly; use a deployed public endpoint or the documented local bridge.</p><p>Evidence and traceability—not a guarantee of correctness. Speed and accuracy gains have not been benchmarked.</p></details>
+    </section>
+    {guide && <section className="guide-accountability" aria-label="Saved guide accountability"><p>Saved guide · version {guide.version}</p><p>Automated policy@1 (Ember-assisted) · <a href={`/g/${guide.guide_id}/v/${guide.version}`}>Immutable version ↗</a></p>{result?.ember && <div aria-label="Ember activity"><EmberActivity info={result.ember} /></div>}<details><summary>Sources and provenance</summary>{result?.sources?.map(source => <p key={source.url}><a href={source.url} target="_blank" rel="noreferrer">{source.publisher ?? source.url}</a> · {source.license} · {source.error ? `Unavailable: ${source.error}` : `retrieved ${source.retrieved_at}`}<br /><code>{source.content_hash}</code></p>)}{result?.source_errors?.map(source => <p key={source.url}>Unavailable: {source.url} · {source.error}</p>)}<p>{result?.ember?.mode === 'synthetic' ? 'Synthetic test documents were not retrieved from Wikipedia. ' : ''}Live Wikipedia text is attributed under <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noreferrer">CC BY-SA 4.0</a>. Extracted summaries are modified; source claims are not independent verification.</p>{result?.limitations?.map(note => <p key={note}>{note}</p>)}</details></section>}
+    {result?.resolution.status === 'unsupported_category' && <p role="status" className="empty-state">{result.resolution.coverage_note}</p>}
+    {result?.resolution.status === 'needs_clarification' && <section className="clarification" aria-label="Refine your needs">
+      <div><p className="eyebrow">01 / Make it yours</p><h2>A little context goes a long way.</h2><p>Only the questions your request hasn’t already answered.</p></div>
+      <form onSubmit={event => { event.preventDefault(); void compare(answers); }}>
+        {result.resolution.questions.map(question => <label key={question.id}>
+          {question.id === 'primary_use' ? 'Main use' : question.id === 'priority' ? 'What matters most?' : 'Budget'}
+          <select required value={answers.find(entry => entry.question === question.id)?.value ?? ''} onChange={event => answer(question.id, event.target.value)}>
+            <option value="" disabled>Choose an option</option>
+            {question.options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+            {question.id === 'budget' && <option value="skip">No budget ceiling</option>}
+          </select>
+        </label>)}
+        <button type="submit" disabled={busy}>Compare cameras <span aria-hidden="true">→</span></button>
+      </form>
+    </section>}
+    {ready && ranking && result?.catalog && <section className="results" aria-label="Your comparison" aria-busy={busy}>
+      <div className="results-heading"><div><p className="eyebrow">02 / Your shortlist</p><h2>{ranking.candidates.length ? 'Different strengths. Your choice.' : 'No cameras fit this budget'}</h2><p>{ranking.candidates.length ? `Best among ${ranking.candidates.length} eligible cameras in this curated set, not the entire market.` : 'Prices are above your limit or unverified. See each exclusion below.'}</p></div>
+        <label className="priority-control">Change priority<select disabled={busy} value={result.resolution.constraints?.priority ?? ''} onChange={event => {
+          const priority = event.target.value;
+          if (guide) { void work(async () => { const comparison = await api('/api/compare_products', { guide_id: guide.guide_id, priority }); setResult(current => current && { ...current, ranking: comparison.ranking, resolution: { ...current.resolution, constraints: current.resolution.constraints && { ...current.resolution.constraints, priority } } }); }); return; }
+          const next = [...answers.filter(entry => entry.question !== 'priority'), { question: 'priority', value: priority }];
+          void compare(next);
+        }}><option value="" disabled>Choose priority</option>{priorities.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+      </div>
+      <div role="status" className="ranking-status">Ranked locally · 0 model calls · $0 spend</div>
+      <div className="camera-grid">{ranking.candidates.map((candidate, index) => {
+        const camera = result.catalog![candidate.subject_id];
+        return <article className={`camera-card ${index === 0 ? 'recommended' : ''}`} data-testid={index === 0 ? 'top-pick' : undefined} key={candidate.subject_id}>
+          <div className="card-top"><span>{index === 0 ? candidate.coverage_percent < 75 ? 'INCOMPLETE DATA' : 'YOUR BEST FIT' : `ALTERNATIVE 0${index + 1}`}</span><span>{candidate.coverage_percent}% coverage</span></div>
+          <div className={`camera-drawing camera-${candidate.subject_id}`} aria-hidden="true"><div className="camera-body"><div className="camera-hump" /><div className="camera-lens"><i /></div><div className="camera-grip" /></div></div>
+          <div className="camera-title"><h3>{camera.name}</h3><span>{camera.price_current && camera.price_cents !== null ? money(camera.price_cents) : camera.price_cents !== null ? 'Price expired' : 'Price unverified'}</span></div>
+          <p className="camera-description">{camera.description}</p>
+          <dl className="camera-specs"><div><dt>With battery/card, no lens</dt><dd>{camera.weight_g == null ? 'Unknown' : `${camera.weight_g} g`}</dd></div><div><dt>4K max · crop/mode caveats below</dt><dd>{camera.fps_4k == null ? 'Unknown' : `${camera.fps_4k} fps`}</dd></div><div><dt>Effective stills sensor</dt><dd>{camera.megapixels == null ? 'Unknown' : `${camera.megapixels} MP`}</dd></div><div><dt>IBIS · lens-dependent rating</dt><dd>{camera.ibis_stops == null ? 'Unknown' : `${camera.ibis_stops} stops`}</dd></div></dl>
+          <div className="fit-score"><span>Preference fit</span><strong>{(candidate.score / 100).toFixed(1)}<small> / 100</small></strong></div>
+          <p className="tradeoff">{camera.video_note}</p>
+          <details><summary>Inspect evidence <span aria-hidden="true">＋</span></summary><p className="fixture-label">{guide ? result.ember?.mode === 'synthetic' ? 'Synthetic test excerpts · not retrieved from these links' : 'Source-linked extraction · inspect the original and its limitations' : 'Manually checked · factual summaries, not source quotations'}</p><a href={camera.spec_source} target="_blank" rel="noreferrer">{guide ? 'Evidence source ↗' : 'Manufacturer specifications ↗'}</a><ul>{camera.evidence.map(item => <li key={item.predicate}><span>{reason(item.predicate)}</span><p>{item.summary}</p>{item.source_excerpt && <blockquote>{item.source_excerpt}</blockquote>}{item.source_url && <a href={item.source_url} target="_blank" rel="noreferrer">Original source ↗</a>}</li>)}</ul><p className="micro">{camera.ibis_stops === null && camera.stabilization_note} Excluded from scoring: IBIS ratings use different lens/test setups, so they are not treated as comparable measurements.</p>{camera.price_source ? <p className="micro"><a href={camera.price_source} target="_blank" rel="noreferrer">Sony US body-only listing ↗</a> · New · USD · before tax/shipping. Observed {result.source_checked_at}. {camera.price_current ? 'Eligible for 48 hours; recheck before buying.' : 'Expired or not yet valid; not eligible for budget filtering.'}</p> : <p className="micro">No directly verified new US body-only price. Excluded whenever you set a budget.</p>}<p className="micro">{guide ? 'Guide evaluated' : 'Sources checked'} {result.source_checked_at ?? result.evaluated_at}. Illustrations are generic, not product photos.</p></details>
+        </article>;
+      })}</div>
+      {ranking.excluded.length > 0 && <div className="exclusions"><h3>Left out, with a reason</h3>{ranking.excluded.map(item => <p key={item.subject_id}><span>{result.catalog![item.subject_id].name}</span><strong>{reason(item.reason)}</strong></p>)}</div>}
+      <details className="method"><summary>How this comparison works</summary><p>The existing Rust ranking engine filters by budget, then scores four criteria. Your top priority gets 55% of the weight; the others get 15% each. With no priority, your main use determines the weights. Scores are preference fits, not probabilities or review ratings. Megapixels and maximum frame rate are limited proxies, not a full image/video-quality assessment; crop, lenses, autofocus and noise are not scored.</p><p>{ranking.weights.map(weight => `${reason(weight.criterion)} ${weight.weight_percent}%`).join(' · ')}</p><p>Missing or incompatible criteria contribute zero and reduce coverage; below 75% the result is incomplete. Unknown or older-than-48-hour prices cannot pass a hard budget.</p><p>{guide ? 'This saved guide records its source evidence, Ember extraction and ranking inputs. Preferences re-rank without inference. Corrections are proposals, never direct model publications.' : 'Real public sources were manually consulted for this preview. Build a sourced guide to retrieve licensed articles and run extraction; this initial comparison does not call Ember.'}</p><code>{ranking.ranking} · evaluated {result.evaluated_at}</code></details>
+    </section>}
+    {guide && writesAvailable && <section className="correction-panel" aria-label="Propose a correction"><p className="eyebrow">03 / Evidence can change the answer</p><h2>Challenge a fact, not a preference.</h2><p>Ember assesses the source. Deterministic policy decides; secondary claims cannot overrule authoritative evidence. The prefilled Sony 5.5-stop challenge demonstrates a real secondary-source discrepancy, not a seeded product error.</p><form onSubmit={event => { event.preventDefault(); void work(async () => { const outcome = await api('/api/propose_challenge', { guide_id: guide.guide_id, expected_version: guide.version, subject_id: correctionSubject, predicate: correctionPredicate, value: Number(correctionValue), source_url: correctionUrl, idempotency_key: crypto.randomUUID() }); setDecision(outcome); if (outcome.guide) { setGuide(outcome.guide); setResult(savedView(outcome.guide.view)); } }); }}><label>Camera<select value={correctionSubject} onChange={event => setCorrectionSubject(event.target.value)}>{Object.entries(result?.catalog ?? {}).map(([id, camera]) => <option value={id} key={id}>{camera.name}</option>)}</select></label><label>Fact<select value={correctionPredicate} onChange={event => setCorrectionPredicate(event.target.value)}><option value="ibis_stops">IBIS stops</option><option value="weight">Weight (g)</option><option value="sensor_megapixels">Sensor (MP)</option><option value="max_video_fps4k">4K frame rate</option></select></label><label>Proposed value<input type="number" step="any" min="0" required value={correctionValue} onChange={event => setCorrectionValue(event.target.value)} /></label><label>Evidence URL<input type="url" required value={correctionUrl} onChange={event => setCorrectionUrl(event.target.value)} /></label><button type="submit" disabled={busy || !operator}>Evaluate correction</button></form>{!operator && <p className="micro">Enable authorized research above to submit.</p>}{decision && <div className="decision" aria-label="Correction decision"><strong>{decision.decision}</strong><p>{decision.reasoning ?? decision.reason}</p>{decision.ember && <EmberActivity info={decision.ember} />}<p>The saved version changes only when publication policy accepts a material correction.</p></div>}</section>}
+    {!result && <div className="flow-preview"><div><span>01</span><h2>Your needs, understood</h2><p>A few useful questions. No endless quiz.</p></div><div><span>02</span><h2>Trade-offs, made visible</h2><p>Your priorities decide the order.</p></div><div><span>03</span><h2>Evidence, not guesswork</h2><p>Inspect the facts behind the fit.</p></div></div>}
+    <footer><span>AnswerGraph · Evidence before answers.</span><span>Curated evidence preview · recheck before buying</span></footer>
+  </main>;
+}

@@ -67,7 +67,7 @@ pub struct Outcome {
     /// `approval_required`, `live_mode_disabled`, `bucket_mismatch`, `bucket_unknown`,
     /// `circuit_open`, `budget_exhausted`, `context_window_exceeded`, `retry_exhausted`,
     /// `trace_unavailable`, `in_flight`, `timeout`, `malformed_output`, `rate_limited`,
-    /// `upstream_unavailable`.
+    /// `upstream_unavailable`, `provider_rejected`.
     pub error: Option<String>,
     /// The final attempt's trace id; `None` when nothing was sent or traced.
     pub trace_id: Option<String>,
@@ -154,6 +154,19 @@ impl Transport for HttpTransport {
         let status = response.status().as_u16();
         let text = response.text().map_err(transport_error)?;
         if !(200..300).contains(&status) {
+            eprintln!("Ember Responses HTTP {status}");
+            if let Ok(error) = serde_json::from_str::<Value>(&text) {
+                for field in ["code", "param", "type"] {
+                    if let Some(value) = error["error"][field].as_str()
+                        && value.len() <= 160
+                        && value
+                            .chars()
+                            .all(|c| c.is_ascii_alphanumeric() || "_.$[]-".contains(c))
+                    {
+                        eprintln!("Ember error {field}: {value}");
+                    }
+                }
+            }
             return Err(TransportError::Http { status, body: text });
         }
         serde_json::from_str(&text).map_err(|_| TransportError::Http { status, body: text })
@@ -454,6 +467,9 @@ impl<T: Transport> EmberClient<T> {
                 "unavailable"
             }
             Err(TransportError::Http { status: 429, .. }) => "error",
+            Err(TransportError::Http {
+                status: 400..=499, ..
+            }) => "rejected",
             Err(TransportError::Http { body, .. }) => {
                 // Never retain the provider error body: it can echo private request text.
                 let _ = self.redactor.apply(body);
@@ -462,13 +478,17 @@ impl<T: Transport> EmberClient<T> {
             Ok(_) => match &parsed {
                 Some(Ok((output, _))) => match validate(output, &request.schema) {
                     Ok(()) => "ok",
-                    Err(_) => "malformed",
+                    Err(_) => {
+                        eprintln!("Ember output failed schema validation");
+                        "malformed"
+                    }
                 },
                 _ => "malformed",
             },
         };
         let (output, usage) = match parsed {
             Some(Ok((output, usage))) if outcome == "ok" => (Some(output), Some(usage)),
+            Some(Ok((_, usage))) => (None, Some(usage)),
             Some(Err(usage)) => (None, usage),
             _ => (None, None),
         };
@@ -533,6 +553,7 @@ impl Failure {
                 let error = match outcome {
                     "timeout" => "timeout",
                     "unavailable" => "upstream_unavailable",
+                    "rejected" => "provider_rejected",
                     "error" => "rate_limited",
                     "malformed" => "malformed_output",
                     other => other,
@@ -579,6 +600,20 @@ impl<T: Transport> DecisionProvider for EmberClient<T> {
 /// reported as usage-free so its reservation stays outstanding.
 fn read_response(response: &Value) -> Result<(Value, Usage), Option<Usage>> {
     let usage = response.get("usage").and_then(complete_usage);
+    if response
+        .get("status")
+        .and_then(Value::as_str)
+        .is_some_and(|status| status != "completed")
+    {
+        eprintln!(
+            "Ember response was not completed; output limit reached: {}",
+            response
+                .pointer("/incomplete_details/reason")
+                .and_then(Value::as_str)
+                == Some("max_output_tokens")
+        );
+        return Err(usage);
+    }
     let text = response
         .get("output")
         .and_then(Value::as_array)
@@ -590,6 +625,7 @@ fn read_response(response: &Value) -> Result<(Value, Usage), Option<Usage>> {
         .filter(|part| part.get("type").and_then(Value::as_str) == Some("output_text"))
         .find_map(|part| part.get("text").and_then(Value::as_str));
     let Some(text) = text else {
+        eprintln!("Ember response contained no output text");
         return Err(usage);
     };
     // A parsed answer without reported usage keeps its reservation, so its attempt fails closed.
@@ -599,7 +635,10 @@ fn read_response(response: &Value) -> Result<(Value, Usage), Option<Usage>> {
     };
     match serde_json::from_str(text) {
         Ok(output) => Ok((output, usage)),
-        Err(_) => Err(Some(usage)),
+        Err(_) => {
+            eprintln!("Ember output was not JSON ({} bytes)", text.len());
+            Err(Some(usage))
+        }
     }
 }
 
