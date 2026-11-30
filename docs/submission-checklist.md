@@ -1,6 +1,6 @@
 # Hackathon submission package
 
-The submission is a draft. The camera evidence-and-reuse prototype is demonstrated; public hosting, a logged-in Claude walkthrough, the trace artifact, final video and organizer acceptance remain release gates. This checklist does not mark unfinished implementation stories complete.
+The submission is a draft. The camera evidence-and-reuse prototype is demonstrated, and a separate exploration flow is demonstrated with synthetic fixtures; public hosting, a logged-in Claude walkthrough, the trace artifact, final video and organizer acceptance remain release gates. This checklist does not mark unfinished implementation stories complete.
 
 ## Verified organizer requirements
 
@@ -23,9 +23,13 @@ The trace is a required artifact, but acceptable redaction is unknown. Do not pu
 
 - [x] [Pitch and submission copy](hackathon-demo.md#hackathon-submission-copy-draft-not-submitted), with shipped capabilities separated from expert reputation and rewards vision.
 - [x] [Functional GIF](demos/shopper-live.gif) and [recording provenance](demos/README.md): an existing live-sourced guide, saved-evidence re-ranking and a real correction assessment. This is not a fresh guide extraction on camera.
+- [x] [Exploration demo](demos/explore-ui.gif) and [contract](discovery-api.md): the real `/explore` page in fake mode — plan, unverified leads, saved replay, partial and total failure. Recorded fixtures, not live Ember output. [Discovery search](demos/discovery-search.gif) replays two real free searches made without a key; [local offers](demos/discovery-local.gif) records the consented local-search API in fake mode. [Evidence map](demos/evidence-map.gif) draws saved-guide provenance.
+- [x] Local retailer search merged as `4f4abaa` (PR #20) in REST and MCP only, with explicit consent and a coarse city/postcode. The browser form and results remain the UI worker's separate slice.
+- [x] Story 2.4's extraction worker merged (`crates/extract`, PR #16) with a narrow regression replay; it is not wired into the shopper guide and is not a whole-story acceptance report.
+- [x] Cloudflare Linux/amd64 image and local Worker-to-container path exercised on 2026-11-30: 20 checks for saved-guide reads and denied writes/trace access, without credentials. Not deployed.
 - [x] [Reproducible setup](../README.md#local-setup), [contribution guidance](../CONTRIBUTING.md), [security policy](../SECURITY.md) and [code license](../LICENSE).
 - [x] Source attribution and limitations described in the app and [MCP walkthrough](hackathon-demo.md#mcp-client-walkthrough). Code is MIT; Wikipedia-derived material retains CC BY-SA 4.0 obligations.
-- [x] Organizer rules fetched and recorded above (2026-11-30). A local draft bundle under `.amp/in/artifacts/submission/` packages only the allowlisted docs and this GIF, with a checksum manifest and a link check; it is not a submitted entry.
+- [x] Organizer rules fetched and recorded above (2026-11-30). A local draft bundle under `.amp/in/artifacts/submission/` packages only the allowlisted docs and GIFs, with a checksum manifest and a link check; rebuild it after the final merges. It is not a submitted entry.
 - [x] Demo branch merged to `main` as `2a21641` (PR #10), so the public default branch contains the pitch, demo doc and GIF. This is not a TDD acceptance report.
 - [ ] Complete dependency/license review. Private inventories exist at `.amp/in/checks/submission-cargo-metadata.json` (211 Rust packages) and `.amp/in/checks/submission-node-licenses.json` (26 Node packages); neither is a full audit. No license texts, NOTICE bundle, transitive-obligation review or Linux/CI-target inventory; the Node inventory reflects a macOS arm64 install.
 - [ ] Final acceptance report at the submitted commit. CI and browser checks do not establish complete story-wide TDD evidence, backup/restore, correction propagation or reputation behavior.
@@ -33,8 +37,11 @@ The trace is a required artifact, but acceptable redaction is unknown. Do not pu
 ## Required before release or submission
 
 - [ ] Confirm participant acceptance and the submission form's exact fields. Deadline, $10 cap, Ember-only runtime and required artifacts are verified above; permitted trace redactions and any per-field limits are not.
-- [ ] Validate the Linux/amd64 image and local Worker-to-container path. Then obtain Cloudflare credentials and explicit deployment approval, deploy and verify public HTTPS reads plus denied writes/private traces.
+- [x] Validate the Linux/amd64 image and local Worker-to-container path — 20 checks passed without credentials (see `deploy/cloudflare/README.md`).
+- [ ] Obtain Cloudflare credentials and explicit deployment approval, deploy and verify public HTTPS reads, denied writes/private traces, and that exploration is refused on the public snapshot.
 - [ ] Connect a signed-in Claude Free account to the public MCP endpoint and record saved-guide search, evidence inspection and preference comparison. Do not claim this happened from protocol tests alone.
+- [ ] Decide whether to approve and record one live exploration run. None is approved today: the `/explore` demo uses recorded fixtures and the discovery module demo replays two free searches. A live plan needs the same Ember budget approval as a guide build.
+- [ ] Ship and verify the browser form and results for local offers. The REST/MCP action is merged; the UI is not, so do not claim local offers in the browser yet.
 - [ ] Record and inspect a final video no longer than three minutes. Use the [90-second narrative](hackathon-demo.md#the-90-second-narrative); introduce the problem and future expert vision without presenting them as implemented. No speed, accuracy or total-token-savings benchmark is claimed.
 - [ ] Reconcile every real attempt, prior spend and uncertain reservation with the provider account. Preserve uncertain reservations until resolved; do not equate a rounded dashboard $0.00 with zero spend.
 - [ ] Prepare the required prompt/token trace as a private sanitized export using the existing ledger exporter; reconcile totals and review redactions. Acceptable redaction is unconfirmed, so obtain organizer confirmation and content-release approval before publishing. Never include operational SQLite databases, raw caches or credentials.
@@ -48,6 +55,8 @@ The recorded successful extraction cost $0.001709; the recorded source assessmen
 
 Source acquisition, hosting, client-agent token use and end-to-end decision quality have not been benchmarked. Do not report them as free or infer a percentage saving from two model calls.
 
+Exploration adds no Ember spend in the recorded demos: fake mode replaces the model with a fixture, and the synthetic search transport never reaches Exa. The module-level discovery demo made two real free searches; that endpoint takes no key and charges nothing per call, but it is rate-limited. No live exploration run has been approved.
+
 ## Story continuation
 
-Resume story 2.4 in its separate worktree on the merged demo baseline, preserving its tests-first history and unresolved regression tests. PR #10, merged as `2a21641`, implements parts of later research/MCP work, not every acceptance criterion of those stories. Source registry review, authoritative correction publication, propagation, expert reputation and rewards remain unfinished; do not close those stories as completed. Merging the demo is not a TDD acceptance report and does not make this submission complete.
+Story 2.4's extraction worker merged as PR #16 with a narrow regression replay; it is not wired into the shopper guide and the story is not accepted as complete. PR #20 merged the consented local retailer search in REST/MCP, but its browser form is a separate, unshipped slice. The exploration UI and discovery work are unnumbered slices, not completed stories. Source registry review, authoritative correction publication, propagation, expert reputation and rewards remain unfinished; do not close those stories as completed. Merging the demo is not a TDD acceptance report and does not make this submission complete.
