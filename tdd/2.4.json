@@ -10,6 +10,14 @@
     {
       "suite": "cargo",
       "file": "crates/extract/tests/main.rs",
+      "name": "appends_claim_observed_and_evidence_linked_transactionally_without_overwriting_previous_observations",
+      "failure": {
+        "kind": "assertion"
+      }
+    },
+    {
+      "suite": "cargo",
+      "file": "crates/extract/tests/main.rs",
       "name": "an_extraction_into_a_shared_pool_finishes_and_writes_one_transactional_batch",
       "failure": {
         "kind": "assertion"
@@ -21,8 +29,7 @@
       "name": "a_pooled_weight_for_another_camera_does_not_cover_this_cameras_weight",
       "failure": {
         "kind": "assertion"
-      },
-      "redName": "a_weight_already_in_the_pool_for_another_camera_does_not_cover_this_cameras_weight"
+      }
     },
     {
       "suite": "cargo",
@@ -35,7 +42,7 @@
     {
       "suite": "cargo",
       "file": "crates/extract/tests/main.rs",
-      "name": "an_unchanged_document_hash_makes_zero_ember_calls_on_a_rerun",
+      "name": "an_electronic_viewfinder_size_is_not_the_main_screen_size",
       "failure": {
         "kind": "assertion"
       }
@@ -43,7 +50,7 @@
     {
       "suite": "cargo",
       "file": "crates/extract/tests/main.rs",
-      "name": "malformed_output_is_retried_once_then_a_visible_failure_writes_no_events",
+      "name": "a_row_the_gate_rejected_is_not_paid_for_again",
       "failure": {
         "kind": "assertion"
       }
@@ -51,7 +58,7 @@
     {
       "suite": "cargo",
       "file": "crates/extract/tests/main.rs",
-      "name": "structured_markup_with_wrong_units_or_variant_is_rejected_by_the_same_gate_as_model_output",
+      "name": "a_full_spec_table_makes_zero_calls_and_a_partial_table_sends_only_the_gaps",
       "failure": {
         "kind": "assertion"
       }
