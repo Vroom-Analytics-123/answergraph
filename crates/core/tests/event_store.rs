@@ -917,3 +917,65 @@ fn reverting_an_assertion_restores_the_original_claims_qualifiers() {
         store.replay_to(store.high_watermark()).unwrap().hash
     );
 }
+
+#[test]
+fn a_failing_content_marker_rolls_the_whole_batch_back() {
+    // A file-backed store, so a second connection can make the marker write fail after the batch
+    // has been written: events and marker must still commit together or not at all.
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("store.db");
+    let store = EventStore::open_with_clock(&path, Box::new(FixedClock::new(T0))).unwrap();
+    {
+        let other = rusqlite::Connection::open(&path).unwrap();
+        other
+            .execute_batch(
+                "CREATE TRIGGER reject_marker BEFORE INSERT ON content_markers
+                 BEGIN SELECT RAISE(ABORT, 'marker refused'); END;",
+            )
+            .unwrap();
+    }
+    let before = store.dump_jsonl().unwrap();
+    let outcome = store.append_content(
+        "extraction:s1",
+        vec![snapshot_event()],
+        "fixture-marker-failure",
+        "sha256:marker-failure",
+    );
+    assert!(
+        matches!(outcome, Err(AppendError::Store(_))),
+        "the marker failure is reported: {outcome:?}"
+    );
+    assert_eq!(
+        store.dump_jsonl().unwrap(),
+        before,
+        "no event is committed when the marker cannot be"
+    );
+    assert_eq!(store.claim_count().unwrap(), 0);
+    assert!(
+        !store
+            .content_processed("extraction:s1", "sha256:marker-failure")
+            .unwrap(),
+        "no marker is recorded"
+    );
+
+    // With the trigger gone the same command succeeds, proving the batch was never half-written.
+    {
+        let other = rusqlite::Connection::open(&path).unwrap();
+        other.execute_batch("DROP TRIGGER reject_marker").unwrap();
+    }
+    let written = store
+        .append_content(
+            "extraction:s1",
+            vec![snapshot_event()],
+            "fixture-marker-failure",
+            "sha256:marker-failure",
+        )
+        .expect("the retry writes the batch and its marker");
+    assert_eq!(written.len(), 1);
+    assert!(
+        store
+            .content_processed("extraction:s1", "sha256:marker-failure")
+            .unwrap(),
+        "the marker is recorded with the batch"
+    );
+}

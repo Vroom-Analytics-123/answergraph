@@ -4,7 +4,7 @@
 //! These cases read a fixture labeled SYNTHETIC, never a licensed source snapshot (AD-9).
 
 use answergraph_core::excerpt::{
-    ExcerptError, SubjectAttribution, normalize_text, validate_excerpt,
+    ExcerptError, SubjectAttribution, normalize_text, validate_excerpt, validate_excerpt_under,
 };
 use answergraph_core::fact_schema::Fact;
 use answergraph_core::normalize::normalize_quantity;
@@ -391,6 +391,44 @@ fn rejects_a_different_model_of_the_same_brand() {
         matches!(error, Some(ExcerptError::WrongSubject { .. })),
         "a Z9 row must not verify a Zf fact, got {error:?}"
     );
+}
+
+#[test]
+fn a_row_naming_no_model_is_confirmed_by_the_heading_above_it() {
+    // The table's own heading names the camera, so its rows need not repeat the model name.
+    let heading = "Sony α6700 (ILCE-6700) — synthetic specification sheet";
+    let row = "Weight (without battery or memory card): 410 g";
+    let validated =
+        validate_excerpt_under(&weight_fact(410.0, Some(false), row), SNAPSHOT, heading)
+            .expect("the row's heading names the fact's camera");
+    assert_eq!(
+        validated.attribution,
+        SubjectAttribution::Confirmed,
+        "a row under its own camera's heading is confirmed by it"
+    );
+
+    // The same kind of row under another camera's heading is not this camera's fact.
+    let validated = validate_excerpt_under(
+        &canon_fact(
+            Predicate::Weight,
+            Scalar::Number(598.0),
+            Unit::Gram,
+            "Body weight (without battery or memory card): 598 g",
+        ),
+        CANON,
+        "Sony α6700 — synthetic specification sheet",
+    )
+    .expect("the row still states the fact's value");
+    assert_eq!(
+        validated.attribution,
+        SubjectAttribution::NotStated,
+        "another camera's heading never confirms this row"
+    );
+
+    // A heading with no model name confirms nothing.
+    let validated = validate_excerpt_under(&weight_fact(410.0, Some(false), row), SNAPSHOT, "")
+        .expect("the row still states the fact's value");
+    assert_eq!(validated.attribution, SubjectAttribution::NotStated);
 }
 
 #[test]
