@@ -118,6 +118,12 @@ fn assert_unverified_leads(body: &Value) {
             "{source}"
         );
         assert!(
+            source["title"]
+                .as_str()
+                .is_some_and(|title| !title.trim().is_empty()),
+            "a lead must have a title: {source}"
+        );
+        assert!(
             source["excerpt"]
                 .as_str()
                 .is_some_and(|text| !text.trim().is_empty() && text.len() <= 2000),
@@ -243,6 +249,40 @@ async fn researches_a_saved_plan_with_bounded_unverified_leads() {
     .await;
     assert_eq!(saved_plan["sources"], json!([]));
     assert_eq!(model_calls(app).await, 1, "research makes no Ember call");
+}
+
+#[tokio::test]
+async fn unusable_snippets_are_filtered_and_empty_research_is_persisted_and_replayed() {
+    let root = tempfile::tempdir().unwrap();
+    let app = application(root.path());
+    let created = plan(app.clone(), "cordless vacuum with no usable snippets").await;
+    let id = created["exploration_id"].as_str().unwrap();
+
+    let (status, body) = research(app.clone(), id).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["status"], "empty");
+    assert_eq!(body["sources"], json!([]));
+    assert_eq!(body["errors"], json!([]));
+    assert_eq!(body["search_requests"], 2);
+
+    let (status, replay) = research(app.clone(), id).await;
+    assert_eq!(status, StatusCode::OK, "{replay}");
+    assert_eq!(replay["replayed"], true);
+    assert_eq!(replay["status"], "empty");
+    assert_eq!(replay["search_requests"], 0);
+    assert_eq!(replay["sources"], json!([]));
+
+    let (status, read) = call(
+        application(root.path()),
+        "GET",
+        &format!("/api/explore/{id}/research"),
+        Value::Null,
+        true,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{read}");
+    assert_eq!(read["status"], "empty");
+    assert_eq!(read["replayed"], true);
 }
 
 #[tokio::test]
