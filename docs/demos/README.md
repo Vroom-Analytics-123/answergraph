@@ -44,6 +44,26 @@ fake mode. It is not a numbered BMAD story and has no `pnpm demo` report panels.
   updates, which this recording does not exercise, so the frames remain accurate. No Ember call,
   no acquisition and no spend; the guide is synthetic fixtures.
 
+## Exploration UI (unnumbered slice)
+
+`explore-ui.gif` records the real `/explore` page driven by `node scripts/explore-demo.ts` against a
+fake-mode Axum server. It is not a numbered BMAD story and has no `pnpm demo` report panels.
+
+- 880×720 at 5 fps; 147 frames; 29.4 seconds; 6.4 MB (below 8 MB).
+- Opens on the home camera page and enters through its "Explore a product" link, so the existing
+  shopper flow is visibly intact.
+- Shows the operator gate, a typed plan with "you said" and "suggested" criteria, unverified
+  candidates and the recorded Ember call (model, purpose, mode, trace, cost and attempts), the
+  separate retrieval action, the lead graph with its readable list, a reload that replays the saved
+  leads with zero searches, a partial retrieval that keeps the category leads and names the failed
+  query, a total failure that saves nothing, and an unrecorded query refused.
+- Every state is a real response from the running server. Fake mode serves recorded fixtures, so the
+  page says `synthetic`; nothing here is live Ember output, a paid search or a verified fact.
+- Leads are unverified: there are no price, stock or rating fields, and `observed_at` is when the
+  search answered. No location is collected or sent.
+- Known limit: the lead graph scrolls horizontally on phones, where the readable list is the primary
+  view. Partial and total-failure states are covered by the browser contract as well as the GIF.
+
 ## Story 1.1
 
 `1.1.gif` was recorded from green code revision `5e2f179f4bb1c6ba622862f29a54ea96574ecb6e` using `pnpm demo 1.1`, after `pnpm check`, `pnpm test`, `pnpm e2e` and `pnpm red:check 1.1` passed under Node 24.22.3.
