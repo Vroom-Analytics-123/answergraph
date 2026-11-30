@@ -6,6 +6,8 @@
 
 See the [hackathon submission copy and demo narrative](docs/hackathon-demo.md) for the pitch, Ember's role, measured results and limitations.
 
+The [submission checklist](docs/submission-checklist.md) tracks the remaining release gates against the [official hackathon rules](https://cerebralvalley.ai/e/muse-ember-hackathon/waiver): a public repository, a three-minute video and a prompt/token trace are required. The repository is public; the video and trace are not published, so this is a draft, not a submitted entry. Contributor and security information: [CONTRIBUTING](CONTRIBUTING.md), [SECURITY](SECURITY.md).
+
 AnswerGraph combines a Rust/Axum evidence engine with a React shopper UI. The shopper supports a curated comparison, versioned research guides, source inspection, correction evaluation, and an MCP endpoint. The review portal and CI use synthetic mode; live research requires explicit budget approval and provider gates.
 
 ## Local setup
