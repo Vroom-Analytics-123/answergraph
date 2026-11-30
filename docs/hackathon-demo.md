@@ -42,9 +42,9 @@ Raw responses: `.artifacts/live-build-minimal.json`, `live-research-build_guide.
 
 ### Exploration: a generic query to unverified leads
 
-`/explore` is a separate flow for queries outside the fixed camera set. One traced planning request returns a category, candidate products and typed criteria marked as stated by the shopper or suggested, plus search queries; a research action then runs at most two free, keyless Exa searches and saves at most five leads with their receipt time. Leads are unverified snippets: there is no price, stock or rating field, no result URL is fetched, and none becomes a guide fact. The plan and leads replay from the store with zero searches. A separate local-offer action is shipped only in the REST API and MCP: it requires explicit consent, accepts a coarse city or postcode (never a street address or GPS), and stores nothing. The browser form for it is still pending.
+`/explore` is a separate flow for queries outside the fixed camera set. One traced planning request returns a category, candidate products and typed criteria marked as stated by the shopper or suggested, plus search queries; a research action then runs at most two free, keyless Exa searches and saves at most five leads with their receipt time. Leads are unverified snippets: there is no price, stock or rating field, no result URL is fetched, and none becomes a guide fact. The plan and leads replay from the store with zero searches. A separate local-offer step ships in the browser, REST and MCP: it requires explicit consent, accepts a coarse city or postcode (never a street address or GPS), and AnswerGraph stores neither the place nor the leads. The search query goes to Exa, the outbound provider; a price comes only from a snippet stating one exact amount and is not a stock guarantee.
 
-`docs/demos/explore-ui.gif` records the exploration UI in fake mode. The recording exercises the actual UI and API using scripted model and search fixtures, so the page says `synthetic` and the figures are not real model or search results. `docs/demos/discovery-search.gif` replays two real free searches made without a key, and `docs/demos/discovery-local.gif` records the local-offer API in fake mode. No live exploration run was approved or recorded, and none of this is live Ember output.
+`docs/demos/explore-ui.gif` records the exploration UI in fake mode. The recording exercises the actual UI and API using scripted model and search fixtures, so the page says `synthetic` and the figures are not real model or search results. `docs/demos/discovery-search.gif` replays two real free searches made without a key, `docs/demos/explore-local.gif` records the local browser step in fake mode, and `docs/demos/discovery-local.gif` records the local-offer API in fake mode. No live exploration run was approved or recorded, and none of this is live Ember output.
 
 ## The 90-second narrative
 
@@ -86,7 +86,7 @@ Check the client's docs for the config file; the bridge allows HTTPS or loopback
 ## Not implemented or demonstrated
 
 - The camera guide's Wikipedia acquisition is not web search, price discovery or retailer tracking. The separate exploration flow searches the open web but returns only unverified leads.
-- Exploration is not comprehensive: no guaranteed price or stock, no accepted offer, no local browser form for retailer search yet (REST/MCP only), and no ads or x402 payment.
+- Exploration is not comprehensive: no guaranteed price or stock, no accepted offer, and no ads or x402 payment.
 - Story 2.4's extraction worker is merged, but its structured-first ladder is not wired into the shopper guide. Its runtime tests pass; what remains unestablished is the original whole-story tests-first/red attribution, which the narrow regression replay does not provide.
 - No live exploration run has been approved or recorded; the exploration demos are synthetic fixtures or a replay of two free searches.
 - Accepted or disputed correction publication is not implemented: community-only numeric proposals return `unsupported` and leave the guide unchanged; compatibility/weather claims need `human_review`.
