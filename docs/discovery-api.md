@@ -73,8 +73,11 @@ Exactly two free searches run, never a model call and never a location:
 
 At most five leads are kept. Category leads are reserved first (at most two), then the plan's saved
 leads, then new product leads fill the budget; URLs are deduplicated, so one page never appears
-twice. This makes `research.sources` the canonical view the shipped UI reads: it keeps saved
-plan evidence even before the UI reads `plan.sources`. Each lead carries `source_id`, `kind`
+twice. This makes `research.sources` the canonical API view, keeping saved plan evidence alongside
+new research. The shipped UI shows `plan.sources` in its own plan-leads section with the typed
+`sources_status` outcome and hides any research lead whose URL is already on the plan, so the same
+page is not shown twice; research made only of plan pages reads as "nothing new to show", not a
+failed search. Each lead carries `source_id`, `kind`
 (`category_metadata` or `product_evidence`), the `query`, `title`, `url`, a bounded `excerpt`,
 `observed_at` (the search receipt time, not the page's date), `unverified: true`, and `synthetic`.
 There are no price, stock or rating fields. A record with a blank title or excerpt is dropped
