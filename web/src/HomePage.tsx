@@ -20,7 +20,12 @@ export function HomePage() {
       <div className="ai-hero">
         <p className="ai-eyebrow">AnswerGraph · intent to evidence</p>
         <h1>What are you deciding?</h1>
-        <form className="intent" onSubmit={event => { event.preventDefault(); window.location.assign(`/explore?q=${encodeURIComponent(intent.trim())}`); }}>
+        <form className="intent" onSubmit={event => {
+          event.preventDefault();
+          // The intent is private text, so it is handed over in this tab's memory rather than the URL.
+          sessionStorage.setItem('answergraph:intent', intent.trim());
+          window.location.assign('/explore');
+        }}>
           <label>Describe what you are deciding
             <textarea value={intent} onChange={event => setIntent(event.target.value)} placeholder="A cordless vacuum for pet hair under $300" rows={2} required />
           </label>
@@ -29,7 +34,7 @@ export function HomePage() {
           </div>
           <button type="submit" disabled={!intent.trim()}>Explore this</button>
         </form>
-        <p className="ai-note">You get a typed plan first, then unverified leads with their sources. There is no catalog and no live feed here, and nothing is called verified until a source excerpt supports it.</p>
+        <p className="ai-note">You get a typed plan first, then leads you can inspect with their sources. Plans and leads stay unverified, and a supporting excerpt is judged by the trust policy rather than accepted on its own.</p>
       </div>
     </section>
 
@@ -37,12 +42,12 @@ export function HomePage() {
       <a className="home-card" href="/cameras">
         <span className="eyebrow">Sourced camera guide</span>
         <h2>Compare cameras with evidence</h2>
-        <p>Four weighted criteria, recorded excerpts and a correction flow. The camera guide is unchanged and still here.</p>
+        <p>Four weighted criteria, recorded excerpts and a correction flow, so you can see why one camera fits and another does not.</p>
       </a>
       <div className="home-card home-card--quiet">
         <span className="eyebrow">How this works</span>
         <h2>Intent, then plan, then leads</h2>
-        <p>One model call turns your words into a plan. Two free searches can find leads. Nothing about where you are is sent unless you ask for local leads.</p>
+        <p>Describe the decision and get a plan you can inspect, with sources you can check and gaps left visible. Nothing about where you are is sent unless you ask for local leads.</p>
       </div>
     </section>
   </main>;

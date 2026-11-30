@@ -214,8 +214,9 @@ export function ExplorePage() {
 
   useEffect(() => {
     let active = true;
-    const handed = new URLSearchParams(window.location.search).get('q');
-    if (handed) setQuery(handed);
+    // Read once and clear, so the private intent never lingers in this tab.
+    const handed = sessionStorage.getItem('answergraph:intent');
+    if (handed) { sessionStorage.removeItem('answergraph:intent'); setQuery(handed); }
     void call('/api/research/status').then(status => {
       if (!active) return;
       const authorized = Boolean(status.data.authorized);
