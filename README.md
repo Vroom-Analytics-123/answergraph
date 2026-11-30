@@ -1,6 +1,12 @@
 # AnswerGraph
 
-Story 1.1: a minimal Rust/Axum + React/Vite scaffold with offline test, TDD-evidence, CI and demo tooling. There are no guides, provider clients, paid calls or database writes yet.
+**Expert knowledge. Better buying decisions.** AnswerGraph turns product knowledge into reusable buying intelligence for people and their AI agents. Our vision: experts earn credit for what they know; buyers and their agents get evidence they can inspect and reuse.
+
+**Available in this hackathon prototype:** source-linked camera comparisons, visible evidence gaps and retrieval dates, saved guides, deterministic re-ranking without another AnswerGraph model call, and MCP tools for compatible clients. **Future vision—not available today:** expert profiles, category reputation, karma, plugins, continuous freshness and potential early product trials. Trial access would depend on future partnerships; sponsorships and gifted products should be disclosed. Total token savings and decision-quality improvements have not been benchmarked.
+
+See the [hackathon submission copy and demo narrative](docs/hackathon-demo.md) for the pitch, Ember's role, measured results and limitations.
+
+AnswerGraph combines a Rust/Axum evidence engine with a React shopper UI. The shopper supports a curated comparison, versioned research guides, source inspection, correction evaluation, and an MCP endpoint. The review portal and CI use synthetic mode; live research requires explicit budget approval and provider gates.
 
 ## Local setup
 
@@ -16,7 +22,7 @@ pnpm e2e
 
 `pnpm test` runs the Rust workspace and Node tooling contracts, even if the Rust run fails. Stable cargo output is checked against its summary totals; no nightly Rust JSON output is required. `proptest` is available in the core crate. Zero Rust domain tests at scaffold stage is reported as zero, not extra passing checks. Playwright runs the built React app served by real Axum at desktop and 390×844 phone sizes.
 
-`pnpm dev` builds Vite assets, watches frontend changes and runs Axum on loopback at `$PORT` (default 3000). Reload after frontend edits; restart after Rust edits. Amp supervises both processes through `.amp/services.yaml`; use `amp orb services ensure` for the review portal. Persistent application data belongs under the ignored `data/` directory on local disk, not an ephemeral serverless filesystem.
+`pnpm dev` builds Vite assets, watches frontend changes and runs Axum on loopback at `$PORT` (default 3000). Reload after frontend edits; restart after Rust edits. The Amp service manifest instead runs the explicitly synthetic fixture server for the review portal; use `amp orb services ensure` and sign in with the displayed demo token. Restart it after code changes. Its guides disappear on restart and cannot invoke paid inference. Persistent live application data belongs under the ignored `data/` directory on local disk, not an ephemeral serverless filesystem.
 
 ## Story evidence
 
@@ -58,3 +64,23 @@ The CI workflow and local commands take the story from the branch (`story/<ref>`
 `pnpm pr:evidence <story>` prints the PR body from the current clean HEAD only: reports, red proof, diff and GIF must all belong to it.
 
 Run `pnpm e2e` (ports 4173/4174) only after coordinating: the demo recorder reuses 4174 and leaves no process behind.
+
+## Shopper research and MCP
+
+The browser, REST endpoints, and `POST /mcp` share the same operations: `resolve_intent`, `find_guides`, `get_guide`, `compare_products`, `explain_claim`, `build_guide`, and `propose_challenge`. MCP uses stateless Streamable HTTP, protocol `2025-11-25`, JSON responses, and no SSE subscription. Public reads and deterministic re-ranking incur no additional model calls. Builds and challenges require the configured operator bearer token or browser session.
+
+This research slice retrieves only the Canon EOS R50, Sony a6700, and Fujifilm X-T5 English Wikipedia articles. It creates a separate, licensed community-source registry; it does **not** approve the manufacturer/retailer entries described above. Attribution, license, retrieval time, content hash, source failures, and accepted excerpts remain visible. This is bounded retrieval and saved-guide search, **not general web search**. No fresh retailer offers or independent-test evidence are acquired. Ambiguous facts remain unknown.
+
+Live extraction and source assessment use only `muse-ember-1.0` through the traced Ember client. Set `EMBER_MODE=live`, `ALLOW_LIVE_EMBER=1`, `EMBER_BUCKET=guide`, `MODEL_API_KEY` (or `EMBER_API_KEY`), `OPERATOR_TOKEN`, and an **absolute** `EMBER_TOTAL_CEILING`. Reconcile prior provider spend first; the ceiling is prior committed spend plus the approved additional allowance, not a per-request allowance. Never put credentials in Git or MCP prompts. Synthetic mode uses temporary databases and explicitly labeled fixtures; live guides persist beside the trace database.
+
+Current correction support is deliberately bounded: community-only ordinary proposals return `unsupported` without changing the guide; compatibility/weather claims require `human_review`. Authoritative accepted corrections and disputed-version publication are **not implemented** in this slice. A saved guide has an immutable `/g/<id>/v/<version>` link; preference re-ranking does not mutate that version.
+
+### Claude Free and other MCP clients
+
+[Claude's remote connector documentation](https://claude.com/docs/connectors/custom/remote-mcp) currently permits one custom connector on Free. In Claude, add the public HTTPS `/mcp` URL under **Customize → Connectors → Add custom connector**. Claude's cloud needs a publicly reachable HTTPS endpoint, normally port 443. An Amp-authenticated runner portal is **not** such an endpoint. A public deployment and a signed-in Claude account are still required to demonstrate this path; neither has been provisioned by this change. Anonymous tools can search/read existing guides; writes remain operator-authorized. OAuth is not implemented, so do not promise authenticated remote writes from every client.
+
+For a local stdio-capable client, `node /absolute/path/to/answergraph/scripts/mcp-stdio.mjs` bridges stdin/stdout to the app. Configure `ANSWERGRAPH_URL` with its loopback address (default `http://127.0.0.1:3000`), optionally `ANSWERGRAPH_TOKEN` for writes, and an absolute Node executable path if the desktop client cannot resolve Node. The bridge accepts HTTPS or loopback HTTP only and does not spend independently of the backend. It does not make a loopback server reachable from Claude's cloud.
+
+MCP makes the same source-backed tools available to compatible agents; it does not establish that ChatGPT, Claude, or another agent is faster or more accurate. Those claims require a controlled comparison. The current automated proof exercises MCP protocol/tool calls and the desktop/phone shopper flow with synthetic transport, not a logged-in Claude conversation.
+
+To record working functionality, run `DEMO_URL=<running-app-url> DEMO_OPERATOR_TOKEN=<operator-token> node scripts/research-demo.ts`. It captures guide creation, evidence, re-ranking, correction assessment and saved-guide/MCP controls into `.amp/in/artifacts/research-demo.gif`, plus desktop/phone screenshots. Live recording additionally requires `DEMO_ALLOW_LIVE=1` and the separately approved server budget gates; this is not an authorization to spend. Synthetic attempts/costs are labeled scripted/simulated, not real network calls or charges.

@@ -21,8 +21,47 @@ event_types! {
     "evidence_linked" => evidence::valid,
     "claim_assertion_reverted" => assertion::valid,
     "guide_created" => guide::valid,
+    "guide_version_published" => guide_version::valid,
+    "research_build_requested" => build_request::valid,
+    "challenge_decided" => challenge::valid,
     "points_awarded" => points::valid,
     "points_revoked" => points::valid,
+}
+
+mod build_request {
+    use super::*;
+
+    pub(super) fn valid(payload: &Map<String, Value>) -> Result<(), String> {
+        text(payload, "guide_id")?;
+        Ok(())
+    }
+}
+
+mod challenge {
+    use super::*;
+
+    pub(super) fn valid(payload: &Map<String, Value>) -> Result<(), String> {
+        for field in [
+            "guide_id",
+            "request_hash",
+            "subject_id",
+            "predicate",
+            "source_url",
+        ] {
+            text(payload, field)?;
+        }
+        if int(payload, "expected_version")? < 1 {
+            return Err("expected_version must be positive".into());
+        }
+        match text(payload, "decision")? {
+            "unsupported" | "disputed" | "human_review" | "accepted" => {}
+            _ => return Err("decision is not a publication policy result".into()),
+        }
+        if !payload.get("ember").is_some_and(Value::is_object) {
+            return Err("ember assessment metadata is required".into());
+        }
+        Ok(())
+    }
 }
 
 mod snapshot {
@@ -113,6 +152,23 @@ mod guide {
             && !constraints.is_object()
         {
             return Err("constraints must be an object".into());
+        }
+        Ok(())
+    }
+}
+
+mod guide_version {
+    use super::*;
+
+    pub(super) fn valid(payload: &Map<String, Value>) -> Result<(), String> {
+        text(payload, "guide_id")?;
+        text(payload, "reason")?;
+        if int(payload, "version")? < 1 {
+            return Err("version must be positive".into());
+        }
+        let view = payload.get("view").ok_or("view is required")?;
+        if text(payload, "render_hash")? != crate::hash_json(view) {
+            return Err("render_hash must match the canonical view hash".into());
         }
         Ok(())
     }

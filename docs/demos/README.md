@@ -1,5 +1,15 @@
 # Story demos
 
+## Live shopper flow
+
+`shopper-live.gif` records actual browser functionality against the local live-mode Axum server on 2026-11-30, not test panels. The source tree was uncommitted when recorded; it is not exact-commit capture evidence. Later changes add read-only hosting controls, wrap long guide IDs on phones, and package/export public snapshots. Final-head checks are reported separately in the PR.
+
+- 1100×900 recording, converted to 880×720 at 5 fps; 14 seconds, below 8 MB. Inspected desktop evidence/correction screenshots, phone captures and extracted GIF frames.
+- A real Ember extraction previously created the guide (`trc-00000000001c`, $0.001709); the recorded build reuses it without another extraction. Three facts passed source validation; missing data stays unknown. Preference changes re-score without inference and do not flip the live candidate order.
+- The recording includes a real correction assessment (`trc-000000000020`, $0.000390). Sony's 5.5-stop excerpt validated, but community-only policy returned `unsupported`, preserving guide version 1. This does not demonstrate accepted correction publication.
+- Acquisition is limited to three licensed Wikipedia articles; not general web search. No logged-in Claude conversation or Cloudflare deployment was recorded.
+- All approved live attempts together settled $0.005259, with $0.029236 of uncertain reservations retained: $0.034495 committed against the approved $0.05 ceiling. The successful guide/evaluation cost $0.002099; earlier failed attempts are not hidden by that figure.
+
 ## Story 1.1
 
 `1.1.gif` was recorded from green code revision `5e2f179f4bb1c6ba622862f29a54ea96574ecb6e` using `pnpm demo 1.1`, after `pnpm check`, `pnpm test`, `pnpm e2e` and `pnpm red:check 1.1` passed under Node 24.22.3.
