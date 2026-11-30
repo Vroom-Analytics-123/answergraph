@@ -546,7 +546,45 @@ fn an_empty_fact_list_is_no_facts_and_writes_no_events() {
         outcome.observations.is_empty() && outcome.dropped.is_empty(),
         "{outcome:?}"
     );
-    assert_eq!(harness.store.dump_jsonl().unwrap(), before);
+    assert_eq!(
+        harness.store.dump_jsonl().unwrap(),
+        before,
+        "a successful empty answer writes no events"
+    );
+
+    // The content was processed, so the same document never pays again, even under a new call
+    // key: an empty answer is not a reason to spend a second time.
+    let again = Extractor::new().extract(
+        &harness.store,
+        harness.provider(),
+        snapshot(
+            "synthetic-zx-100-notes",
+            "https://synthetic.example/zx-100/notes",
+            "Synthetic Lab",
+            "synthetic",
+            document("unstructured"),
+        ),
+        &[],
+        NOW,
+        &harness.request(
+            "SYNTHETIC unstructured notes",
+            "fixture-empty-again",
+            "0.05",
+        ),
+    );
+    assert_eq!(again.error, None, "{again:?}");
+    assert_eq!(again.result, "unchanged", "{again:?}");
+    assert_eq!(again.calls, 0, "the second run makes no call: {again:?}");
+    assert_eq!(
+        harness.script.calls(),
+        1,
+        "the transport was used once, by the first run"
+    );
+    assert_eq!(
+        harness.store.dump_jsonl().unwrap(),
+        before,
+        "the reuse writes no events either"
+    );
 }
 
 #[test]

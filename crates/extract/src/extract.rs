@@ -309,8 +309,16 @@ impl Extractor {
             return outcome;
         }
         if gate.accepted.is_empty() {
-            // A complete, honest answer with nothing to add is `no_facts`, not a failure.
-            outcome.result = "no_facts";
+            // A complete, honest answer with nothing to add is `no_facts`, not a failure. The
+            // content is still marked processed, so the same document never pays a second time;
+            // a failure above returns before this and stays retryable.
+            match store.mark_content_processed(&document.stream(), &document.content_hash) {
+                Ok(()) => outcome.result = "no_facts",
+                Err(error) => {
+                    outcome.error = Some(format!("{error:?}"));
+                    outcome.dropped.push((String::new(), DropReason::Store));
+                }
+            }
             return outcome;
         }
         // Nothing from `store` may be read past this line: the write below takes its writer.

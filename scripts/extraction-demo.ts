@@ -99,25 +99,25 @@ function main() {
 
   const slides = [
     {
-      title: 'A spec sheet read with no inference at all',
+      title: 'A spec sheet read without inference',
       kicker: 'run 1 · structured first',
-      body: `<h1>A spec sheet read with no inference at all</h1>
-<p>JSON-LD and the spec table state the sensor resolution and both weights. The worker reads them itself; only the properties the page never states are offered to the model.</p>
+      body: `<h1>A spec sheet read without inference</h1>
+<p>JSON-LD and the spec table state the sensor resolution and both weights. The worker reads those facts itself; the model is offered only the properties not already read structurally or covered by the pool.</p>
 <p class="label">The page (SYNTHETIC fixture)</p><pre>${escape(report.documents.spec_sheet)}</pre>
 <p class="label">Facts written, each with the words that state it</p>${wroteRows(sheet)}
 <p class="label">Offered to the model (gaps only)</p><pre>${escape(sheet.outcome.asked.join('  '))}</pre>
-<div class="note">Read without a call: <code>${escape(sheet.outcome.read_without_a_call.join(', ')) || '—'}</code>. Transport calls so far: ${sheet.transport_calls}.</div>`,
+<div class="note">Read without a call: <code>${escape(sheet.outcome.read_without_a_call.join(', ')) || '—'}</code>. The one transport call above is the fake transport's scripted answer for the remaining gaps, not a real model call.</div>`,
     },
     {
-      title: 'Only the gap pays for a call',
+      title: 'Only the gap is sent to the model',
       kicker: 'run 2 · supplier note',
-      body: `<h1>Only the gap pays for a call</h1>
-<p>The supplier note states the burst rate, and the pool already holds the spec sheet's facts. The request's schema offers exactly those gaps, so nothing already known can be proposed again.</p>
+      body: `<h1>Only the gap is sent to the model</h1>
+<p>The supplier note states the burst rate, and the pool already holds the spec sheet's facts. The request's schema offers exactly those gaps, so nothing already known can be proposed again. The fake transport answers it; no real call is made.</p>
 <p class="label">The note</p><pre>${escape(report.documents.supplier_note)}</pre>
 <div class="row"><div><p class="label">Already in the pool</p><pre>${escape(supplier.outcome.already_in_pool.join('\n'))}</pre></div>
 <div><p class="label">The request's schema offered</p><pre>${escape(((supplier.schema_offered as string[]) ?? []).join('\n'))}</pre></div></div>
 <p class="label">Fact written</p>${wroteRows(supplier)}
-<div class="note">Result <code>${escape(supplier.outcome.result)}</code> · ${supplier.outcome.facts} fact · ${supplier.outcome.evidence} evidence link · transport calls ${supplier.transport_calls}.</div>`,
+<div class="note">Result <code>${escape(supplier.outcome.result)}</code> · ${supplier.outcome.facts} fact · ${supplier.outcome.evidence} evidence link · total transport calls so far: ${supplier.transport_calls} (fake transport, $0.00).</div>`,
     },
     {
       title: 'Fabricated evidence is dropped, not trusted',

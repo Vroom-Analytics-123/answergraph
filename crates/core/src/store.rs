@@ -286,6 +286,9 @@ impl Fold {
 ///
 /// Writes hold the store lock and its connection, so they are durable before they return; reads open
 /// their own short-lived connection and see the last committed snapshot without waiting for a writer.
+/// A write that rides an append's transaction; its error rolls the batch back.
+type Inside<'a> = dyn Fn(&Connection, &[Envelope]) -> Result<(), AppendError> + 'a;
+
 pub struct EventStore {
     path: String,
     writer: Mutex<Connection>,
@@ -471,17 +474,52 @@ impl EventStore {
         }
         let ts_ms = self.clock.now_ms();
         let mut writer = self.lock();
-        // The marker rides the same immediate transaction the events commit in.
-        let written = Self::append_locked(&mut writer, stream, 0, None, &events, idem_key, ts_ms)?;
-        if let Some(first) = written.first() {
-            writer
-                .execute(
+        // The marker is written inside the same immediate transaction the events commit in: if it
+        // fails, the batch rolls back with it and nothing is recorded.
+        Self::append_locked_with(
+            &mut writer,
+            stream,
+            0,
+            None,
+            &events,
+            idem_key,
+            ts_ms,
+            &|tx, written| {
+                let Some(first) = written.first() else {
+                    return Ok(());
+                };
+                tx.execute(
                     "INSERT INTO content_markers (stream, content_hash, seq) VALUES (?1, ?2, ?3)",
                     params![stream, content_hash, first.seq],
                 )
                 .map_err(|error| AppendError::Store(StoreError(error.to_string())))?;
+                Ok(())
+            },
+        )
+    }
+
+    /// Record that `stream`'s `content_hash` was processed and needed no event: the marker alone,
+    /// in its own immediate transaction. A repeated call is a no-op.
+    pub fn mark_content_processed(
+        &self,
+        stream: &str,
+        content_hash: &str,
+    ) -> Result<(), AppendError> {
+        if stream.trim().is_empty() {
+            return Err(StoreError("stream must be named".into()).into());
         }
-        Ok(written)
+        if content_hash.trim().is_empty() {
+            return Err(StoreError("content hash must be named".into()).into());
+        }
+        let mut writer = self.lock();
+        let tx = writer.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        tx.execute(
+            "INSERT OR IGNORE INTO content_markers (stream, content_hash, seq) VALUES (?1, ?2, ?3)",
+            params![stream, content_hash, 0],
+        )
+        .map_err(|error| AppendError::Store(StoreError(error.to_string())))?;
+        tx.commit()?;
+        Ok(())
     }
 
     /// Append while holding the store's writer, for callers that already hold it (and for the test seam).
@@ -493,6 +531,31 @@ impl EventStore {
         events: &[NewEvent],
         idem_key: &str,
         ts_ms: i64,
+    ) -> Result<Vec<Envelope>, AppendError> {
+        Self::append_locked_with(
+            writer,
+            stream,
+            expected,
+            declared,
+            events,
+            idem_key,
+            ts_ms,
+            &|_, _| Ok(()),
+        )
+    }
+
+    /// [`EventStore::append_locked`] with a write that belongs to the same transaction: `inside`
+    /// runs after the batch is written and before the commit, so its failure rolls the batch back.
+    #[allow(clippy::too_many_arguments)]
+    fn append_locked_with(
+        writer: &mut Connection,
+        stream: &str,
+        expected: i64,
+        declared: Option<i64>,
+        events: &[NewEvent],
+        idem_key: &str,
+        ts_ms: i64,
+        inside: &Inside,
     ) -> Result<Vec<Envelope>, AppendError> {
         let request = events
             .iter()
@@ -519,8 +582,11 @@ impl EventStore {
             actor_ref.as_deref(),
             ts_ms,
         )?;
+        // A failed or replayed command has nothing for `inside` to accompany.
+        let written = outcome?;
+        inside(&tx, &written)?;
         tx.commit()?;
-        outcome
+        Ok(written)
     }
 
     /// All events in `seq` order.
