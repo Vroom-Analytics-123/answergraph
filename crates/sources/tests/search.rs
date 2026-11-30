@@ -11,39 +11,52 @@ use std::sync::{Arc, Mutex};
 
 const OBJECTIVE_WORDS: [&str; 3] = ["price", "retailer", "unverified"];
 
+#[derive(Clone)]
 struct FakeTransport {
+    inner: Arc<Inner>,
+}
+
+struct Inner {
     response: Mutex<Option<SearchResponse>>,
     calls: AtomicUsize,
     last: Mutex<Option<SearchRequest>>,
 }
 
 impl FakeTransport {
-    fn reply(status: u16, content_type: &str, body: impl Into<Vec<u8>>) -> Arc<Self> {
-        Arc::new(Self {
-            response: Mutex::new(Some(SearchResponse {
-                status,
-                content_type: content_type.into(),
-                body: body.into(),
-            })),
-            calls: AtomicUsize::new(0),
-            last: Mutex::new(None),
-        })
+    fn reply(status: u16, content_type: &str, body: impl Into<Vec<u8>>) -> Self {
+        Self {
+            inner: Arc::new(Inner {
+                response: Mutex::new(Some(SearchResponse {
+                    status,
+                    content_type: content_type.into(),
+                    body: body.into(),
+                })),
+                calls: AtomicUsize::new(0),
+                last: Mutex::new(None),
+            }),
+        }
     }
 
     fn calls(&self) -> usize {
-        self.calls.load(Ordering::SeqCst)
+        self.inner.calls.load(Ordering::SeqCst)
     }
 
     fn request(&self) -> SearchRequest {
-        self.last.lock().unwrap().clone().expect("a request")
+        self.inner.last.lock().unwrap().clone().expect("a request")
     }
 }
 
-impl SearchTransport for Arc<FakeTransport> {
+impl SearchTransport for FakeTransport {
     async fn post(&self, request: SearchRequest) -> Result<SearchResponse, SearchError> {
-        self.calls.fetch_add(1, Ordering::SeqCst);
-        *self.last.lock().unwrap() = Some(request);
-        Ok(self.response.lock().unwrap().take().expect("one reply"))
+        self.inner.calls.fetch_add(1, Ordering::SeqCst);
+        *self.inner.last.lock().unwrap() = Some(request);
+        Ok(self
+            .inner
+            .response
+            .lock()
+            .unwrap()
+            .take()
+            .expect("one reply"))
     }
 }
 
@@ -79,10 +92,10 @@ fn json_payload(records: &[String]) -> Vec<u8> {
 }
 
 async fn search(
-    transport: &Arc<FakeTransport>,
+    transport: &FakeTransport,
     query: &str,
 ) -> Result<Vec<answergraph_sources::search::SearchResult>, SearchError> {
-    SearchClient::with_transport(Arc::clone(transport))
+    SearchClient::with_transport(transport.clone())
         .search(query)
         .await
 }
@@ -134,7 +147,11 @@ async fn valid_asymmetric_results_are_parsed_in_order() {
     assert_eq!(results[1].title, "Shop Canon EOS R50");
     assert_eq!(results[1].url, "https://www.usa.canon.com/shop/p/eos-r50");
     assert_eq!(results[1].text, "As low as $679.99.");
-    assert!(is_rfc3339(&results[0].observed_at), "{}", results[0].observed_at);
+    assert!(
+        is_rfc3339(&results[0].observed_at),
+        "{}",
+        results[0].observed_at
+    );
     assert_eq!(results[0].observed_at, results[1].observed_at);
 
     let request = transport.request();
@@ -147,7 +164,10 @@ async fn valid_asymmetric_results_are_parsed_in_order() {
     assert_eq!(arguments["numResults"], 5);
     let objective = arguments["objective"].as_str().expect("objective");
     for word in OBJECTIVE_WORDS {
-        assert!(objective.contains(word), "objective lacks {word}: {objective}");
+        assert!(
+            objective.contains(word),
+            "objective lacks {word}: {objective}"
+        );
     }
     let mut keys: Vec<_> = arguments
         .as_object()
@@ -195,7 +215,9 @@ async fn unsafe_result_urls_are_dropped_and_safe_ones_kept() {
         ]),
     );
 
-    let results = search(&transport, "camera").await.expect("a valid response");
+    let results = search(&transport, "camera")
+        .await
+        .expect("a valid response");
     assert_eq!(results.len(), 1);
     assert_eq!(results[0].url, "https://example.com/ok");
     assert_eq!(results[0].text, "kept");
@@ -212,17 +234,15 @@ async fn all_unsafe_results_are_an_explicit_error_not_an_empty_success() {
         ]),
     );
 
-    let error = search(&transport, "camera").await.expect_err("no usable URL");
+    let error = search(&transport, "camera")
+        .await
+        .expect_err("no usable URL");
     assert_eq!(error, SearchError::NoUsableResults { returned: 2 });
 }
 
 #[tokio::test]
 async fn truly_empty_results_are_ok_and_not_an_error() {
-    let transport = FakeTransport::reply(
-        200,
-        "text/event-stream",
-        sse_payload(&[]),
-    );
+    let transport = FakeTransport::reply(200, "text/event-stream", sse_payload(&[]));
 
     let results = search(&transport, "camera").await.expect("empty is valid");
     assert!(results.is_empty());
@@ -231,7 +251,9 @@ async fn truly_empty_results_are_ok_and_not_an_error() {
 #[tokio::test]
 async fn malformed_sse_and_json_are_reported_as_malformed() {
     for body in [
-        "event: message\ndata: {\"result\":{\"content\":".as_bytes().to_vec(),
+        "event: message\ndata: {\"result\":{\"content\":"
+            .as_bytes()
+            .to_vec(),
         b"event: message\ndata: not json\n\n".to_vec(),
         b"event: message\ndata: {\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{}}\n\n".to_vec(),
         b"".to_vec(),
@@ -281,7 +303,10 @@ async fn json_rpc_errors_and_tool_errors_are_not_results() {
         format!("event: message\ndata: {tool}\n\n"),
     );
     let error = search(&transport, "camera").await.expect_err("tool error");
-    assert_eq!(error, SearchError::ToolError("search quota exhausted".into()));
+    assert_eq!(
+        error,
+        SearchError::ToolError("search quota exhausted".into())
+    );
 }
 
 #[tokio::test]
@@ -312,23 +337,24 @@ async fn query_bounds_are_enforced_before_any_request() {
     let too_long = FakeTransport::reply(200, "text/event-stream", sse_payload(&[]));
     assert_eq!(
         search(&too_long, &overlong).await.expect_err("513 chars"),
-        SearchError::QueryTooLong { chars: 513, max: 512 }
+        SearchError::QueryTooLong {
+            chars: 513,
+            max: 512
+        }
     );
     assert_eq!(too_long.calls(), 0);
 
     let boundary = FakeTransport::reply(200, "text/event-stream", sse_payload(&[]));
     let exactly = "x".repeat(512);
-    search(&boundary, &exactly).await.expect("512 chars is allowed");
+    search(&boundary, &exactly)
+        .await
+        .expect("512 chars is allowed");
     assert_eq!(boundary.calls(), 1);
 }
 
 #[tokio::test]
 async fn oversized_responses_are_rejected_before_parsing() {
-    let transport = FakeTransport::reply(
-        200,
-        "text/event-stream",
-        vec![b'x'; 1_048_577],
-    );
+    let transport = FakeTransport::reply(200, "text/event-stream", vec![b'x'; 1_048_577]);
     assert_eq!(
         search(&transport, "camera").await.expect_err("too large"),
         SearchError::ResponseTooLarge(1_048_576)
@@ -344,7 +370,9 @@ async fn result_text_is_bounded_on_a_character_boundary() {
         sse_payload(&[record("Long", "https://example.com/long", &long)]),
     );
 
-    let results = search(&transport, "camera").await.expect("a valid response");
+    let results = search(&transport, "camera")
+        .await
+        .expect("a valid response");
     assert_eq!(results[0].text.chars().count(), 2_000);
     assert!(results[0].text.ends_with('…'));
     assert!(results[0].text.starts_with('é'));
@@ -363,7 +391,9 @@ async fn at_most_five_results_are_returned() {
         .collect();
     let transport = FakeTransport::reply(200, "text/event-stream", sse_payload(&records));
 
-    let results = search(&transport, "camera").await.expect("a valid response");
+    let results = search(&transport, "camera")
+        .await
+        .expect("a valid response");
     assert_eq!(results.len(), 5);
     assert_eq!(results[0].title, "Result 1");
     assert_eq!(results[4].title, "Result 5");
