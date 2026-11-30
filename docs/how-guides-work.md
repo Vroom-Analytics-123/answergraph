@@ -38,7 +38,7 @@ A separate research action runs at most two searches through Exa's free keyless 
 
 Leads do not feed the guide. The three-camera accepted-fact guide above is a separate flow: nothing from exploration becomes a guide fact, a ranking input or an accepted price.
 
-Local offers are a separate, explicit REST/MCP action on a saved plan. It requires `consent: true`, accepts only a coarse city or postcode plus an ISO country (never a street address or GPS), runs one free search with no model call, and stores nothing: no event, no replay and no logged location. The browser form is not shipped yet.
+Local offers are an optional, explicit step in the browser, REST and MCP on a saved plan. The form stays disabled until consent; the API requires `consent: true`, accepts only a coarse city or postcode plus an ISO country (never a street address or GPS), and runs one free search with no model call. AnswerGraph does not store the location or the leads — no event, no replay — and a reload drops them. The search query goes to Exa, the outbound search provider. A price appears only from a snippet that states one exact amount, and it is not a stock guarantee.
 
 Fake mode serves four recorded queries and a synthetic search transport; any other query is refused, and every response is labelled `synthetic`. No live exploration run is recorded. The UI demo is `docs/demos/explore-ui.gif`; the module-level `docs/demos/discovery-search.gif` replays two real free searches made without a key.
 
@@ -130,7 +130,7 @@ In the recording, Sony's unknown IBIS was challenged with "5-axis optical in-bod
 ## 9. Current limits
 
 - The shopper guide uses the single extraction path above. Story 2.4's extraction worker (`crates/extract`) is merged and its runtime tests pass, but its structured-first ladder is not wired into `build_guide`, and the narrow regression replay does not establish the original whole-story tests-first/red provenance. Do not describe model-only gaps as active here.
-- Exploration plans and leads are unverified. There is no comprehensive internet coverage, no guaranteed price or stock, no accepted offer, no ads or x402 payment, and local search is API/MCP only with no browser form yet.
+- Exploration plans and leads are unverified. There is no comprehensive internet coverage, no guaranteed price or stock, no accepted offer, no ads or x402 payment.
 - No accepted correction publication, propagation, IBIS ranking, independent-test corroboration or retailer offers in the guide.
 - The camera guide does no general web search; exploration searches are bounded, free and rate-limited, and their leads never become facts.
 - The Cloudflare package serves saved-guide reads and re-ranking only, with writes disabled and exploration refused. Its Linux/amd64 image and local Worker path passed 20 checks, but it is not deployed.

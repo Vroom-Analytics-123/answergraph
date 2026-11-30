@@ -16,7 +16,7 @@ The guide path is not a crawler or a general search engine. A guide starts from 
 
 - **Ember's job.** `muse-ember-1.0` plans an exploration from a query, proposes numeric facts from supplied source text (`build_guide`) and assesses whether a source excerpt supports a proposed correction (`propose_challenge`). Rust validates every plan, value, unit, scope and excerpt, ranks deterministically and applies policy. Ember does not write the guide's prose or publish anything.
 - **No other AI at runtime.** There is no fallback model, embedding service or second provider. Scripted fake transports in tests are fixtures, not a model. Coding assistants and MCP clients such as Claude or ChatGPT bring their own models and spend; the app does not call them.
-- **Sources, not crawling.** Guide retrieval fetches exactly three approved English Wikipedia articles by fixed URL, with redirects refused and provenance kept. Product exploration is a separate flow: it runs at most two bounded free web searches for unverified leads, never fetches a result URL, and never feeds a guide fact. An explicit local search accepts only a consented coarse city/postcode, never a street address or GPS, and stores nothing. `find_guides` searches guides already saved in the store, not the web.
+- **Sources, not crawling.** Guide retrieval fetches exactly three approved English Wikipedia articles by fixed URL, with redirects refused and provenance kept. Product exploration is a separate flow: it runs at most two bounded free web searches for unverified leads, never fetches a result URL, and never feeds a guide fact. An explicit local search accepts only a consented coarse city/postcode, never a street address or GPS, and AnswerGraph does not store the place. `find_guides` searches guides already saved in the store, not the web.
 
 The [guide walkthrough](docs/how-guides-work.md) follows one recorded example end to end, including what stays unknown.
 
@@ -26,11 +26,11 @@ The [guide walkthrough](docs/how-guides-work.md) follows one recorded example en
 
 - Leads are unverified snippets, not facts: no price, stock or rating field exists, no result URL is fetched, and no lead enters the camera guide, its accepted facts or its ranking.
 - The plan and leads persist on the exploration stream; reopening replays them with zero searches. A partial search keeps what succeeded and names the failed query.
-- Local offers are a separate, explicit REST/MCP action: it accepts only a consented coarse city or postcode, never a street address or GPS, stores nothing and has no replay. The browser form for it is not shipped yet.
+- Local offers are an optional, explicit step in the browser, REST and MCP. The form appears only after a saved plan and stays disabled until consent; the API requires `consent: true`. It accepts only a coarse city or postcode, never a street address or GPS. AnswerGraph does not store the location or the leads, and a reload drops them; the search query goes to Exa, the outbound search provider.
 - The flow needs an operator token. A public read-only snapshot refuses exploration, including saved plans.
 - Fake mode serves only recorded fixtures and labels every response `synthetic`. No live exploration run is recorded or approved.
 
-Contracts: [discovery API](docs/discovery-api.md) and [search](docs/search.md). Demos: `docs/demos/explore-ui.gif` (synthetic), `docs/demos/discovery-search.gif` (two real free searches, no key) and `docs/demos/discovery-local.gif` (local search API in fake mode).
+Contracts: [discovery API](docs/discovery-api.md) and [search](docs/search.md). Demos: `docs/demos/explore-ui.gif` (synthetic), `docs/demos/discovery-search.gif` (two real free searches, no key), `docs/demos/explore-local.gif` (local browser search, synthetic) and `docs/demos/discovery-local.gif` (local search API in fake mode).
 
 ## Local setup
 
@@ -93,7 +93,7 @@ Run `pnpm e2e` (ports 4173/4174) only after coordinating: the demo recorder reus
 
 ## Shopper research and MCP
 
-The browser, REST endpoints, and `POST /mcp` share the same operations: `resolve_intent`, `find_guides`, `get_guide`, `compare_products`, `explain_claim`, `build_guide`, `propose_challenge`, `plan_exploration` and `research_exploration`. `search_local_offers` is REST/MCP only until the browser form merges. MCP uses stateless Streamable HTTP, protocol `2025-11-25`, JSON responses, and no SSE subscription. Public reads and deterministic re-ranking incur no additional model calls. Builds, challenges, both exploration tools and local offers require the configured operator bearer token or browser session.
+The browser, REST endpoints, and `POST /mcp` share the same operations: `resolve_intent`, `find_guides`, `get_guide`, `compare_products`, `explain_claim`, `build_guide`, `propose_challenge`, `plan_exploration`, `research_exploration` and `search_local_offers`. MCP uses stateless Streamable HTTP, protocol `2025-11-25`, JSON responses, and no SSE subscription. Public reads and deterministic re-ranking incur no additional model calls. Builds, challenges, both exploration tools and local offers require the configured operator bearer token or browser session.
 
 The camera guide path retrieves only the Canon EOS R50, Sony a6700, and Fujifilm X-T5 English Wikipedia articles. It creates a separate, licensed community-source registry; it does **not** approve the manufacturer/retailer entries described above. Attribution, license, retrieval time, content hash, source failures, and accepted excerpts remain visible. Guide retrieval is bounded retrieval and saved-guide search, **not general web search**; the separate exploration flow adds bounded free web search for unverified leads, and no lead becomes an accepted fact. No fresh retailer offers or independent-test evidence are acquired. Ambiguous facts remain unknown.
 
