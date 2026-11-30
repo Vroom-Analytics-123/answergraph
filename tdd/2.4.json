@@ -18,7 +18,7 @@
     {
       "suite": "cargo",
       "file": "crates/extract/tests/main.rs",
-      "name": "a_pooled_weight_for_another_camera_does_not_cover_this_cameras_weight",
+      "name": "a_weight_already_in_the_pool_for_another_camera_does_not_cover_this_cameras_weight",
       "failure": {
         "kind": "assertion"
       }
@@ -51,22 +51,6 @@
       "suite": "cargo",
       "file": "crates/extract/tests/main.rs",
       "name": "structured_markup_with_wrong_units_or_variant_is_rejected_by_the_same_gate_as_model_output",
-      "failure": {
-        "kind": "assertion"
-      }
-    },
-    {
-      "suite": "cargo",
-      "file": "crates/extract/tests/main.rs",
-      "name": "an_electronic_viewfinder_size_is_not_the_main_screen_size",
-      "failure": {
-        "kind": "assertion"
-      }
-    },
-    {
-      "suite": "cargo",
-      "file": "crates/extract/tests/main.rs",
-      "name": "a_row_the_gate_rejected_is_not_paid_for_again",
       "failure": {
         "kind": "assertion"
       }
