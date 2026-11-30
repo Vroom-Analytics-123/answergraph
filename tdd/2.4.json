@@ -18,10 +18,11 @@
     {
       "suite": "cargo",
       "file": "crates/extract/tests/main.rs",
-      "name": "a_weight_already_in_the_pool_for_another_camera_does_not_cover_this_cameras_weight",
+      "name": "a_pooled_weight_for_another_camera_does_not_cover_this_cameras_weight",
       "failure": {
         "kind": "assertion"
-      }
+      },
+      "redName": "a_weight_already_in_the_pool_for_another_camera_does_not_cover_this_cameras_weight"
     },
     {
       "suite": "cargo",
