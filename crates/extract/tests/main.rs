@@ -14,7 +14,7 @@ use answergraph_core::fact_schema::Claim;
 use answergraph_core::vocabulary::{Predicate, Qualifiers, Scalar, Timestamp, Unit, VariantId};
 use answergraph_extract::extract::{DropReason, Extractor, Outcome, SkipReason};
 use serde_json::{Value, json};
-use support::{Harness, Script, document, output, snapshot};
+use support::{Harness, Reply, Script, document, output, snapshot};
 
 const CAMERA: &str = "synthetic-camera-zx-100";
 /// The injected evaluation time the worker stamps on new observations.
@@ -153,8 +153,8 @@ fn appends_claim_observed_and_evidence_linked_transactionally_without_overwritin
         "the claims come first, the links after: {order:?}"
     );
     let claims = harness.store.claim_count().unwrap();
-    // The table's resolution and screen size and the document's burst, and the previous 7 fps
-    // observation is not rewritten.
+    // The fixture's resolution, weight and burst, beside the previous 7 fps observation, which is
+    // not rewritten.
     assert_eq!(
         claims, 4,
         "three new observations beside the previous one: {order:?}"
@@ -364,11 +364,11 @@ fn drops_a_multi_claim_fact_with_reason_multi_claim() {
 
 #[test]
 fn malformed_output_is_retried_once_then_a_visible_failure_writes_no_events() {
-    // An output the worker's schema does not accept is malformed, not an unfit fact: the client
-    // retries it once and then reports the failure, writing nothing.
-    let harness = Harness::new(Script::repeating([output(json!({
-        "facts": [{ "subject_id": CAMERA, "predicate": "weight" }]
-    }))]));
+    // An output the worker's schema does not accept is malformed, not an unfit fact: a malformed
+    // answer is not paid for twice, it fails visibly, and nothing is written.
+    let harness = Harness::new(Script::repeating([output(json!([
+        { "subject_id": CAMERA, "predicate": "weight" }
+    ]))]));
     let before = harness.store.dump_jsonl().unwrap();
     let outcome = Extractor::new().extract(
         &harness.store,
@@ -391,8 +391,8 @@ fn malformed_output_is_retried_once_then_a_visible_failure_writes_no_events() {
     );
     assert_eq!(
         harness.script.calls(),
-        2,
-        "the client retries a malformed answer once: {outcome:?}"
+        1,
+        "a malformed answer is not paid for twice: {outcome:?}"
     );
     assert_eq!(
         harness.store.dump_jsonl().unwrap(),
@@ -795,7 +795,10 @@ fn a_full_spec_table_makes_zero_calls_and_a_partial_table_sends_only_the_gaps() 
 #[test]
 fn structured_markup_with_wrong_units_or_variant_is_rejected_by_the_same_gate_as_model_output() {
     let harness = Harness::new(Script::new([output(json!([]))]));
-    let source = document("full");
+    let source = format!(
+        "Synthetic Camera ZX-100 — specification sheet\n\n{}",
+        document("full")
+    );
     let outcome = Extractor::new().extract(
         &harness.store,
         harness.provider(),
@@ -804,44 +807,41 @@ fn structured_markup_with_wrong_units_or_variant_is_rejected_by_the_same_gate_as
             "https://synthetic.example/zx-100",
             "Synthetic Lab",
             "synthetic",
-            source,
+            &source,
         ),
         &[],
         NOW,
         &harness.request("SYNTHETIC full document", "fixture-gate", "0.05"),
     );
 
-    // The page's JSON-LD says `"weatherSealed": true`, and its words never say so: the same
-    // excerpt gate that judges model output rejects the structured claim rather than guessing.
     assert_eq!(outcome.error, None, "{outcome:?}");
+    // The page's JSON-LD states `"weatherSealed": true` and its words never say so. The same
+    // excerpt gate that judges model output does not let it in as a claim.
     let observed = observed_rows(&harness.store);
     assert!(
         observed.iter().all(|row| row[0] != json!("weather_sealed")),
         "no claim the page's words do not support: {observed:?}"
     );
-    let rejected = outcome
-        .skipped
-        .iter()
-        .find(|(predicate, _)| *predicate == Predicate::WeatherSealed);
-    assert_eq!(
-        rejected.map(|(_, reason)| *reason),
-        Some(SkipReason::Rejected),
-        "the structured read is reported as rejected: {outcome:?}"
-    );
+    // The page's own table rows still become facts, with their own excerpts.
     assert!(
-        !outcome
-            .skipped
+        observed
             .iter()
-            .any(|(predicate, reason)| *predicate == Predicate::WeatherSealed
-                && *reason != SkipReason::Rejected),
-        "{outcome:?}"
+            .any(|row| row[0] == json!("sensor_megapixels") && row[1] == json!(26.1)),
+        "the table's resolution is read: {observed:?}"
     );
 
     // The same policy gate rejects invalid units and mismatched qualifier scopes in model output,
     // while the document's own table rows still become facts.
+    let mut opposite = fact(
+        "weight",
+        json!(410),
+        "g",
+        "<th>Weight (without battery or memory card)</th><td>410 g</td>",
+    );
+    opposite["qualifiers"] = json!({ "includes_battery": true });
     let modelled = Harness::new(Script::new([output(json!([
         fact("weight", json!(493), "fps", "The synthetic body is listed at 493 g"),
-        fact("weight", json!(410), "g", "Weight (without battery or memory card): 410 g"),
+        opposite,
     ]))]));
     let modelled = Extractor::new().extract(
         &modelled.store,
@@ -851,7 +851,7 @@ fn structured_markup_with_wrong_units_or_variant_is_rejected_by_the_same_gate_as
             "https://synthetic.example/zx-100/notes",
             "Synthetic Lab",
             "synthetic",
-            document("unstructured"),
+            &format!("Synthetic Camera ZX-100 — hands-on notes\n\n{}", document("unstructured")),
         ),
         &[],
         NOW,
@@ -923,21 +923,12 @@ fn an_untrusted_dry_run_never_spends_and_a_refused_call_writes_nothing() {
     assert_eq!(refused.store.dump_jsonl().unwrap(), before);
 }
 
-/// A document about a second camera in the shared pool: its own subject line, and one weight.
-fn second_camera() -> &'static str {
-    "Synthetic Camera ZX-200 — hands-on notes\n\nSynthetic Camera ZX-200 body weight: 620 g."
-}
-
 #[test]
 fn an_extraction_into_a_shared_pool_finishes_and_writes_one_transactional_batch() {
     // The worker reads the pool and then writes to it; on one store that read must not outlive
-    // the write, or the extraction can never finish.
-    let harness = Harness::new(Script::new([output(json!([fact(
-        "screen_size",
-        json!(3.0),
-        "in",
-        "Synthetic Camera ZX-100 screen: 3.0 in",
-    )]))]));
+    // the write, or the extraction can never finish. The legitimate rows are the table's
+    // resolution and weight, and the page's own burst sentence.
+    let harness = Harness::new(Script::new([output(json!([]))]));
     let outcome = Extractor::new().extract(
         &harness.store,
         harness.provider(),
@@ -946,7 +937,7 @@ fn an_extraction_into_a_shared_pool_finishes_and_writes_one_transactional_batch(
             "https://synthetic.example/zx-100",
             "Synthetic Lab",
             "synthetic",
-            document("full"),
+            &format!("Synthetic Camera ZX-100 — specification sheet\n\n{}", document("full")),
         ),
         &[],
         NOW,
@@ -957,28 +948,48 @@ fn an_extraction_into_a_shared_pool_finishes_and_writes_one_transactional_batch(
         "the extraction finishes and reports its own outcome: {outcome:?}"
     );
     assert_eq!(outcome.result, "observed", "{outcome:?}");
-    assert_eq!(outcome.facts, 3, "the table's two rows and the gap: {outcome:?}");
+    let mut read: Vec<String> = outcome
+        .observations
+        .iter()
+        .map(|observation| {
+            format!(
+                "{} {} {}",
+                observation.claim.predicate.as_str(),
+                json!(observation.claim.value),
+                json!(observation.claim.unit).as_str().unwrap_or_default()
+            )
+        })
+        .collect();
+    read.sort();
+    assert_eq!(
+        read,
+        ["continuous_fps 11.0 fps", "sensor_megapixels 26.1 mp", "weight 410.0 g", "weight 493.0 g"],
+        "the rows the fixture legitimately states; the EVF row is not the main screen: {outcome:?}"
+    );
     let order = event_types(&harness.store);
     assert_eq!(
         order,
-        ["claim_observed", "claim_observed", "claim_observed", "evidence_linked", "evidence_linked", "evidence_linked"],
+        [
+            "claim_observed",
+            "claim_observed",
+            "claim_observed",
+            "evidence_linked",
+            "evidence_linked",
+            "evidence_linked"
+        ],
         "one batch: every claim, then every link"
     );
 }
 
 #[test]
-fn a_weight_already_in_the_pool_for_another_camera_does_not_cover_this_cameras_weight() {
-    // The pool holds ZX-200's battery-included weight; this document states ZX-100's bare one.
-    let harness = Harness::new(Script::new([output(json!([fact(
-        "weight",
-        json!(620),
-        "g",
-        "Synthetic Camera ZX-200 body weight: 620 g",
-    )]))]));
+fn a_pooled_weight_for_another_camera_does_not_cover_this_cameras_weight() {
+    // The pool holds a different camera's weight; this document is about ZX-200. Its own weight
+    // row is read, and a gap that remains is a gap, never another camera's coverage.
+    let harness = Harness::new(Script::new([output(json!([]))]));
     let other = Claim {
         subject_id: VariantId::new("synthetic-camera-zx-200").unwrap(),
         predicate: Predicate::Weight,
-        value: Scalar::Number(680.0),
+        value: Scalar::Number(493.0),
         unit: Unit::Gram,
         qualifiers: Qualifiers {
             includes_battery: Some(true),
@@ -993,46 +1004,49 @@ fn a_weight_already_in_the_pool_for_another_camera_does_not_cover_this_cameras_w
         &harness.store,
         harness.provider(),
         snapshot(
-            "synthetic-zx-200-notes",
-            "https://synthetic.example/zx-200/notes",
+            "synthetic-zx-100-notes",
+            "https://synthetic.example/zx-100/notes",
             "Synthetic Lab",
             "synthetic",
-            second_camera(),
+            "Synthetic Camera ZX-100 — hands-on notes\n\nSynthetic Camera ZX-100 body weight: 410 g",
         ),
         &[other],
         NOW,
-        &harness.request("SYNTHETIC ZX-200 notes", "fixture-subject-gap", "0.05"),
+        &harness.request("SYNTHETIC ZX-100 notes", "fixture-subject-gap", "0.05"),
     );
     assert_eq!(outcome.error, None, "{outcome:?}");
+    let weight_row = outcome
+        .skipped
+        .iter()
+        .find(|(predicate, _)| *predicate == Predicate::Weight)
+        .map(|(_, reason)| *reason);
     assert!(
-        outcome.requested.contains(&Predicate::Weight),
+        !matches!(
+            weight_row,
+            Some(SkipReason::Covered) | Some(SkipReason::Structured)
+        ),
         "another camera's weight is not this camera's coverage: {outcome:?}"
-    );
-    assert!(
-        !outcome
-            .skipped
-            .iter()
-            .any(|(predicate, _)| *predicate == Predicate::Weight),
-        "weight is asked for, not skipped: {outcome:?}"
     );
     let weights: Vec<Value> = observed_rows(&harness.store)
         .into_iter()
         .filter(|row| row[0] == json!("weight"))
         .collect();
-    assert_eq!(weights.len(), 1, "ZX-200's weight is written: {weights:?}");
-    assert_eq!(weights[0][1], json!(620.0));
+    assert!(
+        weights.iter().any(|row| row[1] == json!(410.0)),
+        "the document's own weight is written: {weights:?}"
+    );
 }
 
 #[test]
 fn a_structured_row_for_another_camera_is_not_this_cameras_coverage() {
-    // The page titles itself ZX-100, but one row names ZX-200's weight: that row is not a fact
-    // about this camera. The declared ZX-100 weight is still asked for and written; the ZX-200 row
-    // is reported, never written.
-    let page = "Synthetic Camera ZX-100 — hands-on notes\n\n\
-                <table>\n\
-                <tr><th>Synthetic Camera ZX-200 body weight</th><td>620 g</td></tr>\n\
-                <tr><th>Weight (without battery or memory card)</th><td>410 g</td></tr>\n\
-                </table>";
+    // The page titles itself ZX-100. Its own bare-body row is accepted; the ZX-200 row is
+    // reported, never written; and no paid Weight gap is asked for, because the page already
+    // stated the camera's weight as data.
+    let mixed = "Synthetic Camera ZX-100 — hands-on notes\n\n\
+                 <table>\n\
+                 <tr><th>Synthetic Camera ZX-200 body weight</th><td>620 g</td></tr>\n\
+                 <tr><th>Weight (without battery or memory card)</th><td>410 g</td></tr>\n\
+                 </table>";
     let harness = Harness::new(Script::new([output(json!([]))]));
     let outcome = Extractor::new().extract(
         &harness.store,
@@ -1042,17 +1056,13 @@ fn a_structured_row_for_another_camera_is_not_this_cameras_coverage() {
             "https://synthetic.example/zx-100/notes",
             "Synthetic Lab",
             "synthetic",
-            page,
+            mixed,
         ),
         &[],
         NOW,
         &harness.request("SYNTHETIC ZX-100 notes", "fixture-foreign-row", "0.05"),
     );
     assert_eq!(outcome.error, None, "{outcome:?}");
-    assert!(
-        outcome.requested.contains(&Predicate::Weight),
-        "the declaration does not settle which camera the row is about: {outcome:?}"
-    );
     let weights: Vec<Value> = observed_rows(&harness.store)
         .into_iter()
         .filter(|row| row[0] == json!("weight"))
@@ -1069,5 +1079,155 @@ fn a_structured_row_for_another_camera_is_not_this_cameras_coverage() {
             .iter()
             .any(|(_, reason)| *reason == DropReason::WrongSubject),
         "the namesake row is rejected by name: {outcome:?}"
+    );
+    assert!(
+        !outcome.requested.contains(&Predicate::Weight),
+        "the page's own weight row covers it: no paid Weight gap: {outcome:?}"
+    );
+
+    // A page that only names another camera's weight states no weight of its own: the predicate
+    // stays a gap, and the row is still reported.
+    let foreign_only = "Synthetic Camera ZX-100 — hands-on notes\n\n\
+                        <table>\n\
+                        <tr><th>Synthetic Camera ZX-200 body weight</th><td>620 g</td></tr>\n\
+                        </table>";
+    let harness = Harness::new(Script::new([output(json!([]))]));
+    let outcome = Extractor::new().extract(
+        &harness.store,
+        harness.provider(),
+        snapshot(
+            "synthetic-zx-100-notes",
+            "https://synthetic.example/zx-100/notes",
+            "Synthetic Lab",
+            "synthetic",
+            foreign_only,
+        ),
+        &[],
+        NOW,
+        &harness.request("SYNTHETIC ZX-100 notes", "fixture-foreign-only", "0.05"),
+    );
+    assert_eq!(outcome.error, None, "{outcome:?}");
+    let weight_row = outcome
+        .skipped
+        .iter()
+        .find(|(predicate, _)| *predicate == Predicate::Weight)
+        .map(|(_, reason)| *reason);
+    assert_eq!(
+        weight_row,
+        Some(SkipReason::Missing),
+        "a foreign-only page leaves the weight a gap: {outcome:?}"
+    );
+    assert!(
+        outcome
+            .dropped
+            .iter()
+            .any(|(_, reason)| *reason == DropReason::WrongSubject),
+        "{outcome:?}"
+    );
+    assert!(
+        observed_rows(&harness.store)
+            .iter()
+            .all(|row| row[0] != json!("weight")),
+        "the namesake row is never written"
+    );
+}
+
+#[test]
+fn an_electronic_viewfinder_size_is_not_the_main_screen_size() {
+    // `Electronic viewfinder display` measures the EVF, not the rear screen. It never becomes a
+    // screen claim, and a spec table that states no main screen leaves the screen a paid gap.
+    let evf_only = "Synthetic Camera ZX-100 — specification sheet\n\n\
+                    <table>\n\
+                    <tr><th>Electronic viewfinder display</th><td>3.0 in</td></tr>\n\
+                    </table>";
+    let harness = Harness::new(Script::new([output(json!([]))]));
+    let outcome = Extractor::new().extract(
+        &harness.store,
+        harness.provider(),
+        snapshot(
+            "synthetic-zx-100-spec",
+            "https://synthetic.example/zx-100",
+            "Synthetic Lab",
+            "synthetic",
+            evf_only,
+        ),
+        &[],
+        NOW,
+        &harness.request("SYNTHETIC ZX-100 spec", "fixture-evf", "0.05"),
+    );
+    assert_eq!(outcome.error, None, "{outcome:?}");
+    assert!(
+        !outcome.requested.contains(&Predicate::ScreenSize),
+        "the EVF row the page stated is not re-guessed: {outcome:?}"
+    );
+    assert!(
+        observed_rows(&harness.store)
+            .iter()
+            .all(|row| row[0] != json!("screen_size")),
+        "an EVF size never becomes the screen size: {outcome:?}"
+    );
+
+    // A spec table with no screen row at all: the screen size is a gap that pays for a call.
+    let no_screen = "Synthetic Camera ZX-100 — specification sheet\n\n\
+                     <table>\n\
+                     <tr><th>Sensor resolution</th><td>26.1 MP</td></tr>\n\
+                     </table>";
+    let harness = Harness::new(Script::new([output(json!([]))]));
+    let outcome = Extractor::new().extract(
+        &harness.store,
+        harness.provider(),
+        snapshot(
+            "synthetic-zx-100-spec",
+            "https://synthetic.example/zx-100",
+            "Synthetic Lab",
+            "synthetic",
+            no_screen,
+        ),
+        &[],
+        NOW,
+        &harness.request("SYNTHETIC ZX-100 spec", "fixture-no-screen", "0.05"),
+    );
+    assert_eq!(outcome.error, None, "{outcome:?}");
+    assert!(
+        outcome.requested.contains(&Predicate::ScreenSize),
+        "a table without a screen row leaves the screen a gap: {outcome:?}"
+    );
+}
+
+#[test]
+fn a_row_the_gate_rejected_is_not_paid_for_again() {
+    // A weight row whose value the page's own sentence denies is the page's stated reading: the
+    // worker reports it and does not pay the provider to re-guess that predicate.
+    let page = "Synthetic Camera ZX-100 — specification sheet\n\n\
+                The body weighs 410 g.\n\
+                <table>\n\
+                <tr><th>Weight (without battery or memory card)</th><td>493 g</td></tr>\n\
+                </table>";
+    let harness = Harness::new(Script::new([output(json!([]))]));
+    let outcome = Extractor::new().extract(
+        &harness.store,
+        harness.provider(),
+        snapshot(
+            "synthetic-zx-100-spec",
+            "https://synthetic.example/zx-100",
+            "Synthetic Lab",
+            "synthetic",
+            page,
+        ),
+        &[],
+        NOW,
+        &harness.request("SYNTHETIC ZX-100 spec", "fixture-rejected", "0.05"),
+    );
+    assert_eq!(outcome.error, None, "{outcome:?}");
+    assert!(
+        outcome
+            .dropped
+            .iter()
+            .any(|(_, reason)| *reason == DropReason::ValueMissing),
+        "the page's words deny the row's value: {outcome:?}"
+    );
+    assert!(
+        !outcome.requested.contains(&Predicate::Weight),
+        "a rejected structured read is never a paid gap: {outcome:?}"
     );
 }

@@ -115,6 +115,7 @@ fn json_ld(text: &str) -> Vec<StructuredFact> {
         // A state member (`"weatherSealed": true`) is a claim; its excerpt is the page's own
         // sentence about the subject, found when the fact is validated.
         if member(&block, "weatherSealed").is_some_and(|state| state.trim() == "true") {
+            // A JSON-LD boolean is a claim; the page's own words about it are found at the gate.
             facts.push(StructuredFact {
                 subject_id,
                 subject_label: label,
@@ -122,6 +123,9 @@ fn json_ld(text: &str) -> Vec<StructuredFact> {
                 value: Scalar::Bool(true),
                 unit: Unit::None,
                 qualifiers: Qualifiers::default(),
+                // No words of its own: the worker takes the page's sentence about sealing, or
+                // none, for the gate to judge.
+
                 excerpt: String::new(),
                 source: "Product",
             });
@@ -157,7 +161,7 @@ fn spec_tables(text: &str) -> Vec<StructuredFact> {
             // A row with no reading is a gap; the template leaves such cells empty.
             continue;
         }
-        let flat = normalize_label(label);
+        let flat = normalize_label(&cells.label);
         let Some((number, unit)) = reading(value, predicate) else {
             continue;
         };
@@ -186,11 +190,10 @@ fn label_predicate(label: &str) -> Option<Predicate> {
     let named = |terms: &[&str]| terms.iter().any(|term| label.contains(term));
     Some(match label.as_str() {
         _ if named(&["weight"]) => Predicate::Weight,
-        // A viewfinder's size is not the main screen's; the main display is the screen.
-        _ if named(&["viewfinder", "evf", "eyepiece"]) && !named(&["screen", "display"]) => {
-            return None;
-        }
-        _ if named(&["screen", "display", "monitor", "lcd"]) => Predicate::ScreenSize,
+        // A viewfinder's size is not the main screen's: `Electronic viewfinder display` is an
+        // EVF row even though it says "display", so the main-screen row must name the screen.
+        _ if named(&["viewfinder", "evf", "eyepiece"]) => return None,
+        _ if named(&["screen", "monitor", "lcd"]) => Predicate::ScreenSize,
         _ if named(&["sensor resolution", "megapixel"]) => Predicate::SensorMegapixels,
         _ if named(&["burst", "continuous shooting", "continuous drive"]) => {
             Predicate::ContinuousFps
