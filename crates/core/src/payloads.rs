@@ -23,6 +23,7 @@ event_types! {
     "guide_created" => guide::valid,
     "guide_version_published" => guide_version::valid,
     "research_build_requested" => build_request::valid,
+    "exploration_planned" => exploration::valid,
     "challenge_decided" => challenge::valid,
     "points_awarded" => points::valid,
     "points_revoked" => points::valid,
@@ -33,6 +34,31 @@ mod build_request {
 
     pub(super) fn valid(payload: &Map<String, Value>) -> Result<(), String> {
         text(payload, "guide_id")?;
+        Ok(())
+    }
+}
+
+mod exploration {
+    use super::*;
+
+    pub(super) fn valid(payload: &Map<String, Value>) -> Result<(), String> {
+        for field in ["exploration_id", "query", "created_at", "request_hash"] {
+            text(payload, field)?;
+        }
+        if int(payload, "version")? < 1 {
+            return Err("version must be positive".into());
+        }
+        if !payload.get("synthetic").is_some_and(Value::is_boolean) {
+            return Err("synthetic must be a boolean".into());
+        }
+        for field in ["plan", "ember", "limits", "local_offers"] {
+            if !payload.get(field).is_some_and(Value::is_object) {
+                return Err(format!("{field} must be an object"));
+            }
+        }
+        if !payload.get("sources").is_some_and(Value::is_array) {
+            return Err("sources must be an array".into());
+        }
         Ok(())
     }
 }

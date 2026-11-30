@@ -103,6 +103,7 @@ pub(super) async fn execute(
         "compare_products" => &["guide_id", "priority"],
         "explain_claim" => &["guide_id", "subject_id"],
         "build_guide" => &["intent", "answers", "skipped", "idempotency_key"],
+        "plan_exploration" => &["query", "idempotency_key"],
         "propose_challenge" => &[
             "guide_id",
             "expected_version",
@@ -178,6 +179,7 @@ pub(super) async fn execute(
             )
         }
         "build_guide" => build(state, args).await,
+        "plan_exploration" => super::explore::plan(state, args, authorized).await,
         "propose_challenge" => challenge(state, args).await,
         _ => Err(failure(StatusCode::NOT_FOUND, "unknown_tool")),
     }

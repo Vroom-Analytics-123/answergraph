@@ -879,6 +879,12 @@ fn personal_name(name: &str) -> bool {
     WORDS.iter().any(|word| name.contains(word))
 }
 
+/// Whether this value is an email address or a phone number, so a caller can refuse input the
+/// store's privacy policy would reject before spending a model call on it.
+pub fn carries_personal_data(value: &Value) -> bool {
+    looks_personal(value)
+}
+
 /// A value that is an email address or a phone number, wherever it appears.
 fn looks_personal(value: &Value) -> bool {
     let Some(text) = value.as_str() else {
