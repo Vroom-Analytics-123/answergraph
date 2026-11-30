@@ -223,3 +223,23 @@
 .nav-link { margin-left: 18px; align-self: center; font-size: 10px; letter-spacing: 1.2px; text-transform: uppercase; color: #326a52; text-decoration: none; border-bottom: 1px solid currentColor; padding-bottom: 2px; }
 .nav-link:hover { color: #172e29; }
 .explore .micro a { white-space: nowrap; }
+/* Optional, consented local search. The location lives only in component state. */
+.explore-local { padding: 26px 0 30px; border-top: 1px solid #d6dcd3; margin-top: 26px; }
+.local-form { display: grid; grid-template-columns: 90px 1fr 1fr; gap: 12px; margin-top: 18px; }
+.local-form input { display: block; width: 100%; margin-top: 6px; }
+.local-consent { display: flex; gap: 8px; align-items: start; margin-top: 16px; font-size: 12px; line-height: 1.5; color: #42594f; }
+.local-consent input { margin-top: 2px; }
+.explore-local > button { margin-top: 14px; }
+.local-results { margin-top: 20px; }
+.local-leads { list-style: none; padding: 0; margin: 12px 0 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.local-leads li { border: 1px solid #d6dcd3; border-radius: 7px; background: #fffef9; padding: 14px 16px; display: flex; flex-direction: column; gap: 5px; align-items: start; }
+.local-leads strong { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.local-leads p { font-size: 12px; line-height: 1.6; color: #42594f; margin: 0; overflow-wrap: anywhere; }
+.local-leads .lead-meta { color: #596962; font-size: 10px; }
+.local-leads .local-price { font-weight: 600; color: #172e29; }
+.local-leads a { font-size: 11px; color: #326a52; overflow-wrap: anywhere; }
+@media (max-width: 700px) {
+  .local-form { grid-template-columns: 1fr; }
+  .local-leads { grid-template-columns: 1fr; }
+}
+.local-empty { border: 1px solid #ccd6ca; border-left: 3px solid #9db3a6; background: #f2f5f1; border-radius: 5px; padding: 12px 14px; font-size: 13px; line-height: 1.55; color: #326a52; margin: 18px 0; }

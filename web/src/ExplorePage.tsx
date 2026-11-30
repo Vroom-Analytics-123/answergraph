@@ -24,11 +24,43 @@ type Research = {
   errors: { kind: string; query: string; detail: string | null }[];
   limits: Record<string, number>; search_requests: number; replayed?: boolean;
 };
+type LocalLead = {
+  source_id: string; kind: 'retailer_lead'; title: string; url: string; excerpt: string; observed_at: string;
+  unverified: true; synthetic: boolean; price_cents?: number; currency?: string;
+};
+type LocalResult = { exploration_id: string; status: 'ok' | 'empty'; synthetic: boolean; sources: LocalLead[]; limits: Record<string, number>; search_requests: number; note: string };
 type Failure = { source: 'plan' | 'research'; status: number; message: string; queries?: { kind: string; query: string; outcome: string; returned: number }[]; errors?: { kind: string; query: string; detail: string | null }[] };
 
 const word = (value: string) => value.replaceAll('_', ' ');
 const host = (url: string) => { try { return new URL(url).hostname; } catch { return url; } };
 const KIND: Record<string, string> = { category_metadata: 'Category metadata', product_evidence: 'Product evidence' };
+const postcodeHelp = (country: string) => {
+  switch (country.trim().toUpperCase()) {
+    case 'US': return 'Postcode: ZIP, for example 94612 or 94612-1234.';
+    case 'CA': return 'Postcode: for example K1A 0B1.';
+    case 'GB': return 'Postcode: for example SW1A 1AA.';
+    default: return 'Postcode: city only for this country. Postcodes are supported for US, CA and GB.';
+  }
+};
+
+const localMessage = (error: string | undefined, kind: string | undefined, country: string) => {
+  const code = country.trim().toUpperCase();
+  switch (error) {
+    case 'consent_required': return 'Consent is required before a local search.';
+    case 'invalid_location':
+      if (code === 'US') return 'That location was refused. Use a US ZIP such as 94612, or search by city.';
+      if (code === 'CA') return 'That postcode is not a valid CA postcode. Check the format or search by city.';
+      if (code === 'GB') return 'That postcode is not a valid GB postcode. Check the format or search by city.';
+      return 'Local search takes a city and a two-letter country. Postcodes are supported for US, CA and GB.';
+    case 'local_search_failed': return `Local search failed · ${word(kind ?? 'unknown')}`;
+    case 'operator_sign_in_required': return 'Research requires an operator token.';
+    case 'exploration_not_found': return 'That saved exploration was not found.';
+    case 'request_too_large': return 'The location request was too large.';
+    case 'invalid_arguments': return 'The location request carried an unexpected field.';
+    default: return 'The local search could not be completed.';
+  }
+};
+
 const MESSAGE: Record<string, string> = {
   synthetic_fixture_unavailable: 'This preview has no recorded fixture for that query.',
   personal_data_not_storable: 'A query that looks like an email address or phone number is refused, because the store keeps no personal data.',
@@ -134,6 +166,16 @@ export function ExplorePage() {
   const [research, setResearch] = useState<Research | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [busy, setBusy] = useState(false);
+  const [country, setCountry] = useState('US');
+  const [city, setCity] = useState('');
+  const [postcode, setPostcode] = useState('');
+  const [consent, setConsent] = useState(false);
+  const [localResult, setLocalResult] = useState<LocalResult | null>(null);
+  const [localNear, setLocalNear] = useState('');
+  const [localFailure, setLocalFailure] = useState('');
+  const [localBusy, setLocalBusy] = useState(false);
+  // Bumped whenever the plan changes, so a local response for an obsolete plan is dropped.
+  const planGeneration = useRef(0);
 
   async function call(path: string, body?: unknown) {
     const response = await fetch(path, body === undefined ? undefined : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -163,6 +205,8 @@ export function ExplorePage() {
     setPlan(saved.data);
     setQuery(saved.data.query);
     setFailure(null);
+    planGeneration.current += 1;
+    setLocalResult(null); setLocalNear(''); setLocalFailure(''); setLocalBusy(false);
     const leads = await call(`/api/explore/${id}/research`);
     if (leads.ok) setResearch(leads.data);
     else if (leads.status !== 404) setFailure({ source: 'research', status: leads.status, message: MESSAGE[leads.data.error] ?? 'The saved leads could not be read.' });
@@ -211,6 +255,8 @@ export function ExplorePage() {
         return;
       }
       setPlan(outcome.data); setResearch(null);
+      planGeneration.current += 1;
+      setLocalResult(null); setLocalNear(''); setLocalFailure(''); setConsent(false); setLocalBusy(false);
       window.history.pushState(null, '', `/explore/${outcome.data.exploration_id}`);
     });
   }
@@ -227,6 +273,31 @@ export function ExplorePage() {
         queries: outcome.data.queries, errors: outcome.data.errors,
       });
     });
+  }
+
+  // The location lives only in this component's state: not in the URL, not in storage, and gone
+  // when the page reloads. A repeat search runs again rather than replaying anything.
+  async function searchLocal() {
+    if (!plan) return;
+    const generation = planGeneration.current;
+    const near = [city.trim(), postcode.trim()].filter(Boolean).join(' ');
+    setLocalBusy(true); setLocalFailure('');
+    try {
+      const body: Record<string, unknown> = { country: country.trim().toUpperCase(), consent: true };
+      if (city.trim()) body.city = city.trim();
+      if (postcode.trim()) body.postcode = postcode.trim();
+      const outcome = await call(`/api/explore/${encodeURIComponent(plan.exploration_id)}/local-offers`, body);
+      // A different plan was created while this search ran: its leads belong to neither plan.
+      if (planGeneration.current !== generation) return;
+      if (outcome.ok) { setLocalResult(outcome.data); setLocalNear(`${near}, ${country.trim().toUpperCase()}`); return; }
+      setLocalResult(null); setLocalNear('');
+      setLocalFailure(localMessage(outcome.data.error, outcome.data.kind, country));
+    } catch {
+      if (planGeneration.current !== generation) return;
+      setLocalFailure('The local search could not be sent.');
+    } finally {
+      if (planGeneration.current === generation) setLocalBusy(false);
+    }
   }
 
   const statusWord = research ? { complete: 'Research complete', partial: 'Research partial', empty: 'Research empty' }[research.status] : '';
@@ -319,6 +390,41 @@ export function ExplorePage() {
             </ul>
           </details>
         </>}
+    </section>}
+
+    {plan && <section className="explore-local" aria-label="Local leads">
+      <div className="map-head"><div><p className="eyebrow">03 / Local leads</p><h2>Look near you, if you choose.</h2></div>{localResult?.synthetic && <p className="map-fixture">Synthetic leads · fixture search results</p>}</div>
+      <p className="map-caveat">Optional and explicit. Nothing is sent until you agree, and the place you type stays on this page: it is not in the URL, AnswerGraph does not store it, and it is not remembered after a reload. The search query goes to Exa, the outbound search provider. Prices come only from a snippet that states one exact amount, and a price is not a stock guarantee.</p>
+      <div className="local-form">
+        <label>Country<input value={country} maxLength={2} placeholder="US" onChange={event => { setCountry(event.target.value.toUpperCase()); setConsent(false); }} /></label>
+        <label>City<input value={city} onChange={event => { setCity(event.target.value); setConsent(false); }} /></label>
+        <label>Postcode<input value={postcode} onChange={event => { setPostcode(event.target.value); setConsent(false); }} /></label>
+      </div>
+      <p className="micro">{postcodeHelp(country)}</p>
+      <label className="local-consent"><input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} /> I agree to send this coarse location for one retailer search. AnswerGraph does not store it.</label>
+      <button type="button" disabled={localBusy || !operator || !consent || !(city.trim() || postcode.trim())} onClick={() => void searchLocal()}>Search local offers</button>
+      <p className="micro">Searches again if you repeat it, and reloading loses these leads. AnswerGraph does not store this location.</p>
+
+      {localFailure && <p className="explore-alert" role="alert">{localFailure}</p>}
+      {localResult && <div className="local-results">
+        <p className="research-status">Searched near {localNear} · {localResult.search_requests} search</p>
+        {localResult.status === 'empty'
+          ? <p className="local-empty" role="status">No local leads. The search ran and found nothing usable; this is not an error.</p>
+          : <ul className="local-leads">
+            {localResult.sources.map(lead => <li key={lead.source_id} data-testid="local-lead">
+              <span className="origin origin--unverified">unverified lead</span>
+              {lead.synthetic && <span className="origin origin--synthetic">synthetic</span>}
+              <strong>{lead.title}</strong>
+              <p>{lead.excerpt}</p>
+              <p className="lead-meta">Retailer lead · observed {lead.observed_at}</p>
+              <p className="local-price">{lead.price_cents == null || !lead.currency
+                ? 'Price not stated'
+                : new Intl.NumberFormat('en-US', { style: 'currency', currency: lead.currency, currencyDisplay: 'code' }).format(lead.price_cents / 100)}</p>
+              <a href={lead.url} target="_blank" rel="noreferrer">Open retailer · {host(lead.url)}</a>
+            </li>)}
+          </ul>}
+        <p className="micro">{localResult.note}</p>
+      </div>}
     </section>}
   </main>;
 }
