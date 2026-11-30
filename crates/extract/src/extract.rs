@@ -212,6 +212,17 @@ impl Extractor {
         let previous = store
             .content_processed(&document.stream(), &document.content_hash)
             .unwrap_or(false);
+        // An unchanged document pays for nothing, whatever its answer would have said; the store
+        // is written after it returns, so the caller's `known` pool stands in for its own links.
+        if previous {
+            outcome.result = "unchanged";
+            outcome.skipped = EXTRACTABLE
+                .iter()
+                .copied()
+                .map(|predicate| (predicate, SkipReason::Covered))
+                .collect();
+            return outcome;
+        }
         let pool = Pool::read(store, known);
         let mut gate = Gate {
             document: &document,
@@ -228,14 +239,8 @@ impl Extractor {
         for fact in structured_facts(&document.text) {
             gate.propose(fact.into());
         }
-        // A rerun pays only for the predicates an earlier run of this content has not placed.
-        let placed = match previous {
-            true => accepted_predicates(store, &document),
-            false => Vec::new(),
-        };
-        gate.presented.extend(placed.iter().copied());
         let gaps = gate.gaps(known);
-        outcome.skipped = gate.skipped(&gaps, known);
+        outcome.skipped = gate.skipped(&gaps);
         if gaps.is_empty() {
             outcome.result = "no_facts";
         }
@@ -297,40 +302,19 @@ impl Extractor {
                 .extend(gaps.iter().map(|gap| (*gap, SkipReason::Missing)));
         }
 
-        outcome.dropped = gate.dropped;
+        outcome.dropped = std::mem::take(&mut gate.dropped);
         if outcome.error.is_some() {
             return outcome;
         }
         if gate.accepted.is_empty() {
-            // A complete, honest answer with nothing to add is `no_facts`, not a failure; over
-            // content already extracted it is `unchanged`.
-            outcome.result = match previous {
-                true => "unchanged",
-                false => "no_facts",
-            };
-            return outcome;
-        }
-        // A rerun of the same content that adds nothing changed nothing: `unchanged`, not empty.
-        if previous
-            && gate
-                .accepted
-                .iter()
-                .all(|observation| observation.corroborates)
-        {
-            outcome.result = "unchanged";
-            return outcome;
-        }
-        // A rerun writes only what the previous run did not place; the rest was read already.
-        let accepted: Vec<Observation> = gate
-            .accepted
-            .iter()
-            .filter(|observation| !placed.contains(&observation.claim.predicate))
-            .cloned()
-            .collect();
-        if accepted.is_empty() {
+            // A complete, honest answer with nothing to add is `no_facts`, not a failure.
             outcome.result = "no_facts";
             return outcome;
         }
+        // Nothing from `store` may be read past this line: the write below takes its writer.
+        let accepted = std::mem::take(&mut gate.accepted);
+        drop(gate);
+        drop(pool);
         match document.write(store, &accepted) {
             Ok(written) => {
                 outcome.result = "observed";
@@ -362,6 +346,8 @@ struct Document {
     visible: String,
     /// The document's own subject line: the camera its spec table and rows are about.
     subjects: Vec<VariantId>,
+    /// That line's own words (`Synthetic Camera ZX-100`), for finding its sentences.
+    title: String,
 }
 
 impl Document {
@@ -385,6 +371,17 @@ impl Document {
                 .and_then(camera_name)
                 .into_iter()
                 .collect(),
+            title: visible
+                .lines()
+                .find(|line| camera_name(line).is_some())
+                .map(|line| {
+                    line.split(|character: char| !(character.is_ascii_alphanumeric() || character == ' ' || character == '-'))
+                        .next()
+                        .unwrap_or_default()
+                        .trim()
+                        .to_owned()
+                })
+                .unwrap_or_default(),
             visible,
             text,
         })
@@ -649,6 +646,7 @@ struct Gate<'a> {
     presented: Vec<Predicate>,
     /// The subset of `presented` whose structured read the gate rejected.
     rejected: Vec<Predicate>,
+
 }
 
 impl Gate<'_> {
@@ -659,19 +657,23 @@ impl Gate<'_> {
             .identity()
             .as_str()
             .to_owned();
-        if proposal.from == Origin::Structured {
-            self.presented.push(proposal.predicate);
-        }
         let checked = self.check(&proposal);
         let (subject, validated) = match checked {
             Ok(checked) => checked,
             Err(reason) => {
                 if proposal.from == Origin::Structured {
-                    self.reject_structured(proposal.predicate);
+                    // A row that names another camera is not this page's coverage: it is
+                    // reported by name, and the predicate stays a gap.
+                    if reason != DropReason::WrongSubject {
+                        self.reject_structured(proposal.predicate);
+                    }
                 }
                 return self.drop_claim(&identity, reason);
             }
         };
+        if proposal.from == Origin::Structured {
+            self.presented.push(proposal.predicate);
+        }
         if !self.subject_known(&subject) {
             return self.drop_claim(&identity, DropReason::Unassociated);
         }
@@ -754,14 +756,19 @@ impl Gate<'_> {
         if !self.document.subjects.is_empty() && !self.document.subjects.contains(&subject) {
             return Err(DropReason::WrongSubject);
         }
-        // A markup claim that states no words (a JSON-LD `true`) takes the document's own sentence.
+        // A markup claim that states no words (a JSON-LD `true`) takes the document's own sentence
+        // for it; when the page says nothing about it, the empty sentence fails the excerpt gate
+        // and names the predicate as rejected, never as missing.
         if fact.source_excerpt.trim().is_empty() {
-            fact.source_excerpt = sentence_with(
-                &self.document.visible,
-                fact.predicate,
-                &fact.value,
-                &subject,
-            );
+            fact.source_excerpt = match fact.predicate {
+                Predicate::WeatherSealed => self.structured_words(fact.predicate),
+                _ => sentence_with(
+                    &self.document.visible,
+                    fact.predicate,
+                    &fact.value,
+                    &subject,
+                ),
+            };
         }
         fact.validate().map_err(|error| fact_reason(&error))?;
         let validated = validate_excerpt(&fact, &self.document.visible)
@@ -776,7 +783,34 @@ impl Gate<'_> {
         self.dropped.push((identity.to_owned(), reason));
     }
 
+    /// The page's own words for a JSON-LD boolean: its sentence about the predicate's state that
+    /// also names the page's title, or none. The excerpt gate still judges the value, so a page
+    /// that never writes it is rejected rather than re-read from anywhere.
+    fn structured_words(&self, predicate: Predicate) -> String {
+        // The stored text, not the readable one: a hidden element carries no newlines, so only
+        // the stored text still has one sentence per line.
+        self.document
+            .text
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty() && !line.starts_with('<') && !line.starts_with('{'))
+            .find(|line| {
+                let lowered = line.to_lowercase();
+                // A line about the predicate's state, not a row or a member about its subject.
+                !lowered.contains('<')
+                    && label_words(predicate)
+                        .iter()
+                        .any(|word| lowered.contains(word))
+                    && lowered.contains(&self.document.title.to_lowercase())
+            })
+            .map(str::to_owned)
+            .unwrap_or_default()
+    }
+
     fn reject_structured(&mut self, predicate: Predicate) {
+        if !self.presented.contains(&predicate) {
+            self.presented.push(predicate);
+        }
         if !self.rejected.contains(&predicate) {
             self.rejected.push(predicate);
         }
@@ -799,18 +833,34 @@ impl Gate<'_> {
             .iter()
             .copied()
             .filter(|predicate| !self.presented.contains(predicate))
-            .filter(|predicate| !known.iter().any(|claim| claim.predicate == *predicate))
             .filter(|predicate| {
-                !self
-                    .pool
-                    .observations
+                !known
                     .iter()
+                    .filter(|claim| self.about(claim))
                     .any(|claim| claim.predicate == *predicate)
+                    && !self
+                        .pool
+                        .observations
+                        .iter()
+                        .filter(|claim| self.about(claim))
+                        .any(|claim| claim.predicate == *predicate)
             })
             .collect()
     }
 
-    fn skipped(&self, gaps: &[Predicate], known: &[Claim]) -> Vec<(Predicate, SkipReason)> {
+    /// A pooled fact answers for this document only when it is about the document's own camera:
+    /// another camera's weight is not this camera's coverage.
+    /// A pooled fact answers for this document when both name the same camera; a document whose
+    /// title names no camera gets no coverage from a pool that does.
+    fn about(&self, claim: &Claim) -> bool {
+        self.document
+            .subjects
+            .first()
+            .is_some_and(|subject| *subject == claim.subject_id)
+    }
+
+
+    fn skipped(&self, gaps: &[Predicate]) -> Vec<(Predicate, SkipReason)> {
         EXTRACTABLE
             .iter()
             .copied()
@@ -821,8 +871,9 @@ impl Gate<'_> {
                         true => SkipReason::Rejected,
                         false => SkipReason::Structured,
                     }
+                } else if gaps.contains(&predicate) {
+                    SkipReason::Missing
                 } else {
-                    let _ = known;
                     SkipReason::Covered
                 };
                 (predicate, reason)
@@ -919,6 +970,18 @@ fn unit_of(token: &str) -> Option<Unit> {
 /// the subject's model and state the value under one of the predicate's words. The excerpt
 /// validator still judges the scope, the subject and the *stated* kind of claim; this only finds
 /// where to look when the markup itself stated no words.
+/// Whether a lowered sentence names a model of the subject's family other than `model`.
+fn mentions_other_model(sentence: &str, model: &str) -> bool {
+    let Some((family, _)) = model.rsplit_once('-') else {
+        return false;
+    };
+    // Tokens split on punctuation, so `ZX-200` stays whole; the family needs a digit-led model.
+    sentence
+        .split(|character: char| !(character.is_ascii_alphanumeric() || character == '-'))
+        .filter(|token| token.starts_with(&format!("{family}-")))
+        .any(|token| token != model)
+}
+
 fn sentence_with(text: &str, predicate: Predicate, value: &Scalar, subject: &VariantId) -> String {
     let keywords = label_words(predicate);
     let words: Vec<&str> = subject.as_str().split('-').collect();
@@ -942,9 +1005,11 @@ fn sentence_with(text: &str, predicate: Predicate, value: &Scalar, subject: &Var
                 Scalar::Bool(_) => true,
                 Scalar::Text(text) => lowered.contains(&text.to_lowercase()),
             };
+            // A sentence that names another model of the same family is somebody else's.
             keywords.iter().any(|word| lowered.contains(word))
                 && states_value
                 && lowered.contains(&model)
+                && !mentions_other_model(&lowered, &model)
         })
         .map(str::to_owned)
         .unwrap_or_default()
@@ -987,37 +1052,3 @@ fn named(value: &Value) -> Option<bool> {
     )
 }
 
-/// The predicates a snapshot's earlier extractions already placed, read from the pool's own
-/// evidence links: a rerun does not rewrite what it has already recorded.
-fn accepted_predicates(store: &EventStore, document: &Document) -> Vec<Predicate> {
-    let events = store.read_all().unwrap_or_default();
-    let mut linked = Vec::new();
-    for event in events
-        .iter()
-        .filter(|event| event.event_type == "evidence_linked")
-    {
-        if event.payload["snapshot_id"] == json!(document.snapshot_id) {
-            linked.push(
-                event.payload["claim_id"]
-                    .as_str()
-                    .unwrap_or_default()
-                    .to_owned(),
-            );
-        }
-    }
-    events
-        .iter()
-        .filter(|event| event.event_type == "claim_observed")
-        .filter(|event| {
-            linked.contains(
-                &event.payload["claim_id"]
-                    .as_str()
-                    .unwrap_or_default()
-                    .to_owned(),
-            )
-        })
-        .filter_map(|event| {
-            serde_json::from_value::<Predicate>(event.payload["predicate"].clone()).ok()
-        })
-        .collect()
-}

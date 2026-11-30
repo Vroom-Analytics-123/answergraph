@@ -29,6 +29,12 @@ pub fn document(name: &str) -> &'static str {
     rest[..end].trim()
 }
 
+/// The fixture documents are fragments (no title line); the title names their subject in words.
+#[allow(dead_code)]
+pub fn titled(name: &str) -> String {
+    format!("Synthetic Camera ZX-100 — {name}\n\n{}", document(name))
+}
+
 /// The fixture's own text is written in `<th>`/`<td>` cells; readable text joins them with spaces.
 #[allow(dead_code)]
 pub fn snapshot(id: &str, url: &str, publisher: &str, origin: &str, text: &str) -> Value {
