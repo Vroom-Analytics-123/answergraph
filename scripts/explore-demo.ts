@@ -50,10 +50,13 @@ async function main() {
       const planRegion = page.getByRole('region', { name: 'Exploration plan' });
       const leads = page.getByRole('region', { name: 'Research leads' });
 
+      const enabled = page.getByText('Research enabled · synthetic test mode');
       const signIn = async () => {
+        // The operator cookie survives navigation, so the form is only shown on the first visit.
+        if (await enabled.isVisible()) return;
         await page.getByLabel('Research operator token').fill(TOKEN);
         await page.getByRole('button', { name: 'Enable research' }).click();
-        await page.getByText('Research enabled · synthetic test mode').waitFor();
+        await enabled.waitFor();
       };
       const enter = async (query: string) => {
         await page.goto(`${ORIGIN}/explore`);
@@ -61,8 +64,6 @@ async function main() {
         await signIn();
         await page.getByLabel('What product are you exploring?').fill(query);
         await page.getByRole('button', { name: 'Plan exploration' }).click();
-        await planRegion.waitFor();
-        await wait(1400);
       };
 
       // A query becomes a typed plan; criteria and candidates stay unverified.
@@ -99,6 +100,8 @@ async function main() {
 
       // A partial retrieval keeps the category leads and names the failed query.
       await enter(DYSON);
+      await planRegion.waitFor();
+      await wait(1400);
       await page.getByRole('button', { name: 'Research these leads' }).click();
       await leads.waitFor();
       await page.mouse.wheel(0, 620);
@@ -106,6 +109,8 @@ async function main() {
 
       // A total failure saves nothing and says so.
       await enter(ROBOT);
+      await planRegion.waitFor();
+      await wait(1400);
       await page.getByRole('button', { name: 'Research these leads' }).click();
       await leads.waitFor();
       await page.mouse.wheel(0, 520);
@@ -114,14 +119,19 @@ async function main() {
       // An unrecorded fake query is refused instead of invented.
       await enter('espresso machine under $500');
       await page.getByRole('alert').waitFor();
+      await wait(1600);
       await wait(2200);
 
       const video = page.video();
       await context.close();
       if (!video) throw new Error('Playwright did not record a video');
+      // The encoder flushes black frames after the page closes, so the clip ends one second early.
+      const source = await video.path();
+      const probe = spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=nw=1:nk=1', source], { encoding: 'utf8' });
+      const seconds = Math.max(1, Number(probe.stdout.trim()) - 2);
       const conversion = spawnSync(
         'ffmpeg',
-        ['-y', '-i', await video.path(), '-vf', 'fps=5,scale=880:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse=dither=bayer:bayer_scale=5', '-loop', '0', 'docs/demos/explore-ui.gif'],
+        ['-y', '-t', String(seconds), '-i', source, '-vf', 'fps=5,scale=880:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse=dither=bayer:bayer_scale=5', '-loop', '0', 'docs/demos/explore-ui.gif'],
         { encoding: 'utf8' },
       );
       if (conversion.status !== 0) throw new Error(conversion.stderr);
