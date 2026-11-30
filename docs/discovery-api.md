@@ -1,8 +1,10 @@
-# Discovery API: product exploration planning and research
+# Discovery API: product exploration planning, research and local offers
 
 `POST /api/explore/plan` turns a free-form shopping query into a saved exploration plan.
 `POST /api/explore/{id}/research` then runs two free web searches for a saved plan and persists
-the unverified leads. Neither stage retrieves accepted prices or offers, and neither uses location.
+the unverified leads. `POST /api/explore/{id}/local-offers` is a separate, explicit local search
+that uses a coarse city/postcode and is never stored. Planning and research retrieve no accepted
+prices or offers; every lead stays unverified.
 
 ## Contract
 
@@ -74,6 +76,83 @@ returns `502 {"error":"search_failed"}` and persists nothing.
 Research is one `exploration_sources_retrieved` event on the same `exploration:{id}` stream,
 written with an idempotency key derived from the exploration id. A repeat POST or a GET replays
 the stored view with `replayed: true` and `search_requests: 0`; it runs no further searches.
+
+## Local offers
+
+`POST /api/explore/{id}/local-offers` runs one free retailer search for a saved plan, only after
+the caller explicitly consents. The MCP tool `search_local_offers` calls the same code. There is
+no GET route: local search has no durable replay.
+
+```json
+{"city":"Oakland","postcode":"94612","country":"US","consent":true}
+```
+
+- `consent` must be `true`; otherwise `422 {"error":"consent_required"}`.
+- `country` is required and must be a two-letter ISO code (case-insensitive).
+- At least one of `city` or `postcode` is required. `city` is 2–64 letters, spaces, hyphens,
+  apostrophes or periods. Postcodes are country-specific: US ZIP (`94612`) or ZIP+4
+  (`94612-1234`), Canadian (`K1A 0B1`) and UK (`SW1A 1AA`) shapes. A postcode with an
+  unsupported country is refused, but the caller may still search with city only. Arbitrary text
+  is never treated as a validated postcode, so a numbered street address cannot travel in this
+  field. Invalid input is `422 {"error":"invalid_location"}`; unknown fields and malformed bodies
+  use the plan's `invalid_arguments`/`invalid_json`/`request_too_large` errors.
+- Both routes and the tool require the operator credential; a production snapshot without one
+  refuses them with `401 operator_sign_in_required`.
+- Unknown or unsaved exploration: `404 {"error":"exploration_not_found"}`.
+
+The request makes exactly one free search through the same fixed Exa endpoint as research, with
+the category label plus the sanitized location. It makes no model call, fetches no result URL and
+uses no location beyond that outbound query. Search failures return
+`502 {"error":"local_search_failed","kind":"..."}` with the same stable kinds as research
+(`rate_limited`, `timeout`, `malformed_response`, `http_status`, ...) and no provider text.
+
+Response:
+
+```json
+{
+  "exploration_id": "explore-...",
+  "status": "ok",
+  "synthetic": true,
+  "sources": [
+    {
+      "source_id": "src-...",
+      "kind": "retailer_lead",
+      "title": "...",
+      "url": "https://...",
+      "excerpt": "...",
+      "observed_at": "RFC3339 receipt time",
+      "unverified": true,
+      "synthetic": true,
+      "price_cents": 27999,
+      "currency": "USD"
+    }
+  ],
+  "limits": {"max_search_requests": 1, "max_source_leads": 5},
+  "search_requests": 1,
+  "note": "Local leads are unverified snippets ..."
+}
+```
+
+- At most five retailer leads, deduplicated by URL. `status` is `ok` or `empty`.
+- Every lead is an unverified snippet with its original URL, title, excerpt and receipt time.
+- `price_cents` and `currency` appear only when the title/excerpt carries exactly one explicit
+  currency marker (`US$`/`CA$`/`USD`/`CAD`/`£`/`€`) and one parseable amount with at most two
+  decimals. A bare `$` is ambiguous across USD/CAD/AUD and is omitted. Ranges (`$299-399`),
+  recurring payments (`USD 249/month`), a second price and unsupported formats omit the price
+  rather than guessing. Variants are not inferred, and no field claims stock, availability or a
+  current/confirmed price.
+- The response never echoes the location; the caller already has what it sent.
+
+### No durable local-search replay
+
+Local search appends no event, writes no model trace and logs no location or query. The location
+exists only in the request body, the one outbound search query and the transient response. Repeating
+the POST runs another free search; there is no stored result to replay. This is deliberate: a
+location is personal data and must not enter the append-only store.
+
+Fake mode uses a synthetic retailer transport through the real parser: two leads with explicit USD
+prices, one with an explicit US$ range (omitted), one with a recurring USD amount (omitted) and one
+with an explicit CAD price. Every lead is labeled `synthetic: true`; no request reaches Exa.
 
 ## Persistence and spend
 
