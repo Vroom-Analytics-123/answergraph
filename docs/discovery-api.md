@@ -90,10 +90,12 @@ no GET route: local search has no durable replay.
 - `consent` must be `true`; otherwise `422 {"error":"consent_required"}`.
 - `country` is required and must be a two-letter ISO code (case-insensitive).
 - At least one of `city` or `postcode` is required. `city` is 2–64 letters, spaces, hyphens,
-  apostrophes or periods; `postcode` is 2–12 ASCII alphanumerics, spaces or hyphens. Digits in a
-  city and GPS separators (`.`/`,`) in a postcode are refused, so a street address or coordinate
-  pair cannot be sent. Invalid input is `422 {"error":"invalid_location"}`; unknown fields and
-  malformed bodies use the plan's `invalid_arguments`/`invalid_json`/`request_too_large` errors.
+  apostrophes or periods. Postcodes are country-specific: US ZIP (`94612`) or ZIP+4
+  (`94612-1234`), Canadian (`K1A 0B1`) and UK (`SW1A 1AA`) shapes. A postcode with an
+  unsupported country is refused, but the caller may still search with city only. Arbitrary text
+  is never treated as a validated postcode, so a numbered street address cannot travel in this
+  field. Invalid input is `422 {"error":"invalid_location"}`; unknown fields and malformed bodies
+  use the plan's `invalid_arguments`/`invalid_json`/`request_too_large` errors.
 - Both routes and the tool require the operator credential; a production snapshot without one
   refuses them with `401 operator_sign_in_required`.
 - Unknown or unsaved exploration: `404 {"error":"exploration_not_found"}`.
@@ -133,10 +135,12 @@ Response:
 
 - At most five retailer leads, deduplicated by URL. `status` is `ok` or `empty`.
 - Every lead is an unverified snippet with its original URL, title, excerpt and receipt time.
-- `price_cents` and `currency` appear only when the title/excerpt carries exactly one currency
-  marker and one parseable amount. A range, a second price or an unsupported format omits the
-  price rather than guessing. Variants are not inferred, and no field claims stock, availability
-  or a current/confirmed price.
+- `price_cents` and `currency` appear only when the title/excerpt carries exactly one explicit
+  currency marker (`US$`/`CA$`/`USD`/`CAD`/`£`/`€`) and one parseable amount with at most two
+  decimals. A bare `$` is ambiguous across USD/CAD/AUD and is omitted. Ranges (`$299-399`),
+  recurring payments (`USD 249/month`), a second price and unsupported formats omit the price
+  rather than guessing. Variants are not inferred, and no field claims stock, availability or a
+  current/confirmed price.
 - The response never echoes the location; the caller already has what it sent.
 
 ### No durable local-search replay
@@ -146,9 +150,9 @@ exists only in the request body, the one outbound search query and the transient
 the POST runs another free search; there is no stored result to replay. This is deliberate: a
 location is personal data and must not enter the append-only store.
 
-Fake mode uses a synthetic retailer transport through the real parser: two leads with an
-unambiguous price, one with an ambiguous range and one with no price. Every lead is labeled
-`synthetic: true`; no request reaches Exa.
+Fake mode uses a synthetic retailer transport through the real parser: two leads with explicit USD
+prices, one with an explicit US$ range (omitted), one with a recurring USD amount (omitted) and one
+with an explicit CAD price. Every lead is labeled `synthetic: true`; no request reaches Exa.
 
 ## Persistence and spend
 

@@ -175,6 +175,10 @@ async fn local_search_requires_auth_consent_and_coarse_location() {
     for invalid in [
         json!({"city":CITY,"postcode":POSTCODE,"consent":true}),
         json!({"city":"123 Main Street","postcode":POSTCODE,"country":"US","consent":true}),
+        json!({"city":"Oakland","postcode":"1 Main St","country":"US","consent":true}),
+        json!({"city":"Oakland","postcode":"123 Main St","country":"US","consent":true}),
+        json!({"city":"Oakland","postcode":"SW1A 1AA","country":"US","consent":true}),
+        json!({"city":"Paris","postcode":"75001","country":"FR","consent":true}),
         json!({"city":CITY,"postcode":"37.8044,-122.2712","country":"US","consent":true}),
         json!({"postcode":POSTCODE,"country":"USA","consent":true}),
         json!({"city":CITY,"postcode":POSTCODE,"country":"US","consent":true,"gps":"37.8,-122.2"}),
@@ -215,6 +219,63 @@ async fn local_search_requires_auth_consent_and_coarse_location() {
 }
 
 #[tokio::test]
+async fn local_search_accepts_country_specific_postcodes_and_allows_city_only_elsewhere() {
+    let root = tempfile::tempdir().unwrap();
+    let app = application(root.path());
+    let created = plan(app.clone(), VACUUM).await;
+    let id = created["exploration_id"].as_str().unwrap();
+    let store = EventStore::open(root.path().join("guides.db")).unwrap();
+    let before = store.read_all().unwrap().len();
+
+    for (city, postcode, country) in [
+        ("Oakland", "94612", "US"),
+        ("Oakland", "94612-1234", "US"),
+        ("Ottawa", "K1A 0B1", "CA"),
+        ("London", "SW1A 1AA", "GB"),
+    ] {
+        let (status, body) = local(
+            app.clone(),
+            id,
+            json!({"city":city,"postcode":postcode,"country":country,"consent":true}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{country} {postcode}: {body}");
+        assert_eq!(body["status"], "ok");
+    }
+
+    let (status, body) = local(
+        app.clone(),
+        id,
+        json!({"city":"Paris","postcode":"75001","country":"FR","consent":true}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert_eq!(body["error"], "invalid_location");
+
+    let (status, body) = local(
+        app,
+        id,
+        json!({"city":"Paris","country":"FR","consent":true}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["status"], "ok");
+
+    let after = EventStore::open(root.path().join("guides.db"))
+        .unwrap()
+        .read_all()
+        .unwrap();
+    assert_eq!(after.len(), before, "local search appends no event");
+    let persisted = serde_json::to_string(&after).unwrap();
+    for location in ["94612-1234", "K1A 0B1", "SW1A 1AA", "Paris"] {
+        assert!(
+            !persisted.contains(location),
+            "{location} must never reach the append-only store"
+        );
+    }
+}
+
+#[tokio::test]
 async fn local_search_returns_bounded_unverified_retailer_leads_with_optional_prices() {
     let root = tempfile::tempdir().unwrap();
     let app = application(root.path());
@@ -232,18 +293,23 @@ async fn local_search_returns_bounded_unverified_retailer_leads_with_optional_pr
     assert_unverified_retailer_leads(&body);
 
     let sources = body["sources"].as_array().unwrap();
-    assert_eq!(sources.len(), 4, "{body}");
+    assert_eq!(sources.len(), 5, "{body}");
     assert_eq!(sources[0]["price_cents"], 27_999, "{body}");
     assert_eq!(sources[0]["currency"], "USD");
     assert_eq!(sources[1]["price_cents"], 32_900);
     assert_eq!(sources[1]["currency"], "USD");
     assert!(
         sources[2].get("price_cents").is_none(),
-        "an ambiguous range must not become a price: {body}"
+        "a range must not become a price: {body}"
     );
     assert!(
         sources[3].get("price_cents").is_none(),
-        "a snippet with no price must not invent one: {body}"
+        "a recurring payment must not become a product price: {body}"
+    );
+    assert_eq!(sources[4]["price_cents"], 27_900);
+    assert_eq!(
+        sources[4]["currency"], "CAD",
+        "an explicit CAD prefix must not become USD: {body}"
     );
 
     let rendered = body.to_string();

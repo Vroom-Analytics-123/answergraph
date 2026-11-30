@@ -40,7 +40,6 @@ const MAX_OUTPUT_TOKENS: u32 = 2048;
 const MAX_RESEARCH_BODY: usize = 1024;
 const MAX_LOCAL_BODY: usize = 1024;
 const MAX_LOCAL_CITY: usize = 64;
-const MAX_LOCAL_POSTCODE: usize = 12;
 const MAX_SEARCH_REQUESTS: usize = 2;
 const MAX_SOURCE_LEADS: usize = 5;
 const MAX_CATEGORY_LEADS: usize = 2;
@@ -1176,7 +1175,7 @@ fn local_input(args: &Value) -> std::result::Result<LocalInput, Failure> {
     };
     let postcode = match object.get("postcode") {
         None | Some(Value::Null) => None,
-        Some(Value::String(postcode)) => Some(coarse_postcode(postcode)?),
+        Some(Value::String(postcode)) => Some(coarse_postcode(&country, postcode)?),
         Some(_) => return Err(invalid_location()),
     };
     if city.is_none() && postcode.is_none() {
@@ -1202,20 +1201,87 @@ fn coarse_city(text: &str) -> std::result::Result<String, Failure> {
     }
 }
 
-fn coarse_postcode(text: &str) -> std::result::Result<String, Failure> {
-    let postcode = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    let valid = (2..=MAX_LOCAL_POSTCODE).contains(&postcode.len())
-        && postcode
-            .chars()
-            .any(|character| character.is_ascii_alphanumeric())
-        && postcode
-            .chars()
-            .all(|character| character.is_ascii_alphanumeric() || matches!(character, ' ' | '-'));
-    if valid {
-        Ok(postcode)
-    } else {
-        Err(invalid_location())
+/// A postcode is accepted only in a conservative, country-specific shape. Other countries may
+/// still search by city; arbitrary text is never treated as a validated postcode.
+fn coarse_postcode(country: &str, text: &str) -> std::result::Result<String, Failure> {
+    let raw = text
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_ascii_uppercase();
+    let compact = raw.replace(' ', "");
+    match country {
+        "US" if is_us_zip(&compact) => Ok(compact),
+        "CA" if is_ca_postcode(&compact) => Ok(format!("{} {}", &compact[..3], &compact[3..])),
+        "GB" if is_gb_postcode(&compact) => {
+            let split = compact.len() - 3;
+            Ok(format!("{} {}", &compact[..split], &compact[split..]))
+        }
+        _ => Err(invalid_location()),
     }
+}
+
+fn is_us_zip(code: &str) -> bool {
+    let digits = |text: &str| text.chars().all(|character| character.is_ascii_digit());
+    (code.len() == 5 && digits(code))
+        || (code.len() == 10
+            && code.as_bytes()[5] == b'-'
+            && digits(&code[..5])
+            && digits(&code[6..]))
+}
+
+fn is_ca_postcode(code: &str) -> bool {
+    let chars: Vec<char> = code.chars().collect();
+    if chars.len() != 6 {
+        return false;
+    }
+    const FIRST: &str = "ABCEGHJKLMNPRSTVXY";
+    const REST: &str = "ABCEGHJKLMNPRSTVWXYZ";
+    FIRST.contains(chars[0])
+        && chars[1].is_ascii_digit()
+        && REST.contains(chars[2])
+        && chars[3].is_ascii_digit()
+        && REST.contains(chars[4])
+        && chars[5].is_ascii_digit()
+}
+
+/// UK outward code: one or two letters, one or two digits, then an optional letter; inward code:
+/// one digit and two letters. `GIR 0AA` is the one special case.
+fn is_gb_postcode(code: &str) -> bool {
+    if code == "GIR0AA" {
+        return true;
+    }
+    let chars: Vec<char> = code.chars().collect();
+    if !(5..=7).contains(&chars.len()) {
+        return false;
+    }
+    let inward = chars.len() - 3;
+    if !chars[inward].is_ascii_digit()
+        || !chars[inward + 1].is_ascii_uppercase()
+        || !chars[inward + 2].is_ascii_uppercase()
+    {
+        return false;
+    }
+    let outward = &chars[..inward];
+    let mut index = 0;
+    while index < outward.len() && outward[index].is_ascii_uppercase() {
+        index += 1;
+    }
+    if !(1..=2).contains(&index) {
+        return false;
+    }
+    let mut digits = 0;
+    while index < outward.len() && outward[index].is_ascii_digit() {
+        index += 1;
+        digits += 1;
+    }
+    if !(1..=2).contains(&digits) {
+        return false;
+    }
+    if index < outward.len() && outward[index].is_ascii_uppercase() {
+        index += 1;
+    }
+    index == outward.len()
 }
 
 fn local_leads(results: &[SearchResult], synthetic: bool) -> Vec<Value> {
@@ -1260,9 +1326,103 @@ fn price_token(text: &str) -> &str {
     })
 }
 
-/// A price is kept only when the snippet carries exactly one currency marker and one parseable
-/// amount. A range, a second price or an unsupported format stays absent rather than guessed.
+/// A bare `$` is USD, CAD or AUD, so only an explicit US/CA/USD/CAD prefix resolves it.
+fn currency_prefix(before: &str) -> Option<&'static str> {
+    let upper = before.trim_end().to_ascii_uppercase();
+    for (suffix, currency) in [("CAD", "CAD"), ("CA", "CAD"), ("USD", "USD"), ("US", "USD")] {
+        let Some(start) = upper.len().checked_sub(suffix.len()) else {
+            continue;
+        };
+        if &upper[start..] == suffix {
+            let boundary = upper[..start].chars().next_back();
+            if boundary.is_none_or(|character| !character.is_ascii_alphabetic()) {
+                return Some(currency);
+            }
+        }
+    }
+    None
+}
+
+fn exact_cents(amount: &str) -> bool {
+    match amount.split_once('.') {
+        Some((_, fraction)) => {
+            !fraction.is_empty()
+                && fraction.len() <= 2
+                && fraction.chars().all(|character| character.is_ascii_digit())
+        }
+        None => true,
+    }
+}
+
+/// Ranges and recurring payments are not a product price, even when they contain a number.
+fn range_or_recurring(text: &str) -> bool {
+    let lower = text.to_ascii_lowercase();
+    const RECURRING: [&str; 15] = [
+        "/month",
+        "per month",
+        "monthly",
+        "/mo",
+        "per week",
+        "weekly",
+        "/year",
+        "per year",
+        "yearly",
+        "annual",
+        "daily",
+        "installment",
+        "instalment",
+        "financ",
+        "subscription",
+    ];
+    if RECURRING.iter().any(|word| lower.contains(word)) {
+        return true;
+    }
+    let chars: Vec<char> = text.chars().collect();
+    for (index, character) in chars.iter().enumerate() {
+        if !character.is_ascii_digit() {
+            continue;
+        }
+        let mut end = index + 1;
+        while end < chars.len() && (chars[end].is_ascii_digit() || matches!(chars[end], ',' | '.'))
+        {
+            end += 1;
+        }
+        let mut separator = end;
+        while separator < chars.len() && chars[separator].is_whitespace() {
+            separator += 1;
+        }
+        if separator < chars.len() && matches!(chars[separator], '-' | '–' | '—' | '/') {
+            let mut next = separator + 1;
+            while next < chars.len() && chars[next].is_whitespace() {
+                next += 1;
+            }
+            if next < chars.len() && chars[next].is_ascii_digit() {
+                return true;
+            }
+        }
+        if separator + 1 < chars.len()
+            && chars[separator].eq_ignore_ascii_case(&'t')
+            && chars[separator + 1].eq_ignore_ascii_case(&'o')
+        {
+            let mut next = separator + 2;
+            while next < chars.len() && chars[next].is_whitespace() {
+                next += 1;
+            }
+            if next < chars.len() && chars[next].is_ascii_digit() {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// A price is kept only when the snippet carries exactly one explicit currency marker and one
+/// parseable amount with at most two decimals. Ranges, recurring payments, bare dollars and
+/// unsupported formats stay absent rather than guessed.
 fn stated_price(text: &str) -> Option<Money> {
+    if range_or_recurring(text) {
+        return None;
+    }
     let symbols = text
         .chars()
         .filter(|character| matches!(character, '$' | '£' | '€'))
@@ -1284,9 +1444,9 @@ fn stated_price(text: &str) -> Option<Money> {
             .char_indices()
             .find(|(_, character)| matches!(character, '$' | '£' | '€'))?;
         let currency = match marker {
-            '$' => "USD",
             '£' => "GBP",
             '€' => "EUR",
+            '$' => currency_prefix(&text[..index])?,
             _ => return None,
         };
         let amount: String = text[index + marker.len_utf8()..]
@@ -1296,7 +1456,7 @@ fn stated_price(text: &str) -> Option<Money> {
                 character.is_ascii_digit() || matches!(*character, ',' | '.')
             })
             .collect();
-        if amount.is_empty() {
+        if amount.is_empty() || !exact_cents(&amount) {
             return None;
         }
         return Money::parse(&format!("{amount} {currency}")).ok();
@@ -1320,9 +1480,10 @@ fn stated_price(text: &str) -> Option<Money> {
             if amount.is_empty() {
                 continue;
             }
-            if let Ok(money) = Money::parse(&format!("{amount} {code}")) {
-                return Some(money);
+            if !exact_cents(amount) {
+                return None;
             }
+            return Money::parse(&format!("{amount} {code}")).ok();
         }
         return None;
     }
@@ -1410,22 +1571,27 @@ fn synthetic_local_records() -> String {
         (
             "Cordless vacuum at Example Electronics (synthetic fixture)",
             "https://retailer.example.com/cordless-vacuum",
-            "SYNTHETIC FIXTURE. Listed at $279.99; price and availability are unverified snippet leads, not confirmed stock.",
+            "SYNTHETIC FIXTURE. Listed at US$279.99; price and availability are unverified snippet leads, not confirmed stock.",
         ),
         (
             "Cordless vacuum at Example Home (synthetic fixture)",
             "https://shop.example.com/cordless-vacuum",
-            "SYNTHETIC FIXTURE. Listed at $329.00; not confirmed current or in stock.",
+            "SYNTHETIC FIXTURE. Listed at 329.00 USD; not confirmed current or in stock.",
         ),
         (
             "Cordless vacuum price range (synthetic fixture)",
             "https://offers.example.com/cordless-vacuum",
-            "SYNTHETIC FIXTURE. Seen between $299 and $399; ambiguous, so no price is asserted.",
+            "SYNTHETIC FIXTURE. Seen between US$299–399; a range, so no price is asserted.",
         ),
         (
-            "Cordless vacuum buying guide (synthetic fixture)",
-            "https://reviews.example.com/cordless-vacuum-guide",
-            "SYNTHETIC FIXTURE. No price is stated here.",
+            "Cordless vacuum monthly plan (synthetic fixture)",
+            "https://plans.example.com/cordless-vacuum",
+            "SYNTHETIC FIXTURE. Advertised at USD 249/month; a recurring payment is not a product price.",
+        ),
+        (
+            "Cordless vacuum at Example Canada (synthetic fixture)",
+            "https://ca.example.com/cordless-vacuum",
+            "SYNTHETIC FIXTURE. Listed at CAD$279; price and availability are unverified.",
         ),
     ]
     .iter()
@@ -1706,10 +1872,35 @@ mod tests {
         assert!(postcode_only.city.is_none());
         assert_eq!(postcode_only.postcode.as_deref(), Some("SW1A 1AA"));
 
+        for (city, postcode, country) in [
+            ("Oakland", "94612-1234", "US"),
+            ("Ottawa", "K1A 0B1", "CA"),
+            ("London", "SW1A 1AA", "GB"),
+        ] {
+            assert!(
+                local_input(&json!({
+                    "city":city, "postcode":postcode, "country":country, "consent":true
+                }))
+                .is_ok(),
+                "{country} {postcode}"
+            );
+        }
+        assert!(
+            local_input(&json!({
+                "city":"Paris", "country":"FR", "consent":true
+            }))
+            .is_ok(),
+            "an unsupported postal country may still use city only"
+        );
+
         for bad in [
             json!({"city":"Oakland","postcode":"94612","country":"US","consent":false}),
             json!({"city":"Oakland","postcode":"94612","country":"US"}),
             json!({"city":"123 Main Street","postcode":"94612","country":"US","consent":true}),
+            json!({"city":"Oakland","postcode":"1 Main St","country":"US","consent":true}),
+            json!({"city":"Oakland","postcode":"123 Main St","country":"US","consent":true}),
+            json!({"city":"Oakland","postcode":"SW1A 1AA","country":"US","consent":true}),
+            json!({"city":"Paris","postcode":"75001","country":"FR","consent":true}),
             json!({"city":"Oakland","postcode":"37.8044,-122.2712","country":"US","consent":true}),
             json!({"city":"Oakland","postcode":"94612","country":"USA","consent":true}),
             json!({"city":"Oakland","postcode":"94612","country":"US","consent":true,"gps":"37.8,-122.2"}),
@@ -1726,7 +1917,7 @@ mod tests {
             stated_price(text).map(|money| (money.amount, money.currency.as_str().to_owned()))
         };
         assert_eq!(
-            price("Listed at $279.99 today"),
+            price("Listed at US$279.99 today"),
             Some((279.99, "USD".into()))
         );
         assert_eq!(
@@ -1738,10 +1929,20 @@ mod tests {
             Some((249.0, "USD".into()))
         );
         assert_eq!(price("1,449 GBP"), Some((1449.0, "GBP".into())));
+        assert_eq!(price("CAD$279"), Some((279.0, "CAD".into())));
+        assert_eq!(price("CA$279.99"), Some((279.99, "CAD".into())));
+        assert_eq!(price("279.99 USD"), Some((279.99, "USD".into())));
         assert_eq!(
-            price("$279 at https://shop.example.com/USD"),
+            price("US$279 at https://shop.example.com/USD"),
             Some((279.0, "USD".into()))
         );
+        assert_eq!(price("$279.99"), None, "a bare dollar is USD/CAD/AUD");
+        assert_eq!(price("$299-399"), None);
+        assert_eq!(price("$299–399"), None);
+        assert_eq!(price("US$299–399"), None);
+        assert_eq!(price("299 to 399 USD"), None);
+        assert_eq!(price("USD 249/month"), None);
+        assert_eq!(price("279.999 USD"), None);
         assert_eq!(price("Seen between $299 and $399"), None);
         assert_eq!(price("was $499, now $399"), None);
         assert_eq!(price("€1.234,56"), None);
