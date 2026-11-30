@@ -248,7 +248,7 @@ export function checkRed(story: string) {
       return report;
     });
     for (const report of redReports) for (const test of report.tests) {
-      if (test.status === 'failed' && !manifest.cases.some((declared: any) => declared.suite === report.suite && declared.file === test.file && declared.name === test.name)) throw new Error(`Undeclared or unrelated failure at red: ${test.name}`);
+      if (test.status === 'failed' && !manifest.cases.some((declared: any) => declared.suite === report.suite && declared.file === test.file && (typeof declared.redName === 'string' ? declared.redName : declared.name) === test.name)) throw new Error(`Undeclared or unrelated failure at red: ${test.name}`);
     }
     for (const report of redReports) for (const diagnostic of report.diagnostics ?? []) {
       if (!manifest.cases.some((declared: any) => matchesDiagnostic(declared, diagnostic))) throw new Error(`Unrelated or undeclared compiler failure: ${diagnostic.message}`);
@@ -274,7 +274,10 @@ export function checkRed(story: string) {
       const redReport = redReports.find(report => report.suite === declared.suite);
       const redDiagnostics = redReport && redReport.exitCode !== 0 ? diagnosticsFor(declared, redReport) : [];
       if (redDiagnostics.some(diagnostic => matchesDiagnostic(declared, diagnostic))) continue;
-      const redCase = redReport?.tests.filter(matches);
+      // A renamed case is the same case: the manifest names it as it is at head and, when it was
+      // called something else at the red revision, says so explicitly.
+      const redName = typeof declared.redName === 'string' ? declared.redName : declared.name;
+      const redCase = redReport?.tests.filter(test => test.file === declared.file && test.name === redName);
       if (redCase?.length !== 1 || redCase[0].status !== 'failed') throw new Error(`Declared case did not fail at red: ${declared.name}`);
       const error = redCase[0].error ?? '';
       const expected = declared.failure;
