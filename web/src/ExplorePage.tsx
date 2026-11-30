@@ -174,6 +174,8 @@ export function ExplorePage() {
   const [localNear, setLocalNear] = useState('');
   const [localFailure, setLocalFailure] = useState('');
   const [localBusy, setLocalBusy] = useState(false);
+  // Bumped whenever the plan changes, so a local response for an obsolete plan is dropped.
+  const planGeneration = useRef(0);
 
   async function call(path: string, body?: unknown) {
     const response = await fetch(path, body === undefined ? undefined : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -203,7 +205,8 @@ export function ExplorePage() {
     setPlan(saved.data);
     setQuery(saved.data.query);
     setFailure(null);
-    setLocalResult(null); setLocalNear(''); setLocalFailure('');
+    planGeneration.current += 1;
+    setLocalResult(null); setLocalNear(''); setLocalFailure(''); setLocalBusy(false);
     const leads = await call(`/api/explore/${id}/research`);
     if (leads.ok) setResearch(leads.data);
     else if (leads.status !== 404) setFailure({ source: 'research', status: leads.status, message: MESSAGE[leads.data.error] ?? 'The saved leads could not be read.' });
@@ -252,7 +255,8 @@ export function ExplorePage() {
         return;
       }
       setPlan(outcome.data); setResearch(null);
-      setLocalResult(null); setLocalNear(''); setLocalFailure(''); setConsent(false);
+      planGeneration.current += 1;
+      setLocalResult(null); setLocalNear(''); setLocalFailure(''); setConsent(false); setLocalBusy(false);
       window.history.pushState(null, '', `/explore/${outcome.data.exploration_id}`);
     });
   }
@@ -275,6 +279,7 @@ export function ExplorePage() {
   // when the page reloads. A repeat search runs again rather than replaying anything.
   async function searchLocal() {
     if (!plan) return;
+    const generation = planGeneration.current;
     const near = [city.trim(), postcode.trim()].filter(Boolean).join(' ');
     setLocalBusy(true); setLocalFailure('');
     try {
@@ -282,12 +287,17 @@ export function ExplorePage() {
       if (city.trim()) body.city = city.trim();
       if (postcode.trim()) body.postcode = postcode.trim();
       const outcome = await call(`/api/explore/${encodeURIComponent(plan.exploration_id)}/local-offers`, body);
+      // A different plan was created while this search ran: its leads belong to neither plan.
+      if (planGeneration.current !== generation) return;
       if (outcome.ok) { setLocalResult(outcome.data); setLocalNear(`${near}, ${country.trim().toUpperCase()}`); return; }
       setLocalResult(null); setLocalNear('');
       setLocalFailure(localMessage(outcome.data.error, outcome.data.kind, country));
     } catch {
+      if (planGeneration.current !== generation) return;
       setLocalFailure('The local search could not be sent.');
-    } finally { setLocalBusy(false); }
+    } finally {
+      if (planGeneration.current === generation) setLocalBusy(false);
+    }
   }
 
   const statusWord = research ? { complete: 'Research complete', partial: 'Research partial', empty: 'Research empty' }[research.status] : '';
@@ -384,16 +394,16 @@ export function ExplorePage() {
 
     {plan && <section className="explore-local" aria-label="Local leads">
       <div className="map-head"><div><p className="eyebrow">03 / Local leads</p><h2>Look near you, if you choose.</h2></div>{localResult?.synthetic && <p className="map-fixture">Synthetic leads · fixture search results</p>}</div>
-      <p className="map-caveat">Optional and explicit. Nothing is sent until you agree, and the place you type stays on this page: it is not in the URL, not stored, and not remembered after a reload. Prices come only from a snippet that states one exact amount, and a price is not a stock guarantee.</p>
+      <p className="map-caveat">Optional and explicit. Nothing is sent until you agree, and the place you type stays on this page: it is not in the URL, AnswerGraph does not store it, and it is not remembered after a reload. The search query goes to Exa, the outbound search provider. Prices come only from a snippet that states one exact amount, and a price is not a stock guarantee.</p>
       <div className="local-form">
         <label>Country<input value={country} maxLength={2} placeholder="US" onChange={event => { setCountry(event.target.value.toUpperCase()); setConsent(false); }} /></label>
         <label>City<input value={city} onChange={event => { setCity(event.target.value); setConsent(false); }} /></label>
         <label>Postcode<input value={postcode} onChange={event => { setPostcode(event.target.value); setConsent(false); }} /></label>
       </div>
       <p className="micro">{postcodeHelp(country)}</p>
-      <label className="local-consent"><input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} /> I agree to send this coarse location for one retailer search. It is not stored.</label>
+      <label className="local-consent"><input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} /> I agree to send this coarse location for one retailer search. AnswerGraph does not store it.</label>
       <button type="button" disabled={localBusy || !operator || !consent || !(city.trim() || postcode.trim())} onClick={() => void searchLocal()}>Search local offers</button>
-      <p className="micro">Searches again if you repeat it, and reloading loses these leads. Nothing is stored.</p>
+      <p className="micro">Searches again if you repeat it, and reloading loses these leads. AnswerGraph does not store this location.</p>
 
       {localFailure && <p className="explore-alert" role="alert">{localFailure}</p>}
       {localResult && <div className="local-results">
