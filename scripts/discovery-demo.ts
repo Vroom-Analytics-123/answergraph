@@ -1,11 +1,11 @@
 /**
- * Records the functional discovery-planning demo against a real fake-mode Axum server.
+ * Records the functional discovery demos against a real fake-mode Axum server.
  *
  * It starts the server, performs the authenticated requests shown in the recording, renders the
- * actual responses (no invented output), and converts the slides to `docs/demos/discovery-api.gif`.
+ * actual responses (no invented output), and converts the slides to a GIF:
+ *   node scripts/discovery-demo.ts             -> docs/demos/discovery-api.gif
+ *   node scripts/discovery-demo.ts --research  -> docs/demos/discovery-research.gif
  * Fake mode serves only recorded synthetic fixtures and never calls Ember or the network.
- *
- * Usage: node scripts/discovery-demo.ts
  */
 import { chromium } from '@playwright/test';
 import { spawn, spawnSync } from 'node:child_process';
@@ -16,8 +16,10 @@ const PORT = 4317;
 const ORIGIN = `http://127.0.0.1:${PORT}`;
 const TOKEN = 'discovery-demo-operator';
 const DIRECTORY = '.artifacts/discovery';
+const RESEARCH = process.argv.includes('--research');
 const VACUUM = 'cordless vacuum for pet hair under $300';
 const NAMED = 'dyson v15 detect vs shark stratos cordless vacuum';
+const ROBOT = 'robot vacuum under $400 for pet hair';
 
 type Reply = { status: number; body: any };
 
@@ -62,7 +64,7 @@ footer{position:fixed;bottom:14px;left:40px;right:40px;font-size:11px;color:#596
 
 const shell = (title: string, kicker: string, body: string) => `<!doctype html><html lang="en"><meta charset="utf-8"><title>${escape(title)}</title>${STYLE}
 <body><header><span>AnswerGraph · discovery API</span><small>${escape(kicker)}</small></header>${body}
-<footer>Synthetic fake-mode demo · 0 Ember calls · $0.00 · no search requests · location never sent</footer></body></html>`;
+<footer>Synthetic fake-mode demo · 0 Ember calls · $0.00 · no paid searches · location never sent</footer></body></html>`;
 
 function criteriaTable(plan: any): string {
   const rows = plan.criteria
@@ -80,10 +82,180 @@ function criteriaTable(plan: any): string {
   return `<table><thead><tr><th>Criterion</th><th>Type</th><th>Value</th><th>Origin</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 
+async function planSlides() {
+  const anonymous = await request('POST', '/api/explore/plan', { query: VACUUM }, false);
+  const created = await request('POST', '/api/explore/plan', { query: VACUUM, idempotency_key: 'demo-vacuum' });
+  const replayed = await request('POST', '/api/explore/plan', { query: VACUUM, idempotency_key: 'demo-vacuum' });
+  const saved = await request('GET', `/api/explore/${created.body.exploration_id}`);
+  const trace = await request('GET', '/api/trace');
+  const named = await request('POST', '/api/explore/plan', { query: NAMED });
+  const unavailable = await request('POST', '/api/explore/plan', { query: 'gaming laptop under $1000' });
+  if (created.status !== 200 || replayed.status !== 200 || saved.status !== 200) {
+    throw new Error(`unexpected demo response: ${JSON.stringify({ created, replayed, saved })}`);
+  }
+
+  return [
+    {
+      title: 'Free-form query → a saved exploration plan',
+      kicker: 'POST /api/explore/plan · operator authorized',
+      body: `<h1>Free-form query → a saved exploration plan</h1>
+<p>One authenticated request turns a non-camera shopping query into a category, typed criteria, candidate products and bounded search queries. The plan is persisted and replayed without another model request.</p>
+<div class="row"><div><p class="label">Request</p><pre>${json({ query: VACUUM, idempotency_key: 'demo-vacuum' })}</pre></div>
+<div><p class="label">Result</p><pre>${json({ status: created.body.status, synthetic: created.body.synthetic, exploration_id: created.body.exploration_id, category: created.body.plan.category, products: created.body.plan.products.length, criteria: created.body.plan.criteria.length, search_queries: created.body.plan.search_queries.length })}</pre></div></div>
+<div class="note">No sources, prices or stock claims exist yet: <code>sources: []</code>, every product and criterion is <code>verified: false</code>, and local offers are <code>not_requested</code>.</div>`,
+    },
+    {
+      title: 'Writes and reads require the operator credential',
+      kicker: 'security gates',
+      body: `<h1>Writes and reads require the operator credential</h1>
+<div class="row"><div><p class="label">No token</p><pre>${json(anonymous)}</pre></div>
+<div><p class="label">Authorized</p><pre>${json({ status: created.status, exploration_id: created.body.exploration_id, synthetic: created.body.synthetic })}</pre></div></div>
+<div class="note">The same gate protects <code>GET /api/explore/{id}</code> and the MCP <code>plan_exploration</code> tool, because queries and later location are not automatically public. A production snapshot without a credential refuses both.</div>`,
+    },
+    {
+      title: 'Criteria are typed, scoped and explicitly unverified',
+      kicker: 'plan.criteria · plan.products',
+      body: `<h1>Criteria are typed, scoped and explicitly unverified</h1>
+${criteriaTable(created.body.plan)}
+<p class="label">Candidate products (not ranked results)</p>
+<table><thead><tr><th>Title</th><th>Kind</th><th>Why it is worth researching</th><th>Status</th></tr></thead><tbody>
+${created.body.plan.products.map((p: any) => `<tr><td>${escape(p.title)}</td><td>${escape(p.kind)}</td><td>${escape(p.reason)}</td><td><span class="pill">unverified</span></td></tr>`).join('')}
+</tbody></table>
+<div class="note"><span class="pill">query</span> means the shopper stated it. <span class="pill warn">suggested</span> means Ember proposed it. Suggestions are not verified specifications, and the plan contains no price or stock fields.</div>`,
+    },
+    {
+      title: 'Ember’s role, spend and hard limits are visible',
+      kicker: 'ember · limits',
+      body: `<h1>Ember’s role, spend and hard limits are visible</h1>
+<div class="row"><div><p class="label">ember</p><pre>${json(created.body.ember)}</pre></div>
+<div><p class="label">limits</p><pre>${json(created.body.limits)}</pre></div></div>
+<div class="note">Fake mode replaces the model with a recorded synthetic fixture, so <code>mode</code> is <code>synthetic</code> and this is not a live Ember result. The client allows one logical request; <code>network_attempts</code> reports actual attempts honestly if the existing client retries a timeout once. Search sources are a later, separate stage.</div>`,
+    },
+    {
+      title: 'Replay and persistence need no second model request',
+      kicker: 'idempotency · EventStore',
+      body: `<h1>Replay and persistence need no second model request</h1>
+<div class="row"><div><p class="label">Repeat the same request</p><pre>${json({ status: replayed.status, replayed: replayed.body.replayed, same_id: replayed.body.exploration_id === created.body.exploration_id, ember: replayed.body.ember })}</pre></div>
+<div><p class="label">Read the saved exploration</p><pre>${json({ status: saved.status, replayed: saved.body.replayed, same_plan: JSON.stringify(saved.body.plan) === JSON.stringify(created.body.plan), query: saved.body.query })}</pre></div></div>
+<p class="label">Operator trace after both requests</p><pre>${json({ model_calls: trace.body.calls.length, trace_ids: trace.body.calls.map((call: any) => call.trace_id) })}</pre>
+<div class="note">Concurrent identical requests are serialized: the loser replays the saved plan. A reused key with a different query returns <code>409 idempotency_conflict</code>.</div>`,
+    },
+    {
+      title: 'Named models work without inventing prices or stock',
+      kicker: 'POST /api/explore/plan · named models',
+      body: `<h1>Named models work without inventing prices or stock</h1>
+<p class="label">Request</p><pre>${json({ query: NAMED })}</pre>
+<p class="label">Candidate products</p>
+<table><thead><tr><th>Title</th><th>Kind</th><th>Status</th></tr></thead><tbody>
+${named.body.plan.products.map((p: any) => `<tr><td>${escape(p.title)}</td><td>${escape(p.kind)}</td><td><span class="pill">unverified</span></td></tr>`).join('')}
+</tbody></table>
+<p class="label">Criteria</p>
+<table><thead><tr><th>Criterion</th><th>Type</th><th>Origin</th><th>Status</th></tr></thead><tbody>
+${named.body.plan.criteria.map((c: any) => `<tr><td>${escape(c.label)}</td><td>${escape(c.kind)}</td><td><span class="pill ${c.origin === 'suggested' ? 'warn' : ''}">${escape(c.origin)}</span></td><td><span class="pill">unverified</span></td></tr>`).join('')}
+</tbody></table>
+<div class="note">The two named models become candidates to research. Their specifications and prices remain unknown until sourced retrieval validates exact excerpts.</div>`,
+    },
+    {
+      title: 'Unrecorded fake queries fail closed',
+      kicker: 'no invented plans',
+      body: `<h1>Unrecorded fake queries fail closed</h1>
+<p class="label">Request</p><pre>${json({ query: 'gaming laptop under $1000' })}</pre>
+<p class="label">Response</p><pre>${json(unavailable)}</pre>
+<div class="note">Fake mode never fabricates a plan for a query it has no recorded fixture for, and no model call is made. Live mode is gated separately by the existing Ember environment approvals and spend caps; no live call was made for this demo.</div>`,
+    },
+  ];
+}
+
+async function researchSlides() {
+  const created = await request('POST', '/api/explore/plan', { query: VACUUM, idempotency_key: 'demo-research' });
+  const id = created.body.exploration_id;
+  const anonymous = await request('POST', `/api/explore/${id}/research`, {}, false);
+  const first = await request('POST', `/api/explore/${id}/research`, {});
+  const replay = await request('POST', `/api/explore/${id}/research`, {});
+  const saved = await request('GET', `/api/explore/${id}/research`);
+  const trace = await request('GET', '/api/trace');
+  const named = await request('POST', '/api/explore/plan', { query: NAMED });
+  const partial = await request('POST', `/api/explore/${named.body.exploration_id}/research`, {});
+  const robot = await request('POST', '/api/explore/plan', { query: ROBOT });
+  const failed = await request('POST', `/api/explore/${robot.body.exploration_id}/research`, {});
+  const missing = await request('GET', `/api/explore/${robot.body.exploration_id}/research`);
+  if (created.status !== 200 || first.status !== 200 || replay.status !== 200 || saved.status !== 200) {
+    throw new Error(`unexpected research demo response: ${JSON.stringify({ created, first, replay, saved })}`);
+  }
+
+  const queryTable = (body: any) => `<table><thead><tr><th>Query</th><th>Kind</th><th>Outcome</th><th>Returned</th></tr></thead><tbody>
+${body.queries.map((query: any) => `<tr><td>${escape(query.query)}</td><td>${escape(query.kind)}</td><td><span class="pill ${query.outcome === 'ok' ? '' : 'bad'}">${escape(query.outcome)}</span></td><td>${query.returned}</td></tr>`).join('')}
+</tbody></table>`;
+  const leadTable = (body: any) => `<table><thead><tr><th>Kind</th><th>Lead</th><th>Receipt time</th><th>Status</th></tr></thead><tbody>
+${body.sources.map((source: any) => `<tr><td>${escape(source.kind)}</td><td><strong>${escape(source.title)}</strong><br><small>${escape(source.url.length > 74 ? `${source.url.slice(0, 71)}...` : source.url)}</small></td><td>${escape(source.observed_at)}</td><td><span class="pill">unverified</span></td></tr>`).join('')}
+</tbody></table>`;
+
+  return [
+    {
+      title: 'A saved plan becomes bounded web discovery',
+      kicker: 'POST /api/explore/{id}/research · operator authorized',
+      body: `<h1>A saved plan becomes bounded web discovery</h1>
+<div class="row"><div><p class="label">Request</p><pre>${json({ method: 'POST', path: `/api/explore/${id}/research`, body: {} })}</pre></div>
+<div><p class="label">Result</p><pre>${json({ status: first.body.status, synthetic: first.body.synthetic, research_version: first.body.research_version, search_requests: first.body.search_requests, source_leads: first.body.sources.length })}</pre></div></div>
+${queryTable(first.body)}
+<div class="note">Two free searches: one explicit category query for “${escape(created.body.plan.category.label)} Wikipedia” and one product-evidence query from the plan. No Ember call and no location are used.</div>`,
+    },
+    {
+      title: 'Research inherits the operator gate',
+      kicker: 'security',
+      body: `<h1>Research inherits the operator gate</h1>
+<div class="row"><div><p class="label">No token</p><pre>${json(anonymous)}</pre></div>
+<div><p class="label">Authorized</p><pre>${json({ status: first.status, exploration_id: first.body.exploration_id, research_status: first.body.status })}</pre></div></div>
+<div class="note">POST and GET research both require the operator credential, as does the MCP <code>research_exploration</code> tool. A production snapshot without a credential refuses them.</div>`,
+    },
+    {
+      title: 'Five leads, each explicitly unverified',
+      kicker: 'sources · unverified discovery snippets',
+      body: `<h1>Five leads, each explicitly unverified</h1>
+${leadTable(first.body)}
+<div class="note">Category leads are reserved first, then product leads fill the five-lead budget. Every lead carries its query, URL, receipt time and <code>unverified: true</code>. Nothing here is an accepted specification, price or stock guarantee.</div>`,
+    },
+    {
+      title: 'A lead is a snippet, not a verified fact',
+      kicker: 'excerpt · receipt time',
+      body: `<h1>A lead is a snippet, not a verified fact</h1>
+<p class="label">One category lead as returned</p><pre>${json(first.body.sources[0])}</pre>
+<p class="label">One product lead excerpt</p><pre>${json({ title: first.body.sources[2]?.title, excerpt: first.body.sources[2]?.excerpt, observed_at: first.body.sources[2]?.observed_at })}</pre>
+<div class="note"><code>observed_at</code> is when the search answered, not the page's own date. A snippet can suggest where to look; it cannot confirm a specification, price or availability.</div>`,
+    },
+    {
+      title: 'Replay persists the acquisition and spends nothing',
+      kicker: 'idempotent · no new searches',
+      body: `<h1>Replay persists the acquisition and spends nothing</h1>
+<div class="row"><div><p class="label">Repeat the same research</p><pre>${json({ status: replay.status, replayed: replay.body.replayed, search_requests: replay.body.search_requests, same_leads: JSON.stringify(replay.body.sources) === JSON.stringify(first.body.sources) })}</pre></div>
+<div><p class="label">Read the saved research</p><pre>${json({ status: saved.status, replayed: saved.body.replayed, search_requests: saved.body.search_requests, same_leads: JSON.stringify(saved.body.sources) === JSON.stringify(first.body.sources) })}</pre></div></div>
+<p class="label">Operator trace</p><pre>${json({ model_calls: trace.body.calls.length, trace_ids: trace.body.calls.map((call: any) => call.trace_id) })}</pre>
+<div class="note">The acquisition is stored once on the exploration stream. Replays and reads run no searches and no model calls; the trace still shows only the plan's single model request.</div>`,
+    },
+    {
+      title: 'Partial failure is visible, not hidden',
+      kicker: 'named-model plan · rate-limited product search',
+      body: `<h1>Partial failure is visible, not hidden</h1>
+${queryTable(partial.body)}
+${leadTable(partial.body)}
+<div class="note">Status is <code>${escape(partial.body.status)}</code>: the category query succeeded and the product query was rate limited. The failed query is listed with a stable error kind, and the successful category leads are still available and unverified.</div>`,
+    },
+    {
+      title: 'When every search fails, nothing is invented',
+      kicker: 'fail closed',
+      body: `<h1>When every search fails, nothing is invented</h1>
+<div class="row"><div><p class="label">Research response</p><pre>${json(failed)}</pre></div>
+<div><p class="label">Saved research afterwards</p><pre>${json({ status: missing.status, body: missing.body })}</pre></div></div>
+<div class="note">Both free searches were rate limited, so the endpoint returned <code>502 search_failed</code> and persisted nothing. No empty lead set pretends to be a successful acquisition.</div>`,
+    },
+  ];
+}
+
 async function main() {
   rmSync(DIRECTORY, { recursive: true, force: true });
   mkdirSync(DIRECTORY, { recursive: true });
   mkdirSync('docs/demos', { recursive: true });
+  const output = RESEARCH ? 'docs/demos/discovery-research.gif' : 'docs/demos/discovery-api.gif';
   const traceDb = `${DIRECTORY}/trace.db`;
   const server = spawn('cargo', ['run', '--locked', '-p', 'answergraph-api'], {
     env: {
@@ -97,88 +269,7 @@ async function main() {
   });
   try {
     await ready();
-    const anonymous = await request('POST', '/api/explore/plan', { query: VACUUM }, false);
-    const created = await request('POST', '/api/explore/plan', { query: VACUUM, idempotency_key: 'demo-vacuum' });
-    const replayed = await request('POST', '/api/explore/plan', { query: VACUUM, idempotency_key: 'demo-vacuum' });
-    const saved = await request('GET', `/api/explore/${created.body.exploration_id}`);
-    const trace = await request('GET', '/api/trace');
-    const named = await request('POST', '/api/explore/plan', { query: NAMED });
-    const unavailable = await request('POST', '/api/explore/plan', { query: 'gaming laptop under $1000' });
-    if (created.status !== 200 || replayed.status !== 200 || saved.status !== 200) {
-      throw new Error(`unexpected demo response: ${JSON.stringify({ created, replayed, saved })}`);
-    }
-
-    const slides = [
-      {
-        title: 'Free-form query → a saved exploration plan',
-        kicker: 'POST /api/explore/plan · operator authorized',
-        body: `<h1>Free-form query → a saved exploration plan</h1>
-<p>One authenticated request turns a non-camera shopping query into a category, typed criteria, candidate products and bounded search queries. The plan is persisted and replayed without another model request.</p>
-<div class="row"><div><p class="label">Request</p><pre>${json({ query: VACUUM, idempotency_key: 'demo-vacuum' })}</pre></div>
-<div><p class="label">Result</p><pre>${json({ status: created.body.status, synthetic: created.body.synthetic, exploration_id: created.body.exploration_id, category: created.body.plan.category, products: created.body.plan.products.length, criteria: created.body.plan.criteria.length, search_queries: created.body.plan.search_queries.length })}</pre></div></div>
-<div class="note">No sources, prices or stock claims exist yet: <code>sources: []</code>, every product and criterion is <code>verified: false</code>, and local offers are <code>not_requested</code>.</div>`,
-      },
-      {
-        title: 'Writes and reads require the operator credential',
-        kicker: 'security gates',
-        body: `<h1>Writes and reads require the operator credential</h1>
-<div class="row"><div><p class="label">No token</p><pre>${json(anonymous)}</pre></div>
-<div><p class="label">Authorized</p><pre>${json({ status: created.status, exploration_id: created.body.exploration_id, synthetic: created.body.synthetic })}</pre></div></div>
-<div class="note">The same gate protects <code>GET /api/explore/{id}</code> and the MCP <code>plan_exploration</code> tool, because queries and later location are not automatically public. A production snapshot without a credential refuses both.</div>`,
-      },
-      {
-        title: 'Criteria are typed, scoped and explicitly unverified',
-        kicker: 'plan.criteria · plan.products',
-        body: `<h1>Criteria are typed, scoped and explicitly unverified</h1>
-${criteriaTable(created.body.plan)}
-<p class="label">Candidate products (not ranked results)</p>
-<table><thead><tr><th>Title</th><th>Kind</th><th>Why it is worth researching</th><th>Status</th></tr></thead><tbody>
-${created.body.plan.products.map((p: any) => `<tr><td>${escape(p.title)}</td><td>${escape(p.kind)}</td><td>${escape(p.reason)}</td><td><span class="pill">unverified</span></td></tr>`).join('')}
-</tbody></table>
-<div class="note"><span class="pill">query</span> means the shopper stated it. <span class="pill warn">suggested</span> means Ember proposed it. Suggestions are not verified specifications, and the plan contains no price or stock fields.</div>`,
-      },
-      {
-        title: 'Ember’s role, spend and hard limits are visible',
-        kicker: 'ember · limits',
-        body: `<h1>Ember’s role, spend and hard limits are visible</h1>
-<div class="row"><div><p class="label">ember</p><pre>${json(created.body.ember)}</pre></div>
-<div><p class="label">limits</p><pre>${json(created.body.limits)}</pre></div></div>
-<div class="note">Fake mode replaces the model with a recorded synthetic fixture, so <code>mode</code> is <code>synthetic</code> and this is not a live Ember result. The client allows one logical request; <code>network_attempts</code> reports actual attempts honestly if the existing client retries a timeout once. Search sources are a later, separate stage.</div>`,
-      },
-      {
-        title: 'Replay and persistence need no second model request',
-        kicker: 'idempotency · EventStore',
-        body: `<h1>Replay and persistence need no second model request</h1>
-<div class="row"><div><p class="label">Repeat the same request</p><pre>${json({ status: replayed.status, replayed: replayed.body.replayed, same_id: replayed.body.exploration_id === created.body.exploration_id, ember: replayed.body.ember })}</pre></div>
-<div><p class="label">Read the saved exploration</p><pre>${json({ status: saved.status, replayed: saved.body.replayed, same_plan: JSON.stringify(saved.body.plan) === JSON.stringify(created.body.plan), query: saved.body.query })}</pre></div></div>
-<p class="label">Operator trace after both requests</p><pre>${json({ model_calls: trace.body.calls.length, trace_ids: trace.body.calls.map((call: any) => call.trace_id) })}</pre>
-<div class="note">Concurrent identical requests are serialized: the loser replays the saved plan. A reused key with a different query returns <code>409 idempotency_conflict</code>.</div>`,
-      },
-      {
-        title: 'Named models work without inventing prices or stock',
-        kicker: 'POST /api/explore/plan · named models',
-        body: `<h1>Named models work without inventing prices or stock</h1>
-<p class="label">Request</p><pre>${json({ query: NAMED })}</pre>
-<p class="label">Candidate products</p>
-<table><thead><tr><th>Title</th><th>Kind</th><th>Status</th></tr></thead><tbody>
-${named.body.plan.products.map((p: any) => `<tr><td>${escape(p.title)}</td><td>${escape(p.kind)}</td><td><span class="pill">unverified</span></td></tr>`).join('')}
-</tbody></table>
-<p class="label">Criteria</p>
-<table><thead><tr><th>Criterion</th><th>Type</th><th>Origin</th><th>Status</th></tr></thead><tbody>
-${named.body.plan.criteria.map((c: any) => `<tr><td>${escape(c.label)}</td><td>${escape(c.kind)}</td><td><span class="pill ${c.origin === 'suggested' ? 'warn' : ''}">${escape(c.origin)}</span></td><td><span class="pill">unverified</span></td></tr>`).join('')}
-</tbody></table>
-<div class="note">The two named models become candidates to research. Their specifications and prices remain unknown until sourced retrieval validates exact excerpts.</div>`,
-      },
-      {
-        title: 'Unrecorded fake queries fail closed',
-        kicker: 'no invented plans',
-        body: `<h1>Unrecorded fake queries fail closed</h1>
-<p class="label">Request</p><pre>${json({ query: 'gaming laptop under $1000' })}</pre>
-<p class="label">Response</p><pre>${json(unavailable)}</pre>
-<div class="note">Fake mode never fabricates a plan for a query it has no recorded fixture for, and no model call is made. Live mode is gated separately by the existing Ember environment approvals and spend caps; no live call was made for this demo.</div>`,
-      },
-    ];
-
+    const slides = RESEARCH ? await researchSlides() : await planSlides();
     const browser = await chromium.launch();
     try {
       const context = await browser.newContext({
@@ -196,11 +287,11 @@ ${named.body.plan.criteria.map((c: any) => `<tr><td>${escape(c.label)}</td><td>$
       if (!video) throw new Error('Playwright did not record a video');
       const conversion = spawnSync(
         'ffmpeg',
-        ['-y', '-i', await video.path(), '-vf', 'fps=5,scale=880:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse=dither=bayer:bayer_scale=5', '-loop', '0', 'docs/demos/discovery-api.gif'],
+        ['-y', '-i', await video.path(), '-vf', 'fps=5,scale=880:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse=dither=bayer:bayer_scale=5', '-loop', '0', output],
         { encoding: 'utf8' },
       );
       if (conversion.status !== 0) throw new Error(conversion.stderr);
-      console.log(`Recorded ${slides.length} slides from real fake-mode responses: docs/demos/discovery-api.gif`);
+      console.log(`Recorded ${slides.length} slides from real fake-mode responses: ${output}`);
     } finally {
       await browser.close();
     }
