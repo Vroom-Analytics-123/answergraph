@@ -5,6 +5,7 @@
  * actual responses (no invented output), and converts the slides to a GIF:
  *   node scripts/discovery-demo.ts             -> docs/demos/discovery-api.gif
  *   node scripts/discovery-demo.ts --research  -> docs/demos/discovery-research.gif
+ *   node scripts/discovery-demo.ts --local     -> docs/demos/discovery-local.gif
  * Fake mode serves only recorded synthetic fixtures and never calls Ember or the network.
  */
 import { chromium } from '@playwright/test';
@@ -17,9 +18,11 @@ const ORIGIN = `http://127.0.0.1:${PORT}`;
 const TOKEN = 'discovery-demo-operator';
 const DIRECTORY = '.amp/in/artifacts/discovery';
 const RESEARCH = process.argv.includes('--research');
+const LOCAL = process.argv.includes('--local');
 const VACUUM = 'cordless vacuum for pet hair under $300';
 const NAMED = 'dyson v15 detect vs shark stratos cordless vacuum';
 const ROBOT = 'robot vacuum under $400 for pet hair';
+const NO_SNIPPET = 'cordless vacuum with no usable snippets';
 
 type Reply = { status: number; body: any };
 
@@ -62,9 +65,13 @@ th{font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:#596962}
 footer{position:fixed;bottom:14px;left:40px;right:40px;font-size:11px;color:#596962;border-top:1px solid #d6dcd3;padding-top:8px}
 </style>`;
 
+const FOOTER = LOCAL
+  ? 'Synthetic fake-mode demo · 0 Ember calls · $0.00 · location sent only in the transient search query · nothing stored'
+  : 'Synthetic fake-mode demo · 0 Ember calls · $0.00 · no paid searches · location never sent';
+
 const shell = (title: string, kicker: string, body: string) => `<!doctype html><html lang="en"><meta charset="utf-8"><title>${escape(title)}</title>${STYLE}
 <body><header><span>AnswerGraph · discovery API</span><small>${escape(kicker)}</small></header>${body}
-<footer>Synthetic fake-mode demo · 0 Ember calls · $0.00 · no paid searches · location never sent</footer></body></html>`;
+<footer>${FOOTER}</footer></body></html>`;
 
 function criteriaTable(plan: any): string {
   const rows = plan.criteria
@@ -251,11 +258,108 @@ ${leadTable(partial.body)}
   ];
 }
 
+async function localSlides() {
+  const created = await request('POST', '/api/explore/plan', { query: VACUUM, idempotency_key: 'demo-local' });
+  const id = created.body.exploration_id;
+  const body = { city: 'Oakland', postcode: '94612', country: 'US', consent: true };
+  const first = await request('POST', `/api/explore/${id}/local-offers`, body);
+  const second = await request('POST', `/api/explore/${id}/local-offers`, body);
+  const read = await request('GET', `/api/explore/${id}/local-offers`);
+  const saved = await request('GET', `/api/explore/${id}`);
+  const trace = await request('GET', '/api/trace');
+  const consent = await request('POST', `/api/explore/${id}/local-offers`, { ...body, consent: false });
+  const street = await request('POST', `/api/explore/${id}/local-offers`, { ...body, city: '123 Main Street' });
+  const gps = await request('POST', `/api/explore/${id}/local-offers`, { ...body, postcode: '37.8044,-122.2712' });
+  const emptyPlan = await request('POST', '/api/explore/plan', { query: NO_SNIPPET });
+  const empty = await request('POST', `/api/explore/${emptyPlan.body.exploration_id}/local-offers`, body);
+  const robotPlan = await request('POST', '/api/explore/plan', { query: ROBOT });
+  const limited = await request('POST', `/api/explore/${robotPlan.body.exploration_id}/local-offers`, body);
+  if (
+    created.status !== 200 ||
+    first.status !== 200 ||
+    second.status !== 200 ||
+    read.status !== 405 ||
+    consent.status !== 422 ||
+    street.status !== 422 ||
+    gps.status !== 422 ||
+    empty.status !== 200 ||
+    limited.status !== 502
+  ) {
+    throw new Error(`unexpected local demo response: ${JSON.stringify({ created, first, second, read, consent, street, gps, empty, limited })}`);
+  }
+
+  const leadTable = (reply: any) => `<table><thead><tr><th>Retailer lead</th><th>URL</th><th>Price</th><th>Status</th></tr></thead><tbody>
+${reply.body.sources.map((source: any) => `<tr><td><strong>${escape(source.title)}</strong><br><small>${escape(source.excerpt.slice(0, 128))}${source.excerpt.length > 128 ? '...' : ''}</small></td><td>${escape(source.url.length > 46 ? `${source.url.slice(0, 43)}...` : source.url)}</td><td>${source.price_cents != null ? `${(source.price_cents / 100).toFixed(2)} ${escape(source.currency)}` : '<span class="pill warn">price omitted</span>'}</td><td><span class="pill">unverified</span></td></tr>`).join('')}
+</tbody></table>`;
+  const priceTable = (reply: any) => `<table><thead><tr><th>Retailer lead</th><th>price_cents</th><th>currency</th></tr></thead><tbody>
+${reply.body.sources.map((source: any) => `<tr><td>${escape(source.title)}</td><td>${source.price_cents ?? '<span class="pill warn">absent</span>'}</td><td>${source.currency ?? '—'}</td></tr>`).join('')}
+</tbody></table>`;
+  const sameUrls = JSON.stringify(second.body.sources.map((source: any) => source.url)) === JSON.stringify(first.body.sources.map((source: any) => source.url));
+  const freshReceipt = first.body.sources[0]?.observed_at !== second.body.sources[0]?.observed_at;
+
+  return [
+    {
+      title: 'An explicit local search: one free request',
+      kicker: 'POST /api/explore/{id}/local-offers · operator authorized',
+      body: `<h1>An explicit local search: one free request</h1>
+<div class="row"><div><p class="label">Request</p><pre>${json({ method: 'POST', path: `/api/explore/${id}/local-offers`, body })}</pre></div>
+<div><p class="label">Result</p><pre>${json({ status: first.body.status, synthetic: first.body.synthetic, search_requests: first.body.search_requests, source_leads: first.body.sources.length })}</pre></div></div>
+${leadTable(first)}
+<div class="note">One free search, no Ember call. The location appears only in this transient request and its outbound query; it is not echoed in the response and nothing is stored.</div>`,
+    },
+    {
+      title: 'Consent and coarse location are hard gates',
+      kicker: 'consent · city/postcode · country',
+      body: `<h1>Consent and coarse location are hard gates</h1>
+<div class="row"><div><p class="label">consent: false</p><pre>${json(consent)}</pre></div>
+<div><p class="label">street address in city</p><pre>${json(street)}</pre></div></div>
+<p class="label">GPS pair in postcode</p><pre>${json(gps)}</pre>
+<div class="note">The caller must opt in explicitly. A city may not contain digits and a postcode may not contain GPS separators, so a street address or coordinate pair is refused before any search. Country is a two-letter ISO code.</div>`,
+    },
+    {
+      title: 'A price appears only when the snippet is unambiguous',
+      kicker: 'price_cents · currency · never stock',
+      body: `<h1>A price appears only when the snippet is unambiguous</h1>
+${priceTable(first)}
+<div class="note">The first two snippets each state exactly one price, so they carry <code>price_cents</code> and <code>currency</code>. The range and the price-less guide omit the fields instead of guessing. Variants are not inferred, and no field claims stock, availability or a confirmed current price.</div>`,
+    },
+    {
+      title: 'Nothing is stored, traced or replayed',
+      kicker: 'no event · no trace row · no GET replay',
+      body: `<h1>Nothing is stored, traced or replayed</h1>
+<div class="row"><div><p class="label">Repeat the same POST</p><pre>${json({ status: second.status, search_requests: second.body.search_requests, same_urls: sameUrls, fresh_receipt_time: freshReceipt })}</pre></div>
+<div><p class="label">GET the same path</p><pre>${json({ status: read.status, body: read.body })}</pre></div></div>
+<div class="row"><div><p class="label">Saved plan afterwards</p><pre>${json({ local_offers: saved.body.local_offers })}</pre></div>
+<div><p class="label">Operator trace</p><pre>${json({ model_calls: trace.body.calls.length })}</pre></div></div>
+<div class="note">A repeat runs another free search rather than replaying a stored one. There is no GET route and no local event. The trace shows only the plan's model call; the local search writes no trace row and logs no location.</div>`,
+    },
+    {
+      title: 'No usable retailer snippet is an empty result',
+      kicker: 'empty · nothing invented',
+      body: `<h1>No usable retailer snippet is an empty result</h1>
+<p class="label">Result</p><pre>${json(empty.body)}</pre>
+<div class="note">The search succeeded but returned only unusable snippets, so <code>status</code> is <code>empty</code> with <code>sources: []</code>. No placeholder offer or price is invented.</div>`,
+    },
+    {
+      title: 'Rate limits are visible, not hidden',
+      kicker: '502 · stable error kind',
+      body: `<h1>Rate limits are visible, not hidden</h1>
+<div class="row"><div><p class="label">Result</p><pre>${json(limited)}</pre></div>
+<div><p class="label">What the caller gets</p><pre>${json({ status: limited.status, error: limited.body.error, kind: limited.body.kind, synthetic: limited.body.synthetic, search_requests: limited.body.search_requests })}</pre></div></div>
+<div class="note">The free search was rate limited, so the endpoint returns <code>502 local_search_failed</code> with a stable kind and no provider text. No lead, price or offer is fabricated to fill the gap.</div>`,
+    },
+  ];
+}
+
 async function main() {
   rmSync(DIRECTORY, { recursive: true, force: true });
   mkdirSync(DIRECTORY, { recursive: true });
   mkdirSync('docs/demos', { recursive: true });
-  const output = RESEARCH ? 'docs/demos/discovery-research.gif' : 'docs/demos/discovery-api.gif';
+  const output = RESEARCH
+    ? 'docs/demos/discovery-research.gif'
+    : LOCAL
+      ? 'docs/demos/discovery-local.gif'
+      : 'docs/demos/discovery-api.gif';
   const traceDb = `${DIRECTORY}/trace.db`;
   const server = spawn('cargo', ['run', '--locked', '-p', 'answergraph-api'], {
     env: {
@@ -269,7 +373,11 @@ async function main() {
   });
   try {
     await ready();
-    const slides = RESEARCH ? await researchSlides() : await planSlides();
+    const slides = RESEARCH
+      ? await researchSlides()
+      : LOCAL
+        ? await localSlides()
+        : await planSlides();
     const browser = await chromium.launch();
     try {
       const context = await browser.newContext({

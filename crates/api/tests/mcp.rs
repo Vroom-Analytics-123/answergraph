@@ -91,7 +91,7 @@ async fn stateless_handshake_tools_and_read_errors_do_not_use_network() {
     assert_eq!(rpc(&app, "ping", json!({})).await.1["result"], json!({}));
     let (_, tools) = rpc(&app, "tools/list", json!({})).await;
     let tools = tools["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 9);
+    assert_eq!(tools.len(), 10);
     for name in [
         "resolve_intent",
         "find_guides",
@@ -101,6 +101,7 @@ async fn stateless_handshake_tools_and_read_errors_do_not_use_network() {
         "build_guide",
         "plan_exploration",
         "research_exploration",
+        "search_local_offers",
         "propose_challenge",
     ] {
         assert!(tools.iter().any(|tool| tool["name"] == name));
