@@ -1,7 +1,7 @@
 services:
   answergraph:
-    command: corepack pnpm dev
+    command: corepack pnpm build && EMBER_MODE=fake ALLOW_LIVE_EMBER=0 cargo run --locked -p answergraph-api --example trace_fixture
     health: /
     portal:
       title: AnswerGraph
-      description: Story 1.1 scaffold. No guides, writes, or provider calls yet.
+      description: Synthetic shopper research demo with saved guides, evidence, correction evaluation and MCP. No paid calls. Demo operator token is e2e-fixture-operator-token.

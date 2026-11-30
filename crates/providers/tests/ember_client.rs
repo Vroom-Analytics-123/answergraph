@@ -50,6 +50,7 @@ enum Reply {
     SchemaViolation,
     Timeout,
     Unavailable,
+    BadRequest,
 }
 
 fn replies(outcomes: Vec<Reply>) -> Arc<Script> {
@@ -96,8 +97,29 @@ impl Transport for Script {
                 status: 503,
                 body: "service unavailable".to_owned(),
             }),
+            Reply::BadRequest => Err(TransportError::Http {
+                status: 400,
+                body: "invalid request".to_owned(),
+            }),
         }
     }
+}
+
+#[test]
+fn invalid_provider_requests_are_not_retried() {
+    let script = replies(vec![Reply::BadRequest, Reply::BadRequest]);
+    let dir = tempfile::tempdir().unwrap();
+    let client = EmberClient::new(
+        script.clone(),
+        Ledger::open(dir.path().join("trace.db")).unwrap(),
+        pricing(),
+        "fixture-key",
+    );
+    let outcome = client.send(&request("1.00", "bad-request"));
+    assert!(!outcome.ok);
+    assert_eq!(calls(&script), 1);
+    assert_eq!(outcome.error.as_deref(), Some("provider_rejected"));
+    assert!(!outcome.retried);
 }
 
 fn request<'a>(cap: &'a str, call_key: &'a str) -> Request<'a> {
@@ -244,9 +266,29 @@ fn malformed_json_is_retried_once_and_a_schema_violation_counts_as_malformed() {
             .collect::<Vec<_>>(),
         ["malformed", "malformed"]
     );
-    // One malformed answer is priced from its reported usage, with no paid retry:
+    // Both malformed answers are priced from reported usage, with no paid retries:
     // (1,000 input - 400 cached) x $0.10/M + 400 cached x $0.004/M + 50 output x $0.50/M.
-    assert_eq!(ledger.totals().spent().to_string(), "0.000087");
+    assert_eq!(ledger.totals().spent().to_string(), "0.000174");
+}
+
+#[test]
+fn schema_invalid_and_incomplete_answers_keep_reported_usage_without_publishing() {
+    let (_dir, path) = temp_trace();
+    let ledger = open(&path, 1_767_000_000);
+    let mut incomplete = success();
+    incomplete["status"] = json!("incomplete");
+    incomplete["incomplete_details"] = json!({"reason":"max_output_tokens"});
+    let script = replies(vec![Reply::SchemaViolation, Reply::Ok(incomplete)]);
+    for key in ["schema-usage", "incomplete-usage"] {
+        let outcome = client_at(&path, Arc::clone(&script)).send(&request("1.00", key));
+        assert!(!outcome.ok, "{outcome:?}");
+        assert_eq!(outcome.error.as_deref(), Some("malformed_output"));
+        assert!(outcome.output.is_none());
+    }
+    let rows = ledger.rows().unwrap();
+    assert!(rows.iter().all(|row| row.usage.is_some()));
+    assert_eq!(ledger.totals().spent().to_string(), "0.000174");
+    assert_eq!(ledger.totals().reserved().to_string(), "0.000000");
 }
 
 #[test]
