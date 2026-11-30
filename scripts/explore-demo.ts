@@ -66,9 +66,13 @@ async function main() {
         await page.getByRole('button', { name: 'Plan exploration' }).click();
       };
 
+      // The home page is still the camera flow; its header links into exploration.
+      await page.goto(`${ORIGIN}/`);
+      await wait(1800);
+      await page.getByRole('link', { name: 'Explore a product' }).click();
+      await wait(1200);
+
       // A query becomes a typed plan; criteria and candidates stay unverified.
-      await page.goto(`${ORIGIN}/explore`);
-      await wait(1400);
       await signIn();
       await wait(700);
       await page.getByLabel('What product are you exploring?').fill(CORDLESS);
@@ -125,13 +129,14 @@ async function main() {
       const video = page.video();
       await context.close();
       if (!video) throw new Error('Playwright did not record a video');
-      // The encoder flushes black frames after the page closes, so the clip ends one second early.
+      // The recording opens before first paint and flushes black frames after the page closes, so
+      // the clip is trimmed at both ends.
       const source = await video.path();
       const probe = spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=nw=1:nk=1', source], { encoding: 'utf8' });
-      const seconds = Math.max(1, Number(probe.stdout.trim()) - 2);
+      const seconds = Math.max(1, Number(probe.stdout.trim()) - 3);
       const conversion = spawnSync(
         'ffmpeg',
-        ['-y', '-t', String(seconds), '-i', source, '-vf', 'fps=5,scale=880:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse=dither=bayer:bayer_scale=5', '-loop', '0', 'docs/demos/explore-ui.gif'],
+        ['-y', '-ss', '1', '-t', String(seconds), '-i', source, '-vf', 'fps=5,scale=880:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse=dither=bayer:bayer_scale=5', '-loop', '0', 'docs/demos/explore-ui.gif'],
         { encoding: 'utf8' },
       );
       if (conversion.status !== 0) throw new Error(conversion.stderr);
