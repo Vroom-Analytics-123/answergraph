@@ -1,5 +1,6 @@
 //! Axum app: shared guide/research operations for the browser, REST and MCP.
 
+mod explore;
 mod mcp;
 mod research;
 mod shopper;
@@ -85,6 +86,8 @@ pub fn app(config: Config) -> Router {
         .route("/api/compare_products", post(research_request))
         .route("/api/build_guide", post(research_request))
         .route("/api/propose_challenge", post(research_request))
+        .route("/api/explore/plan", post(explore::plan_request))
+        .route("/api/explore/{id}", get(explore::read_request))
         .route("/api/research/status", get(research_status))
         .route("/mcp", post(mcp::handle))
         .route("/api/operator/sign-in", post(sign_in))

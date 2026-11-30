@@ -324,6 +324,14 @@ fn tools() -> Vec<Value> {
             true,
         ),
         tool(
+            "plan_exploration",
+            "Plan a product exploration from a free-form query, including a category, candidate products, typed criteria and search queries. Requires operator authorization and may use one paid model request. Criteria and products are unverified suggestions, not specifications, prices or stock. Location is not accepted here; local offers are a separate explicit action.",
+            json!({"query":{"type":"string","minLength":3,"maxLength":512},"idempotency_key":{"type":"string","minLength":1,"maxLength":128}}),
+            &["query"],
+            false,
+            true,
+        ),
+        tool(
             "propose_challenge",
             "Evaluate a sourced correction against expected_version. Requires operator authorization. Use numbers for weight, megapixels, IBIS stops and 4K FPS; strings for lens mount and sensor format; boolean for weather sealing. Only the guide camera's supported Wikipedia URL is accepted. Community-only numeric proposals leave the guide unchanged; compatibility/weather proposals require human review. Reuse idempotency_key only for retries of this proposal.",
             json!({"guide_id":string,"expected_version":version,"subject_id":string,"predicate":{"type":"string","enum":["weight","sensor_megapixels","ibis_stops","max_video_fps_4k","lens_mount","sensor_format","weather_sealed"]},"value":{"type":["number","string","boolean"]},"source_url":{"type":"string","format":"uri"},"idempotency_key":string,"explanation":{"type":"string"}}),
