@@ -96,9 +96,9 @@
       }
     }
   ],
-  "red": "f082461d06688bee6c3b217e96786f6e0832b9d6",
+  "red": "2cd2ccc7baab182d556b2be60754f19954b11c6b",
   "contract": {
-    "red": null,
+    "red": "2cd2ccc7baab182d556b2be60754f19954b11c6b",
     "cases": [
       "appends_claim_observed_and_evidence_linked_transactionally_without_overwriting_previous_observations",
       "an_extraction_into_a_shared_pool_finishes_and_writes_one_transactional_batch",
