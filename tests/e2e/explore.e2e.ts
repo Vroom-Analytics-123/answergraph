@@ -216,10 +216,22 @@ test('a read-only host offers no planning action and says so accurately', async 
     json: { authorized: false, mode: 'synthetic', writes_available: false, model: 'muse-ember-1.0', mcp_path: '/mcp' },
   }));
   await page.goto('/explore');
-  await expect(page.getByText(/Read-only snapshot/)).toContainText('disabled on this host');
+  // Without a token the server authorizes nothing, so exploration is unavailable, not read-only.
+  await expect(page.getByText(/Read-only snapshot/)).toContainText('unavailable on this host');
   await expect(page.getByRole('button', { name: 'Plan exploration' })).toHaveCount(0);
   await expect(page.getByLabel('What product are you exploring?')).toHaveCount(0);
   await expect(page.getByText(/Reading a saved exploration is public/)).toHaveCount(0);
+  await expect(page.getByText(/Open one with the operator token/)).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Browse saved camera guides' })).toHaveAttribute('href', '/');
+
+  // A saved id on a host with no token is unavailable; it must not ask for a sign-in that cannot work.
+  await page.goto('/explore/explore-any');
+  await expect(page.getByRole('alert')).toContainText('unavailable on this host');
+  await expect(page.getByText(/Sign in to read/)).toHaveCount(0);
+  await expect(page.getByLabel('Research operator token')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Plan exploration' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Exploration plan' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Research leads' })).toHaveCount(0);
 });
 
 test('the plan shows the recorded Ember call instead of implying it was free', async ({ page }) => {
