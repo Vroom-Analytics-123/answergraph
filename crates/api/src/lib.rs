@@ -102,6 +102,7 @@ pub fn app(config: Config) -> Router {
         .route("/trace", get(trace_page))
         .route("/explore", get(trace_page))
         .route("/explore/{id}", get(trace_page))
+        .route("/cameras", get(trace_page))
         .route("/g/{id}", get(guide_page))
         .route("/g/{id}/v/{version}", get(guide_page))
         .fallback_service(ServeDir::new(config.web))
