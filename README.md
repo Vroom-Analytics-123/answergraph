@@ -16,7 +16,7 @@ AnswerGraph is not a crawler or a general search engine. A guide starts from a f
 
 - **Ember's job.** `muse-ember-1.0` does two things: proposes numeric facts from supplied source text (`build_guide`) and assesses whether a source excerpt supports a proposed correction (`propose_challenge`). Rust validates every value, unit, scope and excerpt, ranks deterministically and applies policy. Ember does not choose products, write the guide's prose or publish anything.
 - **No other AI at runtime.** There is no fallback model, embedding service or second provider. Scripted fake transports in tests are fixtures, not a model. Coding assistants and MCP clients such as Claude or ChatGPT bring their own models and spend; the app does not call them.
-- **Sources, not crawling.** Retrieval fetches exactly three approved English Wikipedia articles by fixed URL, with redirects refused and provenance kept. A separate discovery stage can run bounded web searches for unverified product leads, but it never fetches a result URL and no snippet becomes a guide fact. `find_guides` searches guides already saved in the store, not the web.
+- **Sources, not crawling.** Retrieval fetches exactly three approved English Wikipedia articles by fixed URL, with redirects refused and provenance kept. A separate discovery stage can run bounded web searches for unverified product leads, but it never fetches a result URL and no snippet becomes a guide fact. An explicit local search accepts only a consented coarse city/postcode, never a street address or GPS, and stores nothing. `find_guides` searches guides already saved in the store, not the web.
 
 The [guide walkthrough](docs/how-guides-work.md) follows one recorded example end to end, including what stays unknown.
 

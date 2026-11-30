@@ -92,6 +92,10 @@ pub fn app(config: Config) -> Router {
             "/api/explore/{id}/research",
             get(explore::research_read_request).post(explore::research_request),
         )
+        .route(
+            "/api/explore/{id}/local-offers",
+            post(explore::local_offers_request),
+        )
         .route("/api/research/status", get(research_status))
         .route("/mcp", post(mcp::handle))
         .route("/api/operator/sign-in", post(sign_in))

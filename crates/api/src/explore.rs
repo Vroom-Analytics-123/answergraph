@@ -4,6 +4,7 @@
 //! retrieved sources arrive in the research stage and are stored separately. Fake mode serves only
 //! recorded synthetic fixtures and says so in every response.
 
+use answergraph_core::normalize::Money;
 use answergraph_core::vocabulary::Timestamp;
 use answergraph_core::{AppendError, EventStore, NewEvent, hash_json};
 use answergraph_providers::ember_client::{Approval, EmberClient, HttpTransport, MODEL, Request};
@@ -37,6 +38,8 @@ const MAX_NOTES: usize = 8;
 const MAX_OUTPUT_TOKENS: u32 = 2048;
 /// A research request carries no fields; anything larger than this is not a valid request.
 const MAX_RESEARCH_BODY: usize = 1024;
+const MAX_LOCAL_BODY: usize = 1024;
+const MAX_LOCAL_CITY: usize = 64;
 const MAX_SEARCH_REQUESTS: usize = 2;
 const MAX_SOURCE_LEADS: usize = 5;
 const MAX_CATEGORY_LEADS: usize = 2;
@@ -946,6 +949,16 @@ fn search_error(error: &SearchError) -> (&'static str, Option<String>) {
     }
 }
 
+/// A lead needs a non-blank title and excerpt and no contact details. The store enforces the same
+/// rules, so filtering here prevents a whole acquisition from failing after searches were spent.
+fn storable(result: &SearchResult) -> bool {
+    !result.title.trim().is_empty()
+        && !result.text.trim().is_empty()
+        && ![&result.title, &result.url, &result.text]
+            .iter()
+            .any(|text| answergraph_core::carries_personal_data(&json!(text)))
+}
+
 /// Category leads are reserved first (at most two), then product leads fill the five-lead budget.
 /// URLs are deduplicated so the same page is never shown twice.
 fn select_leads(groups: &[(&str, String, Vec<SearchResult>)], synthetic: bool) -> Vec<Value> {
@@ -963,16 +976,7 @@ fn select_leads(groups: &[(&str, String, Vec<SearchResult>)], synthetic: bool) -
                 if taken == limit || leads.len() == MAX_SOURCE_LEADS {
                     break;
                 }
-                // A lead needs a title and an excerpt to survive the event schema; never invent
-                // either. The store also refuses personal data, so skip contact details here
-                // rather than failing the whole acquisition after the searches were spent.
-                if result.title.trim().is_empty()
-                    || result.text.trim().is_empty()
-                    || [&result.title, &result.url, &result.text]
-                        .iter()
-                        .any(|text| answergraph_core::carries_personal_data(&json!(text)))
-                    || !seen.insert(result.url.clone())
-                {
+                if !storable(result) || !seen.insert(result.url.clone()) {
                     continue;
                 }
                 leads.push(lead(group, query, result, synthetic));
@@ -1032,6 +1036,465 @@ fn viewed_research(view: &Value, replayed: bool) -> Value {
         }
     }
     view
+}
+
+/// One explicit, consented local search for a saved plan. Nothing from this request is stored.
+pub(super) async fn local_offers_request(
+    State(state): State<Arc<super::Operator>>,
+    Path(id): Path<String>,
+    request: HttpRequest,
+) -> Response {
+    let authorized = state.authorized(&request, bearer(&request));
+    let bytes = match axum::body::to_bytes(request.into_body(), MAX_LOCAL_BODY).await {
+        Ok(bytes) => bytes,
+        Err(_) => {
+            return failure(StatusCode::PAYLOAD_TOO_LARGE, "request_too_large").into_response();
+        }
+    };
+    let args = if bytes.is_empty() {
+        json!({})
+    } else {
+        match serde_json::from_slice(&bytes) {
+            Ok(args) => args,
+            Err(_) => return failure(StatusCode::BAD_REQUEST, "invalid_json").into_response(),
+        }
+    };
+    match local_offers(state, &id, args, authorized).await {
+        Ok(value) => Json(value).into_response(),
+        Err(error) => error.into_response(),
+    }
+}
+
+/// Local discovery is a transient, explicitly consented action: one free search, no model call,
+/// no append and no replay. The location lives only in this request's outbound query and response.
+pub(super) async fn local_offers(
+    state: Arc<super::Operator>,
+    id: &str,
+    args: Value,
+    authorized: bool,
+) -> Result<Value> {
+    if !authorized {
+        return Err(failure(
+            StatusCode::UNAUTHORIZED,
+            "operator_sign_in_required",
+        ));
+    }
+    let input = local_input(&args)?;
+    let Some(plan) = stored(&state.store, id)? else {
+        return Err(failure(StatusCode::NOT_FOUND, "exploration_not_found"));
+    };
+    let category = plan["plan"]["category"]["label"]
+        .as_str()
+        .ok_or_else(|| internal("the saved plan has no category label"))?;
+    let mut parts = vec![category.to_owned(), "local offers price".to_owned()];
+    if let Some(city) = &input.city {
+        parts.push(city.clone());
+    }
+    if let Some(postcode) = &input.postcode {
+        parts.push(postcode.clone());
+    }
+    parts.push(input.country.clone());
+    parts.push("retailer".to_owned());
+    let query = bound_query(&parts.join(" "));
+
+    let results = match search(&state, &query).await {
+        Ok(results) => results,
+        Err(error) => {
+            let (kind, detail) = search_error(&error);
+            return Err((
+                StatusCode::BAD_GATEWAY,
+                Json(json!({
+                    "error": "local_search_failed",
+                    "kind": kind,
+                    "detail": detail,
+                    "synthetic": state.mode.is_fake(),
+                    "search_requests": 1,
+                })),
+            ));
+        }
+    };
+    let sources = local_leads(&results, state.mode.is_fake());
+    Ok(json!({
+        "exploration_id": id,
+        "status": if sources.is_empty() { "empty" } else { "ok" },
+        "synthetic": state.mode.is_fake(),
+        "sources": sources,
+        "limits": {
+            "max_search_requests": 1,
+            "max_source_leads": MAX_SOURCE_LEADS,
+        },
+        "search_requests": 1,
+        "note": "Local leads are unverified snippets with a receipt time. A stated price is not confirmed current or in stock, and no snippet confirms availability. Nothing from this search is stored.",
+    }))
+}
+
+struct LocalInput {
+    city: Option<String>,
+    postcode: Option<String>,
+    country: String,
+}
+
+fn invalid_location() -> Failure {
+    failure(StatusCode::UNPROCESSABLE_ENTITY, "invalid_location")
+}
+
+/// Accept only coarse city/postcode and an ISO alpha-2 country. A street address or GPS pair
+/// carries digits or separators this refuses, so it never reaches the search.
+fn local_input(args: &Value) -> std::result::Result<LocalInput, Failure> {
+    let Some(object) = args.as_object() else {
+        return Err(invalid());
+    };
+    if !object
+        .keys()
+        .all(|key| matches!(key.as_str(), "city" | "postcode" | "country" | "consent"))
+    {
+        return Err(invalid());
+    }
+    if object.get("consent") != Some(&Value::Bool(true)) {
+        return Err(failure(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "consent_required",
+        ));
+    }
+    let country = object
+        .get("country")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|country| {
+            country.len() == 2
+                && country
+                    .chars()
+                    .all(|character| character.is_ascii_alphabetic())
+        })
+        .map(str::to_ascii_uppercase)
+        .ok_or_else(invalid_location)?;
+    let city = match object.get("city") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(city)) => Some(coarse_city(city)?),
+        Some(_) => return Err(invalid_location()),
+    };
+    let postcode = match object.get("postcode") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(postcode)) => Some(coarse_postcode(&country, postcode)?),
+        Some(_) => return Err(invalid_location()),
+    };
+    if city.is_none() && postcode.is_none() {
+        return Err(invalid_location());
+    }
+    Ok(LocalInput {
+        city,
+        postcode,
+        country,
+    })
+}
+
+fn coarse_city(text: &str) -> std::result::Result<String, Failure> {
+    let city = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let valid = (2..=MAX_LOCAL_CITY).contains(&city.chars().count())
+        && city.chars().all(|character| {
+            character.is_alphabetic() || matches!(character, ' ' | '-' | '\'' | '.')
+        });
+    if valid {
+        Ok(city)
+    } else {
+        Err(invalid_location())
+    }
+}
+
+/// A postcode is accepted only in a conservative, country-specific shape. Other countries may
+/// still search by city; arbitrary text is never treated as a validated postcode.
+fn coarse_postcode(country: &str, text: &str) -> std::result::Result<String, Failure> {
+    let raw = text
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_ascii_uppercase();
+    let compact = raw.replace(' ', "");
+    match country {
+        "US" if is_us_zip(&compact) => Ok(compact),
+        "CA" if is_ca_postcode(&compact) => Ok(format!("{} {}", &compact[..3], &compact[3..])),
+        "GB" if is_gb_postcode(&compact) => {
+            let split = compact.len() - 3;
+            Ok(format!("{} {}", &compact[..split], &compact[split..]))
+        }
+        _ => Err(invalid_location()),
+    }
+}
+
+fn is_us_zip(code: &str) -> bool {
+    let chars: Vec<char> = code.chars().collect();
+    if chars.len() == 5 {
+        return chars.iter().all(|character| character.is_ascii_digit());
+    }
+    chars.len() == 10
+        && chars[5] == '-'
+        && chars[..5]
+            .iter()
+            .all(|character| character.is_ascii_digit())
+        && chars[6..]
+            .iter()
+            .all(|character| character.is_ascii_digit())
+}
+
+fn is_ca_postcode(code: &str) -> bool {
+    let chars: Vec<char> = code.chars().collect();
+    if chars.len() != 6 {
+        return false;
+    }
+    const FIRST: &str = "ABCEGHJKLMNPRSTVXY";
+    const REST: &str = "ABCEGHJKLMNPRSTVWXYZ";
+    FIRST.contains(chars[0])
+        && chars[1].is_ascii_digit()
+        && REST.contains(chars[2])
+        && chars[3].is_ascii_digit()
+        && REST.contains(chars[4])
+        && chars[5].is_ascii_digit()
+}
+
+/// UK outward code: one or two letters, one or two digits, then an optional letter; inward code:
+/// one digit and two letters. `GIR 0AA` is the one special case.
+fn is_gb_postcode(code: &str) -> bool {
+    if code == "GIR0AA" {
+        return true;
+    }
+    let chars: Vec<char> = code.chars().collect();
+    if !(5..=7).contains(&chars.len()) {
+        return false;
+    }
+    let inward = chars.len() - 3;
+    if !chars[inward].is_ascii_digit()
+        || !chars[inward + 1].is_ascii_uppercase()
+        || !chars[inward + 2].is_ascii_uppercase()
+    {
+        return false;
+    }
+    let outward = &chars[..inward];
+    let mut index = 0;
+    while index < outward.len() && outward[index].is_ascii_uppercase() {
+        index += 1;
+    }
+    if !(1..=2).contains(&index) {
+        return false;
+    }
+    let mut digits = 0;
+    while index < outward.len() && outward[index].is_ascii_digit() {
+        index += 1;
+        digits += 1;
+    }
+    if !(1..=2).contains(&digits) {
+        return false;
+    }
+    if index < outward.len() && outward[index].is_ascii_uppercase() {
+        index += 1;
+    }
+    index == outward.len()
+}
+
+fn local_leads(results: &[SearchResult], synthetic: bool) -> Vec<Value> {
+    let mut seen = HashSet::new();
+    let mut leads = vec![];
+    for result in results {
+        if leads.len() == MAX_SOURCE_LEADS {
+            break;
+        }
+        if !storable(result) || !seen.insert(result.url.clone()) {
+            continue;
+        }
+        let source_id = format!(
+            "src-{}",
+            &hash_json(&json!({"url": result.url, "kind": "retailer_lead"}))[..16]
+        );
+        let mut lead = json!({
+            "source_id": source_id,
+            "kind": "retailer_lead",
+            "title": result.title,
+            "url": result.url,
+            "excerpt": result.text,
+            "observed_at": result.observed_at,
+            "unverified": true,
+            "synthetic": synthetic,
+        });
+        if let Some(money) = stated_price(&format!("{} {}", result.title, result.text)) {
+            lead["price_cents"] = json!((money.amount * 100.0).round() as i64);
+            lead["currency"] = json!(money.currency.as_str());
+        }
+        leads.push(lead);
+    }
+    leads
+}
+
+fn price_token(text: &str) -> &str {
+    text.trim_matches(|character: char| {
+        matches!(
+            character,
+            ',' | '.' | ';' | ':' | '(' | ')' | '[' | ']' | '"' | '\''
+        )
+    })
+}
+
+/// A bare `$` is USD, CAD or AUD, so only an explicit US/CA/USD/CAD prefix resolves it.
+fn currency_prefix(before: &str) -> Option<&'static str> {
+    let upper = before.trim_end().to_ascii_uppercase();
+    for (suffix, currency) in [("CAD", "CAD"), ("CA", "CAD"), ("USD", "USD"), ("US", "USD")] {
+        let Some(prefix) = upper.strip_suffix(suffix) else {
+            continue;
+        };
+        if prefix
+            .chars()
+            .next_back()
+            .is_none_or(|character| !character.is_alphabetic())
+        {
+            return Some(currency);
+        }
+    }
+    None
+}
+
+fn exact_cents(amount: &str) -> bool {
+    match amount.split_once('.') {
+        Some((_, fraction)) => {
+            !fraction.is_empty()
+                && fraction.len() <= 2
+                && fraction.chars().all(|character| character.is_ascii_digit())
+        }
+        None => true,
+    }
+}
+
+/// Ranges and recurring payments are not a product price, even when they contain a number.
+fn range_or_recurring(text: &str) -> bool {
+    let lower = text.to_ascii_lowercase();
+    const RECURRING: [&str; 15] = [
+        "/month",
+        "per month",
+        "monthly",
+        "/mo",
+        "per week",
+        "weekly",
+        "/year",
+        "per year",
+        "yearly",
+        "annual",
+        "daily",
+        "installment",
+        "instalment",
+        "financ",
+        "subscription",
+    ];
+    if RECURRING.iter().any(|word| lower.contains(word)) {
+        return true;
+    }
+    let chars: Vec<char> = text.chars().collect();
+    for (index, character) in chars.iter().enumerate() {
+        if !character.is_ascii_digit() {
+            continue;
+        }
+        let mut end = index + 1;
+        while end < chars.len() && (chars[end].is_ascii_digit() || matches!(chars[end], ',' | '.'))
+        {
+            end += 1;
+        }
+        let mut separator = end;
+        while separator < chars.len() && chars[separator].is_whitespace() {
+            separator += 1;
+        }
+        if separator < chars.len() && matches!(chars[separator], '-' | '–' | '—' | '/') {
+            let mut next = separator + 1;
+            while next < chars.len() && chars[next].is_whitespace() {
+                next += 1;
+            }
+            if next < chars.len() && chars[next].is_ascii_digit() {
+                return true;
+            }
+        }
+        if separator + 1 < chars.len()
+            && chars[separator].eq_ignore_ascii_case(&'t')
+            && chars[separator + 1].eq_ignore_ascii_case(&'o')
+        {
+            let mut next = separator + 2;
+            while next < chars.len() && chars[next].is_whitespace() {
+                next += 1;
+            }
+            if next < chars.len() && chars[next].is_ascii_digit() {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// A price is kept only when the snippet carries exactly one explicit currency marker and one
+/// parseable amount with at most two decimals. Ranges, recurring payments, bare dollars and
+/// unsupported formats stay absent rather than guessed.
+fn stated_price(text: &str) -> Option<Money> {
+    if range_or_recurring(text) {
+        return None;
+    }
+    let symbols = text
+        .chars()
+        .filter(|character| matches!(character, '$' | '£' | '€'))
+        .count();
+    let codes = text
+        .split_whitespace()
+        .filter(|token| {
+            matches!(
+                price_token(token).to_ascii_uppercase().as_str(),
+                "USD" | "EUR" | "GBP" | "CAD"
+            )
+        })
+        .count();
+    if symbols + codes != 1 {
+        return None;
+    }
+    if symbols == 1 {
+        let (index, marker) = text
+            .char_indices()
+            .find(|(_, character)| matches!(character, '$' | '£' | '€'))?;
+        let currency = match marker {
+            '£' => "GBP",
+            '€' => "EUR",
+            '$' => currency_prefix(&text[..index])?,
+            _ => return None,
+        };
+        let amount: String = text[index + marker.len_utf8()..]
+            .chars()
+            .skip_while(|character: &char| character.is_whitespace())
+            .take_while(|character: &char| {
+                character.is_ascii_digit() || matches!(*character, ',' | '.')
+            })
+            .collect();
+        if amount.is_empty() || !exact_cents(&amount) {
+            return None;
+        }
+        return Money::parse(&format!("{amount} {currency}")).ok();
+    }
+    let tokens: Vec<&str> = text.split_whitespace().collect();
+    for (index, token) in tokens.iter().enumerate() {
+        let code = price_token(token);
+        if !matches!(
+            code.to_ascii_uppercase().as_str(),
+            "USD" | "EUR" | "GBP" | "CAD"
+        ) {
+            continue;
+        }
+        for neighbour in [index + 1, index.wrapping_sub(1)] {
+            let Some(amount) = tokens.get(neighbour) else {
+                continue;
+            };
+            let amount = amount.trim_matches(|character: char| {
+                !character.is_ascii_digit() && !matches!(character, ',' | '.')
+            });
+            if amount.is_empty() {
+                continue;
+            }
+            if !exact_cents(amount) {
+                return None;
+            }
+            return Money::parse(&format!("{amount} {code}")).ok();
+        }
+        return None;
+    }
+    None
 }
 
 /// The fake transport returns Exa-shaped JSON-RPC text through the merged parser, so fake mode
@@ -1110,10 +1573,49 @@ fn no_snippet_fixture() -> Value {
     })
 }
 
+fn synthetic_local_records() -> String {
+    [
+        (
+            "Cordless vacuum at Example Electronics (synthetic fixture)",
+            "https://retailer.example.com/cordless-vacuum",
+            "SYNTHETIC FIXTURE. Listed at US$279.99; price and availability are unverified snippet leads, not confirmed stock.",
+        ),
+        (
+            "Cordless vacuum at Example Home (synthetic fixture)",
+            "https://shop.example.com/cordless-vacuum",
+            "SYNTHETIC FIXTURE. Listed at 329.00 USD; not confirmed current or in stock.",
+        ),
+        (
+            "Cordless vacuum price range (synthetic fixture)",
+            "https://offers.example.com/cordless-vacuum",
+            "SYNTHETIC FIXTURE. Seen between US$299–399; a range, so no price is asserted.",
+        ),
+        (
+            "Cordless vacuum monthly plan (synthetic fixture)",
+            "https://plans.example.com/cordless-vacuum",
+            "SYNTHETIC FIXTURE. Advertised at USD 249/month; a recurring payment is not a product price.",
+        ),
+        (
+            "Cordless vacuum at Example Canada (synthetic fixture)",
+            "https://ca.example.com/cordless-vacuum",
+            "SYNTHETIC FIXTURE. Listed at CAD$279; price and availability are unverified.",
+        ),
+    ]
+    .iter()
+    .map(|(title, url, excerpt)| {
+        format!("Title: {title}\nURL: {url}\nHighlights:\n{excerpt}\n---")
+    })
+    .collect::<Vec<_>>()
+    .join("\n")
+}
+
 fn synthetic_records(query: &str) -> String {
     let lower = query.to_lowercase();
     if lower.contains("no-snippet") || lower.contains("no usable snippets") {
         return "Title: \nURL: https://blank.example.com/no-title\nHighlights:\nSYNTHETIC FIXTURE. A title is missing; this lead is unusable.\n---\nTitle: Blank excerpt (synthetic fixture)\nURL: https://blank.example.com/no-excerpt\nHighlights:\n---".to_owned();
+    }
+    if lower.contains("local offers") {
+        return synthetic_local_records();
     }
     let records: [(&str, &str, &str); 2] = if lower.contains("wikipedia") {
         [
@@ -1358,6 +1860,128 @@ mod tests {
                 .iter()
                 .all(|lead| !lead["url"].as_str().unwrap().contains("blank"))
         );
+    }
+
+    #[test]
+    fn local_location_is_coarse_and_bounded() {
+        let input = local_input(&json!({
+            "city":"  Oakland ", "postcode":"94612", "country":"us", "consent":true
+        }))
+        .unwrap();
+        assert_eq!(input.city.as_deref(), Some("Oakland"));
+        assert_eq!(input.postcode.as_deref(), Some("94612"));
+        assert_eq!(input.country, "US");
+
+        let postcode_only = local_input(&json!({
+            "postcode":"SW1A 1AA", "country":"GB", "consent":true
+        }))
+        .unwrap();
+        assert!(postcode_only.city.is_none());
+        assert_eq!(postcode_only.postcode.as_deref(), Some("SW1A 1AA"));
+
+        for (city, postcode, country) in [
+            ("Oakland", "94612-1234", "US"),
+            ("Ottawa", "K1A 0B1", "CA"),
+            ("London", "SW1A 1AA", "GB"),
+        ] {
+            assert!(
+                local_input(&json!({
+                    "city":city, "postcode":postcode, "country":country, "consent":true
+                }))
+                .is_ok(),
+                "{country} {postcode}"
+            );
+        }
+        assert!(
+            local_input(&json!({
+                "city":"Paris", "country":"FR", "consent":true
+            }))
+            .is_ok(),
+            "an unsupported postal country may still use city only"
+        );
+
+        for bad in [
+            json!({"city":"Oakland","postcode":"94612","country":"US","consent":false}),
+            json!({"city":"Oakland","postcode":"94612","country":"US"}),
+            json!({"city":"123 Main Street","postcode":"94612","country":"US","consent":true}),
+            json!({"city":"Oakland","postcode":"1 Main St","country":"US","consent":true}),
+            json!({"city":"Oakland","postcode":"123 Main St","country":"US","consent":true}),
+            json!({"city":"Oakland","postcode":"SW1A 1AA","country":"US","consent":true}),
+            json!({"city":"Oakland","postcode":"１２３４５","country":"US","consent":true}),
+            json!({"city":"Paris","postcode":"75001","country":"FR","consent":true}),
+            json!({"city":"Oakland","postcode":"37.8044,-122.2712","country":"US","consent":true}),
+            json!({"city":"Oakland","postcode":"94612","country":"USA","consent":true}),
+            json!({"city":"Oakland","postcode":"94612","country":"US","consent":true,"gps":"37.8,-122.2"}),
+            json!({"city":"Oakland","postcode":"94612","consent":true}),
+            json!({"country":"US","consent":true}),
+        ] {
+            assert!(local_input(&bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn stated_prices_require_one_unambiguous_marker() {
+        let price = |text: &str| {
+            stated_price(text).map(|money| (money.amount, money.currency.as_str().to_owned()))
+        };
+        assert_eq!(
+            price("Listed at US$279.99 today"),
+            Some((279.99, "USD".into()))
+        );
+        assert_eq!(
+            price("Now £1,449 at the retailer"),
+            Some((1449.0, "GBP".into()))
+        );
+        assert_eq!(
+            price("USD 249 including delivery"),
+            Some((249.0, "USD".into()))
+        );
+        assert_eq!(price("1,449 GBP"), Some((1449.0, "GBP".into())));
+        assert_eq!(price("CAD$279"), Some((279.0, "CAD".into())));
+        assert_eq!(price("CA$279.99"), Some((279.99, "CAD".into())));
+        assert_eq!(price("279.99 USD"), Some((279.99, "USD".into())));
+        assert_eq!(
+            price("US$279 at https://shop.example.com/USD"),
+            Some((279.0, "USD".into()))
+        );
+        assert_eq!(price("$279.99"), None, "a bare dollar is USD/CAD/AUD");
+        assert_eq!(price("$299-399"), None);
+        assert_eq!(price("$299–399"), None);
+        assert_eq!(price("US$299–399"), None);
+        assert_eq!(price("299 to 399 USD"), None);
+        assert_eq!(price("USD 249/month"), None);
+        assert_eq!(price("279.999 USD"), None);
+        assert_eq!(price("Seen between $299 and $399"), None);
+        assert_eq!(price("was $499, now $399"), None);
+        assert_eq!(price("€1.234,56"), None);
+        assert_eq!(price("Dyson V15 Detect"), None);
+        assert_eq!(price("No price is stated"), None);
+    }
+
+    #[test]
+    fn local_lead_extraction_survives_non_ascii_currency_prefixes() {
+        let lead = |title: &str, url: &str| SearchResult {
+            title: title.into(),
+            url: url.into(),
+            text: "snippet without another amount".into(),
+            observed_at: "2026-11-30T08:00:00Z".into(),
+        };
+        let leads = local_leads(
+            &[
+                lead("価格US$279", "https://a.example.com/1"),
+                lead("éé$279", "https://b.example.com/2"),
+                lead("US$279", "https://c.example.com/3"),
+            ],
+            true,
+        );
+        assert_eq!(leads.len(), 3);
+        assert!(
+            leads[0].get("price_cents").is_none(),
+            "a currency prefix glued to a non-ASCII letter is ambiguous"
+        );
+        assert!(leads[1].get("price_cents").is_none());
+        assert_eq!(leads[2]["price_cents"], 27_900);
+        assert_eq!(leads[2]["currency"], "USD");
     }
 
     #[test]
