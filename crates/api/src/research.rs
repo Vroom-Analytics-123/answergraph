@@ -105,6 +105,7 @@ pub(super) async fn execute(
         "build_guide" => &["intent", "answers", "skipped", "idempotency_key"],
         "plan_exploration" => &["query", "idempotency_key"],
         "research_exploration" => &["exploration_id"],
+        "search_local_offers" => &["exploration_id", "city", "postcode", "country", "consent"],
         "propose_challenge" => &[
             "guide_id",
             "expected_version",
@@ -184,6 +185,14 @@ pub(super) async fn execute(
         "research_exploration" => {
             let id = text(&args, "exploration_id")?;
             super::explore::research(state, id, json!({}), authorized).await
+        }
+        "search_local_offers" => {
+            let id = text(&args, "exploration_id")?;
+            let mut location = args.clone();
+            if let Some(object) = location.as_object_mut() {
+                object.remove("exploration_id");
+            }
+            super::explore::local_offers(state, id, location, authorized).await
         }
         "propose_challenge" => challenge(state, args).await,
         _ => Err(failure(StatusCode::NOT_FOUND, "unknown_tool")),

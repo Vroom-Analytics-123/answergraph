@@ -340,6 +340,14 @@ fn tools() -> Vec<Value> {
             true,
         ),
         tool(
+            "search_local_offers",
+            "Run one explicit, consented local retailer search for a saved exploration using a coarse city or postcode plus an ISO alpha-2 country. Requires operator authorization. Nothing is stored or replayed. Returns at most five unverified snippets with receipt times and, only when unambiguously stated, a price and currency; never confirmed stock. No GPS, street address, result-URL fetch or model call.",
+            json!({"exploration_id":string,"city":{"type":"string","maxLength":64},"postcode":{"type":"string","maxLength":12},"country":{"type":"string","minLength":2,"maxLength":2},"consent":{"type":"boolean"}}),
+            &["exploration_id", "country", "consent"],
+            false,
+            true,
+        ),
+        tool(
             "propose_challenge",
             "Evaluate a sourced correction against expected_version. Requires operator authorization. Use numbers for weight, megapixels, IBIS stops and 4K FPS; strings for lens mount and sensor format; boolean for weather sealing. Only the guide camera's supported Wikipedia URL is accepted. Community-only numeric proposals leave the guide unchanged; compatibility/weather proposals require human review. Reuse idempotency_key only for retries of this proposal.",
             json!({"guide_id":string,"expected_version":version,"subject_id":string,"predicate":{"type":"string","enum":["weight","sensor_megapixels","ibis_stops","max_video_fps_4k","lens_mount","sensor_format","weather_sealed"]},"value":{"type":["number","string","boolean"]},"source_url":{"type":"string","format":"uri"},"idempotency_key":string,"explanation":{"type":"string"}}),
