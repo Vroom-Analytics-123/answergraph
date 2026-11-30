@@ -182,7 +182,8 @@ $10 total; search is free but still rate-limited.
   its own plan-leads section, with the typed `sources_status` outcome. Research returns the
   canonical bounded view: category leads, then the plan's saved leads, then new product leads,
   URL-deduplicated and capped at five. The UI hides any research lead whose URL is already on the
-  plan, so one page never appears twice.
+  plan, so one page never appears twice. When research returns only pages already on the plan, the
+  UI says there is nothing new to show rather than reporting a failed or empty search.
 - The plan's one search is a single attempt with no retry; its typed `sources_status` records the
   outcome instead of retrying or failing the plan.
 - Accepted correction publication, reputation, expert profiles, ads and payments are not
