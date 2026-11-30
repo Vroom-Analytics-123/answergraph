@@ -10,6 +10,9 @@
 .shopper h1 { font-size: clamp(38px, 5.3vw, 68px); margin: 20px 0; letter-spacing: -.055em; line-height: 1.05; }
 .shopper h1 em { font-family: Georgia, serif; font-weight: 400; color: #43816a; }
 .shopper .lede { font-size: 17px; line-height: 1.65; color: #596962; margin-bottom: 28px; }
+.shopper .audience-pitch { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; border-top: 1px solid #d6dcd3; padding: 24px 0; margin-bottom: 16px; }
+.audience-pitch h2 { font-size: 23px; }
+.audience-pitch p { font-size: 13px; line-height: 1.65; color: #42594f; }
 .shopper label { display: block; font-size: 12px; font-weight: 600; }
 .shopper input, .shopper select { font: inherit; font-size: 14px; color: #172e29; border: 1px solid #bcc8bb; border-radius: 5px; padding: 13px; background: #fffef9; min-width: 0; }
 .intent-row { display: flex; gap: 10px; margin-top: 9px; }
@@ -109,6 +112,7 @@
   .desktop-break { display: none; }
   .intent-row { flex-direction: column; }
   .intent-row input { width: 100%; }
+  .shopper .audience-pitch { grid-template-columns: 1fr; gap: 20px; }
   .shopper .clarification { grid-template-columns: 1fr; padding: 22px; gap: 10px; }
   .shopper .research-tools { grid-template-columns: 1fr; padding: 20px; gap: 16px; }
   .correction-panel form { grid-template-columns: 1fr; }

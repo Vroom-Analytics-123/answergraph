@@ -1,5 +1,31 @@
 # AnswerGraph: 90-second demo and MCP-client walkthrough
 
+## The pitch: expertise that compounds
+
+**AnswerGraph turns product expertise into reusable buying intelligence—for people and their AI agents.**
+
+For experts and influencers, the vision is a public track record of useful product knowledge: contribute experience, explain trade-offs and challenge outdated claims through the app or a compatible agent. Earn category-specific reputation and karma for contributions that survive evidence review, not simply for posting more. That reputation could eventually unlock early product trials; no brand partnerships or trial-access program exist today. Any gifted product, sponsorship or affiliate relationship should be disclosed separately from evidence quality.
+
+For buyers and buying agents, the goal is curated, source-linked context that can be reused instead of researched from scratch. See what supports a recommendation, when evidence was checked, what is disputed and what remains unknown. Use the app or MCP tools to compare priorities without another AnswerGraph inference call. An agent still uses its own tokens to read and explain results; lower total token use, faster decisions and better coverage are hypotheses to benchmark, not guarantees that nothing important is missing.
+
+**Hackathon framing:** “Experts earn credit for what they know. Buyers and their agents get evidence they can inspect and reuse.” Today's demo proves the source-to-guide, reuse and guarded-challenge foundation. Contributor profiles, reputation/karma awards, an expert review workflow, agent plugins, continuous freshness and product-trial rewards remain product vision, not demonstrated features. Only the app, MCP endpoint and local stdio bridge exist in this slice.
+
+## Hackathon submission copy (draft, not submitted)
+
+**Tagline:** Expert knowledge. Better buying decisions.
+
+**The problem:** Buyers and their AI agents repeatedly research the same products, while useful product expertise is scattered across reviews and conversations. More confident-sounding answers do not tell buyers which evidence is current, what supports a claim or what is missing.
+
+**Our approach:** AnswerGraph turns product knowledge into inspectable, reusable buying context. The hackathon prototype supports a bounded camera comparison: inspect sources, see missing evidence, save a versioned guide and change priorities without another AnswerGraph inference call. The same operations are available through the app and MCP tools for compatible clients. A public remote-agent deployment and a signed-in Claude demonstration are still pending; we do not claim universal client compatibility.
+
+**Why Ember:** `muse-ember-1.0` extracts candidate numeric facts from the supported Wikipedia articles and assesses submitted source excerpts. Validation and deterministic policy decide what can be used; model confidence alone cannot publish a correction. Real extraction and correction-assessment calls are traced. The recorded successful extraction cost $0.001709 and assessment cost $0.000390; all attempts, failures and retained reservations are accounted for separately in the [PR evidence](https://github.com/Vroom-Analytics-123/answergraph/pull/10). Saved reads and re-ranking make no additional AnswerGraph model calls, not a promise of zero client-agent tokens or zero hosting cost.
+
+**Where this goes next—future vision, not shipped:** Experts and influencers contribute firsthand knowledge through the app or compatible agents, build category reputation and karma, and may eventually qualify for early product trials. Contributor profiles, these rewards, plugins, continuous freshness and authoritative correction publication are not implemented. Trial access depends on future partnerships, and gifted products, sponsorships and affiliate relationships should be disclosed. Faster buying decisions, lower total token spend and improved decision quality remain outcomes to measure, not demonstrated benchmarks.
+
+**What we do not promise:** Pristine or exhaustive knowledge, always-current prices, general web search, or that a buyer is missing nothing. The prototype makes gaps visible rather than filling them with confident guesses. The functional demo and its limitations follow.
+
+## What the working demo proves
+
 AnswerGraph turns a shopping intent into a versioned, source-linked guide: Ember extracts numeric facts from a bounded set of Wikipedia articles, only exact source-supported values are accepted, gaps stay visible, and saved reads and re-ranking cost nothing more. Only building a guide and assessing a correction call Ember.
 
 Recorded live runs of `muse-ember-1.0` on 2026-11-30:
