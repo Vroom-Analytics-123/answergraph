@@ -24,6 +24,7 @@ event_types! {
     "guide_version_published" => guide_version::valid,
     "research_build_requested" => build_request::valid,
     "exploration_planned" => exploration::valid,
+    "exploration_sources_retrieved" => sources_retrieved::valid,
     "challenge_decided" => challenge::valid,
     "points_awarded" => points::valid,
     "points_revoked" => points::valid,
@@ -58,6 +59,88 @@ mod exploration {
         }
         if !payload.get("sources").is_some_and(Value::is_array) {
             return Err("sources must be an array".into());
+        }
+        Ok(())
+    }
+}
+
+mod sources_retrieved {
+    use super::*;
+
+    pub(super) fn valid(payload: &Map<String, Value>) -> Result<(), String> {
+        for field in ["exploration_id", "created_at"] {
+            text(payload, field)?;
+        }
+        if int(payload, "research_version")? < 1 {
+            return Err("research_version must be positive".into());
+        }
+        match text(payload, "status")? {
+            "complete" | "partial" | "empty" => {}
+            _ => return Err("status must be complete, partial or empty".into()),
+        }
+        if !payload.get("synthetic").is_some_and(Value::is_boolean) {
+            return Err("synthetic must be a boolean".into());
+        }
+        if !payload.get("limits").is_some_and(Value::is_object) {
+            return Err("limits must be an object".into());
+        }
+        if int(payload, "search_requests")? < 0 {
+            return Err("search_requests cannot be negative".into());
+        }
+        for field in ["queries", "sources", "errors"] {
+            if !payload.get(field).is_some_and(Value::is_array) {
+                return Err(format!("{field} must be an array"));
+            }
+        }
+        for source in payload["sources"].as_array().into_iter().flatten() {
+            let Some(source) = source.as_object() else {
+                return Err("each source must be an object".into());
+            };
+            for field in [
+                "source_id",
+                "kind",
+                "query",
+                "title",
+                "url",
+                "excerpt",
+                "observed_at",
+            ] {
+                text(source, field)?;
+            }
+            if !matches!(
+                text(source, "kind")?,
+                "category_metadata" | "product_evidence"
+            ) {
+                return Err("source kind must be category_metadata or product_evidence".into());
+            }
+            if !text(source, "url")?.starts_with("https://") {
+                return Err("source url must be https".into());
+            }
+            if source.get("unverified") != Some(&Value::Bool(true)) {
+                return Err("source leads must be marked unverified".into());
+            }
+            if !source.get("synthetic").is_some_and(Value::is_boolean) {
+                return Err("source synthetic must be a boolean".into());
+            }
+        }
+        for query in payload["queries"].as_array().into_iter().flatten() {
+            let Some(query) = query.as_object() else {
+                return Err("each query must be an object".into());
+            };
+            for field in ["kind", "query", "outcome"] {
+                text(query, field)?;
+            }
+            if int(query, "returned")? < 0 {
+                return Err("returned cannot be negative".into());
+            }
+        }
+        for error in payload["errors"].as_array().into_iter().flatten() {
+            let Some(error) = error.as_object() else {
+                return Err("each error must be an object".into());
+            };
+            for field in ["kind", "query"] {
+                text(error, field)?;
+            }
         }
         Ok(())
     }
