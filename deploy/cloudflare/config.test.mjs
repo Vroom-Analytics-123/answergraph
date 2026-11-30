@@ -24,6 +24,9 @@ test('image includes only explicit snapshot, no operational ledger or credential
   assert(ignore.includes('!deploy/cloudflare/snapshot/guides.db'));
   assert(!ignore.some(line => line.startsWith('!data')));
   assert.match(docker, /COPY --chown=answergraph:answergraph deploy\/cloudflare\/snapshot\/guides.db \/app\/data\/guides.db/);
+  // Without the automatic JSX runtime the built SPA throws "React is not defined" at load.
+  assert(ignore.includes('!tsconfig.json'), 'the web stage reads tsconfig.json from the build context');
+  assert.match(docker, /^COPY tsconfig\.json tsconfig\.json$/m);
   assert(!/^COPY .*trace\.db/m.test(docker));
   assert(!/OPERATOR_TOKEN|EMBER_API_KEY|MODEL_API_KEY|CLOUDFLARE_API_TOKEN/.test(docker));
   assert.match(docker, /EMBER_MODE=live ALLOW_LIVE_EMBER=0 TRACE_DB=\/app\/data\/trace.db/);
