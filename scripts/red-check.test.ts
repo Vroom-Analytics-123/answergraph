@@ -12,7 +12,7 @@ const runner = resolve('scripts/run-node.ts');
 const passing = "assert.equal(3 + 4, 7)";
 const assertion = "assert.equal(3 + 4, 8)";
 
-async function check(t: TestContext, body: string, options: { kind?: string; exception?: object; headFails?: boolean; extraFailure?: boolean; rust?: boolean; wrongApi?: boolean; rustAssertion?: boolean } = {}) {
+async function check(t: TestContext, body: string, options: { kind?: string; exception?: object; headFails?: boolean; extraFailure?: boolean; rust?: boolean; wrongApi?: boolean; rustAssertion?: boolean; marker?: string } = {}) {
   await import('./red-check.ts');
   const root = mkdtempSync(`${tmpdir()}/answergraph-tdd-`);
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -39,7 +39,7 @@ async function check(t: TestContext, body: string, options: { kind?: string; exc
   const source = (code: string) => `import test from 'node:test'; import assert from 'node:assert/strict'; test('declared behavior', async () => { ${code}; });\n`;
   writeFileSync(`${root}/scripts/scenario.test.ts`, source(options.rust ? passing : body) + (options.extraFailure ? "test('unrelated failure', () => { throw new SyntaxError('unrelated build failure'); });\n" : ''));
   if (options.rust) writeFileSync(`${root}/crates/core/src/lib.rs`, rustTest + (options.rustAssertion ? '\nfn missing_public_api() -> u32 { 8 }\n' : ''));
-  const red = commit('test(9.1): declared behavior [red]');
+  const red = commit(`test(9.1): declared behavior ${options.marker ?? '[red]'}`);
   // The manifest travels with the red commit: its checkout runs the command it declares.
   const command = options.rust ? ['node', 'scripts/run-suite.ts', 'cargo'] : ['node', 'scripts/run-node.ts', 'scripts/scenario.test.ts'];
   writeFileSync(`${root}/.tdd/9.1.json`, JSON.stringify({ base, red, command, cases: [options.rust
@@ -203,6 +203,17 @@ test('rejects a [red] commit whose declared tests already pass', async (t) => {
   const result = await check(t, passing);
   assert.notEqual(result.status, 0);
   assert.match(result.output, /already pass|did not fail/i);
+});
+
+test('accepts an assertion-failing [contract] revision and still rejects a passing one', async (t) => {
+  // A contract restatement on an already-tested story: same replay, same assertion proof.
+  const failing = await check(t, assertion, { marker: '[contract]' });
+  assert.equal(failing.status, 0, failing.output);
+  assert.match(failing.output, /verified red/i);
+
+  const green = await check(t, passing, { marker: '[contract]' });
+  assert.notEqual(green.status, 0);
+  assert.match(green.output, /already pass|did not fail/i);
 });
 
 test('accepts a declared assertion failure and green head', async (t) => {

@@ -207,7 +207,13 @@ export function checkRed(story: string) {
   if (!Array.isArray(manifest.cases) || !manifest.cases.length) throw new Error('Declare the red case identifiers and expected failures.');
   execFileSync('git', ['merge-base', '--is-ancestor', manifest.base, manifest.red]);
   execFileSync('git', ['merge-base', '--is-ancestor', manifest.red, head]);
-  if (!git('show', '-s', '--format=%s', manifest.red).includes('[red]')) throw new Error('The declared red revision is not a [red] commit.');
+  // A tests-first commit is marked [red]. A commit that restates the contract of an earlier,
+  // already-failing story may be marked [contract]: it is still replayed and judged case by case,
+  // with the same assertion, attribution and unrelated-failure checks.
+  const subject = git('show', '-s', '--format=%s', manifest.red);
+  if (!subject.includes('[red]') && !subject.includes('[contract]')) {
+    throw new Error('The declared red revision is not a [red] or [contract] commit.');
+  }
   const command: string[] = manifest.command;
   if (!Array.isArray(command) || !command.length || command.some(part => typeof part !== 'string')) throw new Error('Declare a runner command as an argument array.');
   const replay = packageReplay(command);
