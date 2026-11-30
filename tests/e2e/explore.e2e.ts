@@ -1,31 +1,10 @@
 import { test, expect } from '@playwright/test';
 
-const TOKEN = 'e2e-fixture-operator-token';
+import { OPERATOR_TOKEN, signIn } from './operator.ts';
+
 const CORDLESS = 'cordless vacuum for pet hair under $300';
 const DYSON = 'dyson v15 detect vs shark stratos cordless vacuum';
 const ROBOT = 'robot vacuum under $400 for pet hair';
-
-// The server keeps at most 16 live operator sessions, so the suite signs in once per worker and
-// reuses that cookie instead of spending a session on every case.
-let session: import('@playwright/test').Cookie | undefined;
-
-test.beforeAll(async ({ browser }) => {
-  const context = await browser.newContext();
-  const page = await context.newPage();
-  await page.goto('/explore');
-  await page.getByLabel('Research operator token').fill(TOKEN);
-  await page.getByRole('button', { name: 'Enable research' }).click();
-  await expect(page.getByText('Research enabled · synthetic test mode')).toBeVisible();
-  session = (await context.storageState()).cookies.find(cookie => cookie.name === 'answergraph_operator');
-  await context.close();
-  expect(session).toBeDefined();
-});
-
-async function signIn(page: import('@playwright/test').Page) {
-  await page.context().addCookies([session!]);
-  await page.goto('/explore');
-  await expect(page.getByText('Research enabled · synthetic test mode')).toBeVisible();
-}
 
 async function plan(page: import('@playwright/test').Page, query: string) {
   await page.getByLabel('What product are you exploring?').fill(query);
@@ -200,7 +179,7 @@ test('a saved exploration opens after sign-in without planning or searching agai
   await expect(reader.getByText('Sign in to read this saved exploration')).toBeVisible();
   await expect(reader.getByRole('region', { name: 'Exploration plan' })).toHaveCount(0);
 
-  await reader.getByLabel('Research operator token').fill(TOKEN);
+  await reader.getByLabel('Research operator token').fill(OPERATOR_TOKEN);
   await reader.getByRole('button', { name: 'Enable research' }).click();
 
   await expect(reader.getByRole('region', { name: 'Exploration plan' })).toContainText('Cordless vacuum');
