@@ -2,5 +2,6 @@
 
 pub mod registry;
 pub mod retriever;
+pub mod search;
 pub mod structured;
 pub mod text;

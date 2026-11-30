@@ -1,4 +1,9 @@
-//! Axum app: AD-8 endpoints over the deterministic core. No provider calls yet.
+//! Axum app: shared guide/research operations for the browser, REST and MCP.
+
+mod explore;
+mod mcp;
+mod research;
+mod shopper;
 
 use answergraph_core::clarify::{self, IntentRequest, IntentResolution};
 use answergraph_providers::trace;
@@ -45,6 +50,10 @@ pub struct Config {
 
 /// Builds the app from `Config`. Every production entry point goes through [`app_from_env`].
 pub fn app(config: Config) -> Router {
+    let store = Arc::new(
+        answergraph_core::EventStore::open(config.ledger.directory().join("guides.db"))
+            .expect("the private guide database must be writable at startup"),
+    );
     let state = Arc::new(Operator {
         web: config.web.clone(),
         mode: config.mode,
@@ -54,6 +63,8 @@ pub fn app(config: Config) -> Router {
         clock: config.clock,
         sessions: Mutex::new(HashMap::new()),
         tokens: Mutex::new(HashMap::new()),
+        store,
+        research_lock: tokio::sync::Mutex::new(()),
     });
     let operator = middleware::from_fn_with_state(Arc::clone(&state), require_operator);
     // Authorization is layered on the whole trace subtree, so even an unsupported method answers
@@ -67,8 +78,22 @@ pub fn app(config: Config) -> Router {
                 .route_layer(operator),
         )
         .route("/api/resolve_intent", post(resolve_intent))
+        .route("/api/demo/compare", post(shopper::compare))
+        .route("/api/find_guides", get(research_request))
+        .route("/api/get_guide/{id}", get(research_request))
+        .route("/api/get_guide/{id}/v/{version}", get(research_request))
+        .route("/api/explain_claim/{id}/{subject}", get(research_request))
+        .route("/api/compare_products", post(research_request))
+        .route("/api/build_guide", post(research_request))
+        .route("/api/propose_challenge", post(research_request))
+        .route("/api/explore/plan", post(explore::plan_request))
+        .route("/api/explore/{id}", get(explore::read_request))
+        .route("/api/research/status", get(research_status))
+        .route("/mcp", post(mcp::handle))
         .route("/api/operator/sign-in", post(sign_in))
         .route("/trace", get(trace_page))
+        .route("/g/{id}", get(guide_page))
+        .route("/g/{id}/v/{version}", get(guide_page))
         .fallback_service(ServeDir::new(config.web))
         .with_state(state)
 }
@@ -130,6 +155,91 @@ struct Operator {
     sessions: Mutex<HashMap<String, u64>>,
     /// The credential's digest -> how long a successful comparison stays fresh.
     tokens: Mutex<HashMap<[u8; 32], u64>>,
+    store: Arc<answergraph_core::EventStore>,
+    research_lock: tokio::sync::Mutex<()>,
+}
+
+async fn research_request(State(state): State<Arc<Operator>>, request: Request) -> Response {
+    let bearer = request
+        .headers()
+        .get(header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.strip_prefix("Bearer "));
+    let authorized = state.authorized(&request, bearer);
+    let segments: Vec<_> = request.uri().path().trim_matches('/').split('/').collect();
+    let operation = segments.get(1).copied().unwrap_or("").to_string();
+    let mut args = json!({});
+    if request.method() == axum::http::Method::GET {
+        if let Ok(query) =
+            axum::extract::Query::<HashMap<String, String>>::try_from_uri(request.uri())
+        {
+            for (key, value) in query.0 {
+                args[key] = json!(value);
+            }
+        }
+        if let Some(id) = segments.get(2) {
+            args["guide_id"] = json!(id);
+        }
+        if operation == "explain_claim" {
+            if let Some(subject) = segments.get(3) {
+                args["subject_id"] = json!(subject);
+            }
+        } else if let Some(version) = segments.get(4) {
+            let Ok(version) = version.parse::<i64>() else {
+                return (
+                    StatusCode::BAD_REQUEST,
+                    Json(json!({"error":"Invalid guide version"})),
+                )
+                    .into_response();
+            };
+            args["version"] = json!(version);
+        }
+    } else {
+        let bytes = match axum::body::to_bytes(request.into_body(), 64 * 1024).await {
+            Ok(bytes) => bytes,
+            Err(_) => {
+                return (
+                    StatusCode::PAYLOAD_TOO_LARGE,
+                    Json(json!({"error":"Request too large"})),
+                )
+                    .into_response();
+            }
+        };
+        args = match serde_json::from_slice(&bytes) {
+            Ok(value) => value,
+            Err(_) => {
+                return (
+                    StatusCode::BAD_REQUEST,
+                    Json(json!({"error":"Invalid JSON"})),
+                )
+                    .into_response();
+            }
+        };
+    }
+    match research::execute(state, &operation, args, authorized).await {
+        Ok(value) => Json(value).into_response(),
+        Err(error) => error.into_response(),
+    }
+}
+
+async fn research_status(State(state): State<Arc<Operator>>, request: Request) -> Json<Value> {
+    let bearer = request
+        .headers()
+        .get(header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.strip_prefix("Bearer "));
+    Json(json!({"authorized":state.authorized(&request,bearer),
+        "writes_available":state.token.is_some(),
+        "mode":if state.mode.is_fake() {"synthetic"} else {"live"},
+        "model":answergraph_providers::ember_client::MODEL,
+        "mcp_path":"/mcp"}))
+}
+
+async fn guide_page(State(state): State<Arc<Operator>>) -> Response {
+    match std::fs::read(state.web.join("index.html")) {
+        Ok(body) => ([(header::CONTENT_TYPE, "text/html; charset=utf-8")], body).into_response(),
+        Err(_) => StatusCode::NOT_FOUND.into_response(),
+    }
 }
 
 #[derive(Deserialize)]

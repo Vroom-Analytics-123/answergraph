@@ -4,6 +4,7 @@ pub mod clarify;
 pub mod excerpt;
 pub mod extraction;
 pub mod fact_schema;
+pub mod guides;
 pub mod normalize;
 pub mod offers;
 pub mod ranking;
@@ -32,4 +33,7 @@ mod store;
 
 pub use clock::{Clock, FixedClock};
 pub use payloads::NewEvent;
-pub use store::{AppendError, Envelope, EventStore, Replay, StoreError, WriterHold, hash_json};
+pub use store::{
+    AppendError, Envelope, EventStore, Replay, StoreError, WriterHold, carries_personal_data,
+    hash_json,
+};
