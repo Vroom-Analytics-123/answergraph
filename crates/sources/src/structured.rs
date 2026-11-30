@@ -21,6 +21,9 @@ pub struct StructuredFact {
     /// The stored text the fact was read from: the table row, or empty when the markup stated
     /// no words (a JSON-LD `true`), so the worker finds the page's own sentence instead.
     pub excerpt: String,
+    /// The heading the row sits under (`Synthetic Camera ZX-100 — specification sheet`); empty for
+    /// JSON-LD, which names its subject itself.
+    pub heading: String,
     /// The markup element's name (`Product`, `SpecificationTable`), the fact's source in words.
     pub source: &'static str,
 }
@@ -109,6 +112,7 @@ fn json_ld(text: &str) -> Vec<StructuredFact> {
                 // JSON-LD states the weight as data, not in the page's words; the worker finds
                 // the page's own sentence instead of inventing one.
                 excerpt: String::new(),
+                heading: String::new(),
                 source: "Product",
             });
         }
@@ -127,6 +131,7 @@ fn json_ld(text: &str) -> Vec<StructuredFact> {
                 // none, for the gate to judge.
 
                 excerpt: String::new(),
+                heading: String::new(),
                 source: "Product",
             });
         }
@@ -165,7 +170,7 @@ fn spec_tables(text: &str) -> Vec<StructuredFact> {
         let Some((number, unit)) = reading(value, predicate) else {
             continue;
         };
-        let Some(subject) = subject_before(text, open) else {
+        let Some((subject, heading)) = subject_before(text, open) else {
             continue;
         };
         facts.push(StructuredFact {
@@ -178,6 +183,7 @@ fn spec_tables(text: &str) -> Vec<StructuredFact> {
             // The excerpt is the stored row itself: the readable text keeps a table's tags, so the
             // row is the one slice of it that carries the label and the value.
             excerpt: cells.row.clone(),
+            heading: heading.trim().to_owned(),
             source: "SpecificationTable",
         });
     }
@@ -248,9 +254,13 @@ fn reading(value: &str, predicate: Predicate) -> Option<(Scalar, Unit)> {
 /// than the reader silently dropping it.
 fn split_measurement(value: &str) -> Option<(f64, Option<Unit>)> {
     let value = value.trim();
-    let number_end = value
+    // A sign is part of the number: a negative weight is reported so the gate can reject it,
+    // rather than the reader dropping the sign and inventing a positive measurement.
+    let digits = value.strip_prefix('-').unwrap_or(value);
+    let number_end = digits
         .find(|character: char| !(character.is_ascii_digit() || character == '.'))
-        .unwrap_or(value.len());
+        .unwrap_or(digits.len());
+    let number_end = value.len() - digits.len() + number_end;
     let (number, rest) = value.split_at(number_end);
     let number: f64 = number.parse().ok()?;
     let unit: String = rest
@@ -316,9 +326,13 @@ fn scalar_qualifiers(label: &str, predicate: Predicate) -> Qualifiers {
 
 /// The subject a spec table belongs to: the nearest row before it that names a model, or the
 /// document's own title line (`… ZX-100 — specification sheet`).
-fn subject_before(text: &str, start: usize) -> Option<VariantId> {
+fn subject_before(text: &str, start: usize) -> Option<(VariantId, String)> {
     // Whole lines only: the current line still carries its HTML, whose colons are not label text.
-    text[..start].lines().rev().find_map(named_camera)
+    text[..start]
+        .lines()
+        .rev()
+        .find(|line| named_camera(line).is_some())
+        .and_then(|line| named_camera(line).map(|subject| (subject, line.to_owned())))
 }
 
 /// A title line that opens with a model name (`Synthetic Camera ZX-100`) is a subject; a row such
