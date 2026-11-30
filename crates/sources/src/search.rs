@@ -357,6 +357,11 @@ fn results_from_message(message: Value) -> Result<Vec<SearchResult>, SearchError
     let text = tool_text
         .ok_or_else(|| SearchError::MalformedResponse("result has no text block".into()))?;
     let records = parse_records(text);
+    if records.is_empty() && !text.trim().is_empty() {
+        return Err(SearchError::MalformedResponse(
+            "unrecognized result format".into(),
+        ));
+    }
     let returned = records.len();
     let observed_at = now_rfc3339();
     let mut results = Vec::new();
