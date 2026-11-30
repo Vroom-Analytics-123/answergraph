@@ -175,9 +175,12 @@ export function ExplorePage() {
       const authorized = Boolean(status.data.authorized);
       setOperator(authorized);
       setMode(status.data.mode ?? '');
-      setWritesAvailable(status.data.writes_available !== false);
+      const writable = status.data.writes_available !== false;
+      setWritesAvailable(writable);
       if (authorized) void readSaved();
-      else if (savedId()) setFailure({ source: 'plan', status: 401, message: 'Sign in to read this saved exploration' });
+      else if (!writable) {
+        if (savedId()) setFailure({ source: 'plan', status: 0, message: 'Product exploration is unavailable on this host, so this saved plan cannot be read here.' });
+      } else if (savedId()) setFailure({ source: 'plan', status: 401, message: 'Sign in to read this saved exploration' });
     }).catch(() => {});
     return () => { active = false; };
   }, []);
@@ -237,8 +240,8 @@ export function ExplorePage() {
       <h1>Start with a product, not a guess.</h1>
       <p className="lede">{writesAvailable
         ? 'Describe what you want to buy. You get a typed plan first, then you choose whether to retrieve leads. Every lead stays unverified until an exact source is read.'
-        : 'This host serves saved explorations read-only. Open one with the operator token to inspect its recorded plan and leads.'}</p>
-      {!writesAvailable ? <p className="micro">Read-only snapshot: planning and retrieval are disabled on this host. Saved explorations still require the operator token to read.</p> : !operator ? <form onSubmit={event => { event.preventDefault(); void signIn(); }}><label>Research operator token<input type="password" autoComplete="off" value={token} onChange={event => setToken(event.target.value)} required /></label><button disabled={busy} type="submit">Enable research</button><p className="micro">Research requires an operator token to protect the search and model budget. Reading a saved exploration also requires it.</p></form> : <p className="research-enabled">Research enabled · {mode === 'synthetic' ? 'synthetic test mode' : 'live mode · budget capped'}</p>}
+        : 'Product exploration is unavailable on this host, including saved plans and leads. The public saved camera guides are still readable.'}</p>
+      {!writesAvailable ? <p className="micro">Read-only snapshot: product exploration, including saved plans and leads, is unavailable on this host because no operator token is configured. <a href="/">Browse saved camera guides</a>.</p> : !operator ? <form onSubmit={event => { event.preventDefault(); void signIn(); }}><label>Research operator token<input type="password" autoComplete="off" value={token} onChange={event => setToken(event.target.value)} required /></label><button disabled={busy} type="submit">Enable research</button><p className="micro">Research requires an operator token to protect the search and model budget. Reading a saved exploration also requires it.</p></form> : <p className="research-enabled">Research enabled · {mode === 'synthetic' ? 'synthetic test mode' : 'live mode · budget capped'}</p>}
 
       {writesAvailable && <form className="explore-form" onSubmit={event => { event.preventDefault(); void explore(); }}>
         <label>What product are you exploring?<input value={query} onChange={event => setQuery(event.target.value)} required maxLength={512} /></label>
