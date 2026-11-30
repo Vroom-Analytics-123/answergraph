@@ -10,6 +10,16 @@ The [submission checklist](docs/submission-checklist.md) tracks the remaining re
 
 AnswerGraph combines a Rust/Axum evidence engine with a React shopper UI. The shopper supports a curated comparison, versioned research guides, source inspection, correction evaluation, and an MCP endpoint. The review portal and CI use synthetic mode; live research requires explicit budget approval and provider gates.
 
+## How a guide is built
+
+AnswerGraph is not a crawler or a general search engine. A guide starts from a fixed, reviewed source set and is built by one model with a narrow job; deterministic Rust decides what is accepted and how candidates rank.
+
+- **Ember's job.** `muse-ember-1.0` does two things: proposes numeric facts from supplied source text (`build_guide`) and assesses whether a source excerpt supports a proposed correction (`propose_challenge`). Rust validates every value, unit, scope and excerpt, ranks deterministically and applies policy. Ember does not choose products, write the guide's prose or publish anything.
+- **No other AI at runtime.** There is no fallback model, embedding service or second provider. Scripted fake transports in tests are fixtures, not a model. Coding assistants and MCP clients such as Claude or ChatGPT bring their own models and spend; the app does not call them.
+- **Sources, not crawling.** Retrieval fetches exactly three approved English Wikipedia articles by fixed URL, with redirects refused and provenance kept. There is no discovery, search engine, link following or LLM-chosen product list. `find_guides` searches guides already saved in the store, not the web.
+
+The [guide walkthrough](docs/how-guides-work.md) follows one recorded example end to end, including what stays unknown.
+
 ## Local setup
 
 Use Node 24 or newer, the pinned pnpm version (10.34.9), Rust 1.97.1 via rustup, and ffmpeg on PATH. Install pnpm with Corepack if needed (`corepack enable pnpm`), then:
@@ -51,7 +61,9 @@ CI checks the exact PR head, never enables paid calls, reruns red proof, validat
 
 ## Source registry (story 2.1)
 
-The only acquisition path is the bounded registry in `crates/sources/src/registry.rs`; there is no discovery or web search. Its entries are proposals for the human sanity check that story 2.1 still needs: every entry is `Review::Proposed` with `Rights::Unknown`, so the retriever refuses it (`PendingReview`) and no live acquisition runs. Coverage gaps (for example, a missing independent test or dated retailer offer) are listed per camera instead of invented. Synthetic fixtures are labeled `SYNTHETIC` in their filename and content; no source content is redistributed.
+`crates/sources/src/registry.rs` holds the acquisition rules. `Registry::proposed()` lists manufacturer, retailer and independent-test candidates for the human sanity check that story 2.1 still needs: every entry is `Review::Proposed` with `Rights::Unknown`, so the retriever refuses it (`PendingReview`) and none of them is acquired.
+
+The shopper research slice does not use those proposals. `crates/api/src/research.rs` builds a separate `Registry::from_cameras` registry containing only the three Wikipedia articles, each `Review::Approved` with `Rights::SnapshotOk`, and retrieves exactly those URLs with redirects disabled. Coverage gaps (for example, a missing independent test or dated retailer offer) are listed per camera instead of invented. Synthetic fixtures are labeled `SYNTHETIC` in their filename and content; no source content is redistributed.
 
 The retriever caches full text privately under the configured cache directory only for `snapshot_ok`. `excerpt_only` text stays in memory, unknown rights are refused, and `data/` is gitignored.
 
