@@ -73,16 +73,17 @@ Fake mode is for local work and CI where `ANSWERGRAPH_PRODUCTION` is unset. A pr
 
 ## Current merged behavior
 
-- `/` is the camera shopper: guide pages, evidence, re-ranking and correction assessment.
+- `/` is the product home: an intent entry that hands a typed query to `/explore` in this tab's memory, never the URL.
+- `/cameras` is the camera guide flow: guide pages, evidence, re-ranking and correction assessment.
 - `/explore` plans through Ember, runs bounded free searches, shows unverified leads and an optional consented local search. Plans and leads persist; local results do not.
-- `/g/<id>` and `/g/<id>/v/<version>` serve saved guides.
+- `/g/<id>` and `/g/<id>/v/<version>` serve saved guides; `/trace` is the operator console.
 - MCP exposes ten tools from `resolve_intent` to `search_local_offers`.
 
-The UI and `plan.sources` contracts are changing; treat the merged code at the final integration commit as the source of truth. That exact commit is recorded in the private submission bundle metadata, not here.
+The UI and `plan.sources` contracts are changing, including an open API-owner change to `under-the-hood.md`; treat the merged code at the final integration commit as the source of truth. That exact commit is recorded in the private submission bundle metadata, not here.
 
 ## Acceptance checks the deployment agent must prove
 
-1. Clean checkout builds with the pinned toolchain and serves the SPA at `/` with working assets.
+1. Clean checkout builds with the pinned toolchain and serves the SPA at `/` (product home), `/cameras` and `/explore` with working assets.
 2. `/api/research/status` reports the expected mode and `mcp_path`, and the chosen health probe returns success.
 3. `/mcp` lists ten tools and public read tools work anonymously. Unauthenticated writes return 401. In the hosted live shape, an authenticated operator can build, challenge and explore; in the read-only snapshot shape, those writes stay denied.
 4. A published guide renders at `/g/<id>` from the configured state, and `/api/trace` is denied to anonymous callers in both shapes.
