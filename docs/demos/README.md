@@ -115,7 +115,7 @@ fake-mode Axum server. It is not a numbered Planning story and has no `pnpm demo
 `plan-sources-ui.gif` records the plan-time leads on `/explore`, driven by `node scripts/plan-sources-demo.ts` against a fake-mode Axum server.
 
 - 390×844 phone viewport at 5 fps; 30 frames; 6.0 seconds; 1.6 MB (below 8 MB).
-- Shows four unverified, synthetic plan leads with their query, receipt time and source link, then research, whose product column says "Already shown with the plan" rather than that the search found nothing, and finally a rate-limited plan search shown as a warning with the plan still usable.
+- Shows four unverified, synthetic plan leads with their query, receipt time and source link, the "Research these leads" button, and the start of "Research complete". The 6-second clip does not reach the dedupe/"already shown with the plan" message or a rate-limited plan search; those states are covered by tests and separate captures, not this GIF.
 - The status line distinguishes ok, valid empty, records that could not be used, and a failed search; a replay reads zero searches.
 - No price, stock or verified fact is shown; every lead is a dated, unverified search result. No paid call and nothing deployed.
 
