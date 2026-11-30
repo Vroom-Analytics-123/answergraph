@@ -79,6 +79,22 @@ fake-mode Axum server. It is not a numbered Planning story and has no `pnpm demo
 - Known limit: the lead graph scrolls horizontally on phones, where the readable list is the primary
   view. Partial and total-failure states are covered by the browser contract as well as the GIF.
 
+## Local search UI (unnumbered slice)
+
+`explore-local.gif` records the optional local-search step on `/explore`, driven by
+`node scripts/explore-local-demo.ts` against a fake-mode Axum server.
+
+- 880×720 at 5 fps; 39 frames; 7.8 seconds; 1.6 MB (below 8 MB).
+- Shows the local action appearing only after a saved plan, the search button staying disabled
+  until the agreement is checked, and the consented US search returning retailer leads.
+- Leads are unverified snippets with a receipt time and a source link. A price appears only when the
+  snippet states one exact amount, with its currency; a range or a monthly plan shows "Price not
+  stated". No lead confirms stock or availability.
+- The location lives only in page state: it is not in the URL, not stored, and a reload drops the
+  leads. Repeating the action searches again rather than replaying anything.
+- Fake mode serves synthetic retailer fixtures, so the section is labelled synthetic. No Ember call,
+  no paid search and no deployment.
+
 ## Story 1.1
 
 `1.1.gif` was recorded from green code revision `5e2f179f4bb1c6ba622862f29a54ea96574ecb6e` using `pnpm demo 1.1`, after `pnpm check`, `pnpm test`, `pnpm e2e` and `pnpm red:check 1.1` passed under Node 24.22.3.
