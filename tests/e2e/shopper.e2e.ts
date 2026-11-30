@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 
 test('shopper clarifies, compares, inspects evidence and reranks without inference', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/cameras');
   await expect(page.getByText('Real manufacturer facts · curated source snapshot · no live AI calls')).toBeVisible();
   await page.getByLabel('What are you looking for?').fill('camera for travel');
   await page.getByRole('button', { name: 'Find my camera' }).click();
@@ -26,7 +26,7 @@ test('shopper clarifies, compares, inspects evidence and reranks without inferen
 });
 
 test('shopper sees unsupported and no-match states rather than fabricated recommendations', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/cameras');
   await page.getByLabel('What are you looking for?').fill('best blender');
   await page.getByRole('button', { name: 'Find my camera' }).click();
   await expect(page.getByRole('status')).toContainText('Cameras only');
