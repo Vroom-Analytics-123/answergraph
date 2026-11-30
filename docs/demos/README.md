@@ -96,6 +96,18 @@ fake-mode Axum server. It is not a numbered BMAD story and has no `pnpm demo` re
 - Fake mode serves synthetic retailer fixtures, so the section is labelled synthetic. No Ember call,
   no paid search and no deployment.
 
+## AI-native home entry (unnumbered slice)
+
+`home-intent.gif` records the home entry from the Variant B direction, driven by
+`node scripts/home-demo.ts` against a fake-mode Axum server.
+
+- 390×844 phone viewport at 5 fps; 42 frames; 8.4 seconds; 1.2 MB (below 8 MB).
+- Shows the intent hero, an example intent, the handoff to `/explore` with that query, and the
+  resulting synthetic plan with its recorded Ember line.
+- The page invents no activity: no feed, no inventory, no rewards and no live-mode claim. It says the
+  plan comes first and that leads stay unverified until a source excerpt supports them.
+- The camera guide moved to `/cameras` unchanged; `/` is the intent entry.
+
 ## Story 1.1
 
 `1.1.gif` was recorded from green code revision `5e2f179f4bb1c6ba622862f29a54ea96574ecb6e` using `pnpm demo 1.1`, after `pnpm check`, `pnpm test`, `pnpm e2e` and `pnpm red:check 1.1` passed under Node 24.22.3.
