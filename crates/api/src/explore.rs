@@ -1222,12 +1222,18 @@ fn coarse_postcode(country: &str, text: &str) -> std::result::Result<String, Fai
 }
 
 fn is_us_zip(code: &str) -> bool {
-    let digits = |text: &str| text.chars().all(|character| character.is_ascii_digit());
-    (code.len() == 5 && digits(code))
-        || (code.len() == 10
-            && code.as_bytes()[5] == b'-'
-            && digits(&code[..5])
-            && digits(&code[6..]))
+    let chars: Vec<char> = code.chars().collect();
+    if chars.len() == 5 {
+        return chars.iter().all(|character| character.is_ascii_digit());
+    }
+    chars.len() == 10
+        && chars[5] == '-'
+        && chars[..5]
+            .iter()
+            .all(|character| character.is_ascii_digit())
+        && chars[6..]
+            .iter()
+            .all(|character| character.is_ascii_digit())
 }
 
 fn is_ca_postcode(code: &str) -> bool {
@@ -1900,6 +1906,7 @@ mod tests {
             json!({"city":"Oakland","postcode":"1 Main St","country":"US","consent":true}),
             json!({"city":"Oakland","postcode":"123 Main St","country":"US","consent":true}),
             json!({"city":"Oakland","postcode":"SW1A 1AA","country":"US","consent":true}),
+            json!({"city":"Oakland","postcode":"１２３４５","country":"US","consent":true}),
             json!({"city":"Paris","postcode":"75001","country":"FR","consent":true}),
             json!({"city":"Oakland","postcode":"37.8044,-122.2712","country":"US","consent":true}),
             json!({"city":"Oakland","postcode":"94612","country":"USA","consent":true}),
