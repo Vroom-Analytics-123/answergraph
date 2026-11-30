@@ -1,5 +1,11 @@
 # AnswerGraph
 
+**Expert knowledge. Better buying decisions.** AnswerGraph turns product knowledge into reusable buying intelligence for people and their AI agents. Our vision: experts earn credit for what they know; buyers and their agents get evidence they can inspect and reuse.
+
+**Available in this hackathon prototype:** source-linked camera comparisons, visible evidence gaps and retrieval dates, saved guides, deterministic re-ranking without another AnswerGraph model call, and MCP tools for compatible clients. **Future vision—not available today:** expert profiles, category reputation, karma, plugins, continuous freshness and potential early product trials. Trial access would depend on future partnerships; sponsorships and gifted products should be disclosed. Total token savings and decision-quality improvements have not been benchmarked.
+
+See the [hackathon submission copy and demo narrative](docs/hackathon-demo.md) for the pitch, Ember's role, measured results and limitations.
+
 AnswerGraph combines a Rust/Axum evidence engine with a React shopper UI. The shopper supports a curated comparison, versioned research guides, source inspection, correction evaluation, and an MCP endpoint. The review portal and CI use synthetic mode; live research requires explicit budget approval and provider gates.
 
 ## Local setup

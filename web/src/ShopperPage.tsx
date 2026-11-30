@@ -127,14 +127,18 @@ export function ShopperPage() {
     <header><a className="wordmark" href="/" aria-label="AnswerGraph home">a<span>g</span><b>AnswerGraph</b></a><span>Evidence before answers.</span><span className="offline">SOURCE-LINKED PREVIEW</span></header>
     <div className="demo-notice">{guide ? `${result?.ember?.mode === 'synthetic' ? 'SYNTHETIC TEST GUIDE' : 'LIVE-SOURCED GUIDE'} · ${guide.guide_id} · source claims are not certainty` : 'Real manufacturer facts · curated source snapshot · no live AI calls'}</div>
     <section className="shopper-intro">
-      <p className="eyebrow"><span /> A clearer way to choose</p>
-      <h1>Less second-guessing.<br /><em>More finding your fit.</em></h1>
-      <p className="lede">Tell us what matters. Compare the trade-offs.<br className="desktop-break" /> See the evidence behind every recommendation.</p>
+      <p className="eyebrow"><span /> Buying intelligence for people and agents</p>
+      <h1>Expert knowledge.<br /><em>Better buying decisions.</em></h1>
+      <p className="lede">Our vision: experts earn credit for what they know.<br className="desktop-break" /> Buyers and their agents get evidence they can inspect and reuse.</p>
       <form onSubmit={event => { event.preventDefault(); setAnswers([]); void compare([]); }}>
         <label htmlFor="intent">What are you looking for?</label>
         <div className="intent-row"><input id="intent" value={intent} disabled={busy} maxLength={1000} required onChange={event => { setIntent(event.target.value); setResult(null); setGuide(null); setDecision(null); setAnswers([]); }} placeholder="A camera for travel" /><button disabled={busy} type="submit">{busy ? 'Working…' : 'Find my camera'} <span aria-hidden="true">↗</span></button></div>
       </form>
       <p className="micro">Cameras only for this preview. No sign-up. No paid placements.</p>
+    </section>
+    <section className="audience-pitch" aria-label="For buyers and experts">
+      <div><p className="eyebrow">For buyers & buying agents · Available now</p><h2>Start with evidence. Not from scratch.</h2><p>Inspect source-linked camera facts, trade-offs and gaps in the app or through compatible MCP clients. Re-rank saved evidence without another AnswerGraph model call.</p><p className="micro">Evidence dates are visible; continuous freshness is not guaranteed. Agents still use tokens to read and explain results. Total token savings have not been benchmarked.</p></div>
+      <div><p className="eyebrow">For experts & influencers · Future vision</p><h2>Make your experience count.</h2><p>Contribute firsthand knowledge through the app or a compatible agent, and earn category reputation and karma for evidence-backed contributions.</p><p className="micro">Contributor profiles, reputation, karma, plugins and early product trials are not available yet. Trials would depend on future partnerships; gifted products and sponsorships should be disclosed.</p></div>
     </section>
     {error && <p className="error" role="alert">{error}</p>}
     <section className="research-tools" aria-label="Research and saved guides">
