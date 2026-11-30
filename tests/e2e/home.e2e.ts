@@ -20,8 +20,11 @@ test('/ opens the AI-native intent entry and reaches exploration and the camera 
   await page.getByRole('button', { name: 'cordless vacuum for pet hair under $300' }).click();
   await expect(page.getByLabel('Describe what you are deciding')).toHaveValue('cordless vacuum for pet hair under $300');
   await page.getByRole('button', { name: 'Explore this' }).click();
-  await expect(page).toHaveURL(/\/explore\?q=/);
+  await expect(page).toHaveURL(/\/explore$/);
   await expect(page.getByLabel('What product are you exploring?')).toHaveValue('cordless vacuum for pet hair under $300');
+  // Private intent text stays out of the URL and is cleared after the handoff.
+  expect(page.url()).not.toContain('vacuum');
+  expect(await page.evaluate(() => sessionStorage.getItem('answergraph:intent'))).toBeNull();
 
   // The camera flow stays reachable and unchanged.
   await page.goto('/');

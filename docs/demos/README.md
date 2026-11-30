@@ -101,12 +101,14 @@ fake-mode Axum server. It is not a numbered BMAD story and has no `pnpm demo` re
 `home-intent.gif` records the home entry from the Variant B direction, driven by
 `node scripts/home-demo.ts` against a fake-mode Axum server.
 
-- 390×844 phone viewport at 5 fps; 42 frames; 8.4 seconds; 1.2 MB (below 8 MB).
+- 390×844 phone viewport at 5 fps; 41 frames; 8.2 seconds; 1.2 MB (below 8 MB).
 - Shows the intent hero, an example intent, the handoff to `/explore` with that query, and the
   resulting synthetic plan with its recorded Ember line.
 - The page invents no activity: no feed, no inventory, no rewards and no live-mode claim. It says the
-  plan comes first and that leads stay unverified until a source excerpt supports them.
-- The camera guide moved to `/cameras` unchanged; `/` is the intent entry.
+  plan comes first, that plans and leads stay unverified, and that a supporting excerpt is judged by
+  the trust policy rather than accepted on its own.
+- The camera guide is served at `/cameras`; `/` is the intent entry. Intent text is handed over in
+  this tab's memory and cleared on arrival, so private text never enters the URL.
 
 ## Story 1.1
 
