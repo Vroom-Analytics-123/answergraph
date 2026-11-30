@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -75,9 +75,17 @@ function normalizeFile(file: string, checkout: string, packageDir: string): stri
  * `assert!`, `assert_eq!`, `assert_ne!` and a panic carrying an assertion message. A generic
  * `panic!("boom")` is a broken test, not the behavior it was meant to specify.
  */
-export function assertionFailure(kind: string, body: string): boolean {
+export function assertionFailure(kind: string, body: string, source?: { file: string; text: string }): boolean {
   if (kind !== 'assertion') return false;
   if (/unrelated|ENOENT|ENOTFOUND/.test(body)) return false;
+  // Rust's assert! with a custom message omits the assertion prefix; verify the reported macro
+  // in the clean red source instead of trusting arbitrary panic text.
+  const location = /panicked at ([^\n]+):(\d+):(\d+):/.exec(body);
+  if (location && source) {
+    if (location[1] !== source.file) return false;
+    const line = source.text.split('\n')[Number(location[2]) - 1] ?? '';
+    return /^(?:(?:std|core)::)?assert(?:_eq|_ne)?!\s*[([{]/.test(line.slice(Number(location[3]) - 1));
+  }
   return /assertion (`[^`]*` )?failed/.test(body) || /assert_eq|assert_ne|assertion[^\n]*failed/.test(body);
 }
 
@@ -168,7 +176,7 @@ function replayPackage(story: string, checkout: string, red: string, replay: { p
       throw new Error(`Declared case did not fail at red by its declared missing API alone: ${declared.name}`);
     }
     if (status.get(declared.name) !== 'FAILED') throw new Error(`Declared case did not fail at red: ${declared.name}`);
-    if (!assertionFailure(declared.failure.kind, body(declared.name))) throw new Error(`Declared case did not fail by its assertion: ${declared.name}\n${body(declared.name)}`);
+    if (!assertionFailure(declared.failure.kind, body(declared.name), { file: declared.file, text: readFileSync(join(checkout, declared.file), 'utf8') })) throw new Error(`Declared case did not fail by its assertion: ${declared.name}\n${body(declared.name)}`);
   }
   // 3. Nothing else may fail: an undeclared failing test or an unrelated compile error is not red
   // proof, even when a declared case failed for exactly the right reason.
@@ -278,7 +286,9 @@ export function checkRed(story: string) {
       if (redCase?.length !== 1 || redCase[0].status !== 'failed') throw new Error(`Declared case did not fail at red: ${declared.name}`);
       const error = redCase[0].error ?? '';
       const expected = declared.failure;
-      const assertion = expected.kind === 'assertion' && /ERR_ASSERTION|AssertionError|assertion[^]*failed/.test(error);
+      const assertion = declared.suite === 'cargo'
+        ? assertionFailure(expected.kind, error, { file: declared.file, text: readFileSync(join(checkout, declared.file), 'utf8') })
+        : expected.kind === 'assertion' && /ERR_ASSERTION|AssertionError|assertion[^]*failed/.test(error);
       const missing = expected.kind === 'missing-api' && typeof expected.api === 'string' && /ERR_MODULE_NOT_FOUND/.test(error) && error.includes(`Cannot find module '${join(checkout, expected.api)}'`);
       if (!assertion && !missing) throw new Error(`Not the declared failure (infrastructure or unrelated error): ${declared.name}\n${error}`);
     }
