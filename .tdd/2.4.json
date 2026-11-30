@@ -56,9 +56,9 @@
       }
     }
   ],
-  "red": "e8e2fe1",
+  "red": "e8e2fe1a8a9aaaf5d31dab56f8f0199a82b7c97c",
   "contract": {
-    "red": "e8e2fe1",
+    "red": "e8e2fe1a8a9aaaf5d31dab56f8f0199a82b7c97c",
     "kind": "regression-contract replay",
     "note": "The declared red e8e2fe1 is the [contract] commit that restated the story's tests as the contract. It is not tests-first proof for the whole story: the worker, parser and gate existed before it. The replay runs the current corrected tests against the pre-corrected code (2cd2ccc, the state e8e2fe1 tested), so each declared case here fails by its own assertion in code that had not yet been corrected, and passes at the verifier head."
   }
