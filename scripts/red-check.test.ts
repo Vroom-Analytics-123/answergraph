@@ -12,7 +12,7 @@ const runner = resolve('scripts/run-node.ts');
 const passing = "assert.equal(3 + 4, 7)";
 const assertion = "assert.equal(3 + 4, 8)";
 
-async function check(t: TestContext, body: string, options: { kind?: string; exception?: object; headFails?: boolean; extraFailure?: boolean; rust?: boolean; wrongApi?: boolean; rustAssertion?: boolean } = {}) {
+async function check(t: TestContext, body: string, options: { kind?: string; exception?: object; headFails?: boolean; extraFailure?: boolean; rust?: boolean; wrongApi?: boolean; rustAssertion?: boolean; rustCustomAssertion?: boolean; marker?: string } = {}) {
   await import('./red-check.ts');
   const root = mkdtempSync(`${tmpdir()}/answergraph-tdd-`);
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -25,7 +25,9 @@ async function check(t: TestContext, body: string, options: { kind?: string; exc
   writeFileSync(`${root}/package.json`, '{"type":"module"}');
   writeFileSync(`${root}/.gitignore`, '.reports/\ntarget/\n');
   copyFileSync(runner, `${root}/scripts/run-node.ts`);
-  const rustTest = '#[test] fn declared_behavior() { assert_eq!(missing_public_api(), 7); }';
+  const rustTest = options.rustCustomAssertion
+    ? '#[test] fn declared_behavior() { assert!(missing_public_api() == 7, "the contract was violated"); }'
+    : '#[test] fn declared_behavior() { assert_eq!(missing_public_api(), 7); }';
   if (options.rust) {
     for (const name of ['reports.ts', 'run-suite.ts']) copyFileSync(resolve('scripts', name), `${root}/scripts/${name}`);
     mkdirSync(`${root}/crates/core/src`, { recursive: true });
@@ -39,7 +41,7 @@ async function check(t: TestContext, body: string, options: { kind?: string; exc
   const source = (code: string) => `import test from 'node:test'; import assert from 'node:assert/strict'; test('declared behavior', async () => { ${code}; });\n`;
   writeFileSync(`${root}/scripts/scenario.test.ts`, source(options.rust ? passing : body) + (options.extraFailure ? "test('unrelated failure', () => { throw new SyntaxError('unrelated build failure'); });\n" : ''));
   if (options.rust) writeFileSync(`${root}/crates/core/src/lib.rs`, rustTest + (options.rustAssertion ? '\nfn missing_public_api() -> u32 { 8 }\n' : ''));
-  const red = commit('test(9.1): declared behavior [red]');
+  const red = commit(`test(9.1): declared behavior ${options.marker ?? '[red]'}`);
   // The manifest travels with the red commit: its checkout runs the command it declares.
   const command = options.rust ? ['node', 'scripts/run-suite.ts', 'cargo'] : ['node', 'scripts/run-node.ts', 'scripts/scenario.test.ts'];
   writeFileSync(`${root}/tdd/9.1.json`, JSON.stringify({ base, red, command, cases: [options.rust
@@ -205,12 +207,28 @@ test('rejects a [red] commit whose declared tests already pass', async (t) => {
   assert.match(result.output, /already pass|did not fail/i);
 });
 
+test('accepts an assertion-failing [contract] revision and still rejects a passing one', async (t) => {
+  // A contract restatement on an already-tested story: same replay, same assertion proof.
+  const failing = await check(t, assertion, { marker: '[contract]' });
+  assert.equal(failing.status, 0, failing.output);
+  assert.match(failing.output, /verified red/i);
+
+  const green = await check(t, passing, { marker: '[contract]' });
+  assert.notEqual(green.status, 0);
+  assert.match(green.output, /already pass|did not fail/i);
+});
+
 test('accepts a declared assertion failure and green head', async (t) => {
   const result = await check(t, assertion);
   assert.equal(result.status, 0, result.output);
   assert.match(result.output, /verified red/i);
   const rust = await check(t, passing, { rust: true, rustAssertion: true });
   assert.equal(rust.status, 0, rust.output);
+});
+
+test('recognizes a Rust assertion with a custom message from its clean source location', async (t) => {
+  const result = await check(t, passing, { rust: true, rustAssertion: true, rustCustomAssertion: true });
+  assert.equal(result.status, 0, result.output);
 });
 
 test('accepts only the specifically declared missing public API', async (t) => {
@@ -442,6 +460,10 @@ test('assertionFailure accepts harness assertions and rejects a generic panic', 
   assert.equal(assertionFailure('assertion', 'assertion failed: x > 0'), true);
   assert.equal(assertionFailure('assertion', 'panicked at src/lib.rs:1:\nboom'), false);
   assert.equal(assertionFailure('assertion', 'thread panicked at src/lib.rs:1:1:\nboom'), false);
+  const body = "thread 'case' panicked at src/lib.rs:2:5:\nthe contract was violated";
+  assert.equal(assertionFailure('assertion', body, { file: 'src/lib.rs', text: '\n    assert!(false, "the contract was violated");' }), true);
+  assert.equal(assertionFailure('assertion', body, { file: 'src/lib.rs', text: '\n    panic!("assertion failed: the contract was violated");' }), false);
+  assert.equal(assertionFailure('assertion', body, { file: 'other.rs', text: '\n    assert!(false);' }), false);
   assert.equal(assertionFailure('missing-api', 'assertion `left == right` failed'), false);
 });
 

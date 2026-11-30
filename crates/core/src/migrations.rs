@@ -1,7 +1,8 @@
 //! Schema migrations. SQLite stores rows, so none of this is part of AD-2's append contract.
 
 /// Each entry runs once, in order, inside one transaction; `PRAGMA user_version` records how many ran.
-pub(crate) const MIGRATIONS: &[&str] = &[r#"
+pub(crate) const MIGRATIONS: &[&str] = &[
+    r#"
 CREATE TABLE commands (
   id TEXT PRIMARY KEY,
   stream TEXT NOT NULL,
@@ -60,4 +61,16 @@ CREATE TABLE private_identities (
   actor_ref TEXT PRIMARY KEY,
   display_name TEXT NOT NULL
 );
-"#];
+"#,
+    r#"
+-- Story 2.4: an extraction records that a snapshot's exact content was processed, keyed by its
+-- content hash, in the same transaction as the batch it produced. It is not event payload, so the
+-- log keeps only validated claims and their evidence.
+CREATE TABLE content_markers (
+  stream TEXT NOT NULL,
+  content_hash TEXT NOT NULL,
+  seq INTEGER NOT NULL,
+  PRIMARY KEY (stream, content_hash)
+);
+"#,
+];
