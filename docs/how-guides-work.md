@@ -46,7 +46,7 @@ Fake mode serves four recorded queries and a synthetic search transport; any oth
 
 A new guide makes one extraction request carrying up to 18,000 characters of each document to `muse-ember-1.0`. The instructions restrict it to three numeric predicates: weight in grams with an explicit battery/lens scope, sensor megapixels, and 4K frame rate with the exact recorded value. Prices, IBIS, inferred units, ambiguous scopes and facts from another camera are excluded. Documents are treated as untrusted data, and the schema allows at most 12 facts.
 
-The model client can retry a timeout or an unavailable response, and every attempt is reserved and can cost; the recorded run made exactly one attempt. Ember returns a proposal. It does not choose products, write the guide's prose or set the ranking. There is no fallback model, embedding service or second provider, and the coding assistant that wrote this repository is not part of the runtime.
+The model client can retry a timeout or an unavailable response, and every attempt is reserved and can cost; the recorded run made exactly one attempt. Ember returns a proposal. It may propose unverified exploration candidates, but it does not select accepted products, write the guide's prose or set the ranking. There is no fallback model, embedding service or second provider, and the coding assistant that wrote this repository is not part of the runtime.
 
 ## 5. Rust decides what is accepted
 
@@ -147,4 +147,5 @@ In the recording, Sony's unknown IBIS was challenged with "5-axis optical in-bod
 - `crates/sources/src/search.rs` — the free keyless Exa search boundary.
 - `crates/core/src/ranking.rs` — deterministic scoring and coverage.
 - [`docs/discovery-api.md`](discovery-api.md) — the exploration contract and its limits.
+- [`docs/under-the-hood.md`](under-the-hood.md) — runtime components, request flows, trust boundaries and cost model.
 - [`docs/hackathon-demo.md`](hackathon-demo.md) — the recorded demo narrative and MCP walkthrough.

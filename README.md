@@ -10,6 +10,8 @@ The [submission checklist](docs/submission-checklist.md) tracks the remaining re
 
 AnswerGraph combines a Rust/Axum evidence engine with a React shopper UI. The shopper supports a curated comparison, versioned research guides, source inspection, correction evaluation, a separate product-exploration flow that turns a generic query into a saved plan and unverified discovery leads, and an MCP endpoint. The review portal, CI and exploration demos use synthetic mode; live research and live discovery require explicit budget approval and provider gates.
 
+For the runtime map — components, request flows, the model and search boundaries, persistence, trust boundaries and the cost model — see [Under the hood](docs/under-the-hood.md).
+
 ## How a guide is built
 
 The guide path is not a crawler or a general search engine. A guide starts from a fixed, reviewed source set and is built by one model with a narrow job; deterministic Rust decides what is accepted and how candidates rank.
