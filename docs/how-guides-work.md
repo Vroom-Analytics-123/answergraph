@@ -34,7 +34,7 @@ For guide retrieval, this is deliberately not:
 
 A query outside the fixed three-camera set goes to `/explore`, not to guide building. One planning request to `muse-ember-1.0` returns a category, up to eight candidate products, up to twelve criteria marked `query` (the shopper stated it) or `suggested`, and one to five search queries. Candidates and criteria are `verified: false`, and the plan contains no price, stock or measured specification.
 
-A separate research action runs at most two searches through Exa's free keyless MCP endpoint — `"<category> Wikipedia"` and the plan's first product query — and keeps at most five leads (two category, three product). It never fetches a lead's URL and makes no model call. Each lead stores its query, title, URL, a bounded excerpt and the search receipt time, and is marked `unverified`. Plans and leads persist; reopening replays them with zero searches.
+A separate research action runs at most two searches through Exa's free keyless MCP endpoint — `"<category> Wikipedia"` and the plan's first product query — and keeps at most five leads. At most two are reserved for category context; product leads fill the rest of the five-lead budget, so all five can be product leads. It never fetches a lead's URL and makes no model call. Each lead stores its query, title, URL, a bounded excerpt and the search receipt time, and is marked `unverified`. Plans and leads persist; reopening replays them with zero searches.
 
 Leads do not feed the guide. The three-camera accepted-fact guide above is a separate flow: nothing from exploration becomes a guide fact, a ranking input or an accepted price.
 
@@ -129,7 +129,7 @@ In the recording, Sony's unknown IBIS was challenged with "5-axis optical in-bod
 
 ## 9. Current limits
 
-- The shopper guide uses the single extraction path above. Story 2.4's extraction worker (`crates/extract`) is merged, but its structured-first ladder is not wired into `build_guide`; its evidence covers a narrow regression replay, not whole-story acceptance, so do not describe model-only gaps as active here.
+- The shopper guide uses the single extraction path above. Story 2.4's extraction worker (`crates/extract`) is merged and its runtime tests pass, but its structured-first ladder is not wired into `build_guide`, and the narrow regression replay does not establish the original whole-story tests-first/red provenance. Do not describe model-only gaps as active here.
 - Exploration plans and leads are unverified. There is no comprehensive internet coverage, no guaranteed price or stock, no accepted offer, no ads or x402 payment, and local search is API/MCP only with no browser form yet.
 - No accepted correction publication, propagation, IBIS ranking, independent-test corroboration or retailer offers in the guide.
 - The camera guide does no general web search; exploration searches are bounded, free and rate-limited, and their leads never become facts.
