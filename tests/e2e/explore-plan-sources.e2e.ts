@@ -100,3 +100,44 @@ test('plan leads and research leads never show the same page twice', async ({ pa
   await expect(page.getByLabel('Lead graph')).toContainText('Already shown with the plan');
   await expect(page.getByTestId('lead')).toHaveCount(1);
 });
+
+test('research made only of pages the plan already shows is not reported as a failure', async ({ page }) => {
+  await signIn(page);
+  await plan(page, CORDLESS);
+  // Category search fails while the product search returns only pages the plan already saved.
+  const saved = await page.locator('[data-testid="plan-lead"] a').evaluateAll(anchors => anchors.map(anchor => anchor.getAttribute('href') ?? ''));
+  expect(saved.length).toBeGreaterThan(1);
+  await page.route('**/research', route => route.fulfill({ json: {
+    exploration_id: 'stub', research_version: 1, status: 'partial', synthetic: true, created_at: '2026-11-30T00:00:00Z',
+    queries: [{ kind: 'product', query: 'stubbed', outcome: 'ok', returned: saved.length }],
+    errors: [{ kind: 'rate_limited', query: 'stubbed category', detail: null }],
+    limits: {}, search_requests: 0, replayed: true,
+    sources: saved.map((url, index) => ({
+      source_id: `dup-${index}`, kind: 'product_evidence', query: 'stubbed', title: `Saved page ${index + 1}`, url,
+      excerpt: 'Already on the plan.', observed_at: '2026-11-30T00:00:00Z', unverified: true, synthetic: true,
+    })),
+  } }));
+  await page.getByRole('button', { name: 'Research these leads' }).click();
+
+  const region = page.getByRole('region', { name: 'Research leads' });
+  await expect(region).toContainText('Research partial');
+  // Every research page is already on the plan, so nothing new is shown and that is explained.
+  await expect(region).not.toContainText('No usable leads');
+  await expect(region).toContainText('already shown with the plan');
+  await expect(page.getByTestId('lead')).toHaveCount(0);
+});
+
+test('research that truly found nothing still says so', async ({ page }) => {
+  await signIn(page);
+  await plan(page, CORDLESS);
+  await page.route('**/research', route => route.fulfill({ json: {
+    exploration_id: 'stub', research_version: 1, status: 'empty', synthetic: true, created_at: '2026-11-30T00:00:00Z',
+    queries: [{ kind: 'product', query: 'stubbed', outcome: 'ok', returned: 0 }], errors: [], limits: {}, search_requests: 0, replayed: false,
+    sources: [],
+  } }));
+  await page.getByRole('button', { name: 'Research these leads' }).click();
+
+  const region = page.getByRole('region', { name: 'Research leads' });
+  await expect(region).toContainText('No usable leads');
+  await expect(region.getByLabel('Lead graph')).toHaveCount(0);
+});

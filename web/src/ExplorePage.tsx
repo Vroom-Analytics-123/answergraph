@@ -308,7 +308,8 @@ export function ExplorePage() {
     }
   }
 
-  // The server dedupes research against the plan, and this keeps a repeated URL from ever showing twice.
+  // Research returns the canonical union, which includes pages saved with the plan; this filters
+  // them out for display so one page is never shown twice, and remembers what was filtered.
   const planLeads = [...new Map((plan?.sources ?? []).map(lead => [lead.url, lead])).values()];
   const planUrls = new Set(planLeads.map(lead => lead.url));
   const researchLeads = (research?.sources ?? []).filter(lead => !planUrls.has(lead.url));
@@ -417,7 +418,10 @@ export function ExplorePage() {
       {research.errors.some(entry => entry.detail) && <ul className="explore-errors">{research.errors.map(entry => <li key={`${entry.kind}:${entry.query}`} data-testid="research-error">Search error: {word(entry.kind)}{entry.detail ? ` · ${entry.detail}` : ''}</li>)}</ul>}
 
       {researchLeads.length === 0
-        ? <p className="explore-alert" role="status">No usable leads. This is not a success: the searches ran and returned nothing worth showing.</p>
+        ? hiddenNote
+          // Everything research returned is already on the plan: not a failure, and not new evidence.
+          ? <p className="local-empty" role="status">Every page this research returned is already shown with the plan above; there is nothing new to show.</p>
+          : <p className="explore-alert" role="status">No usable leads. This is not a success: the searches ran and returned nothing worth showing.</p>
         : <>
           <LeadGraph category={plan?.plan.category.label ?? research.exploration_id} leads={researchLeads} hidden={hiddenKinds} hiddenNote={hiddenNote} />
           <details className="map-list" open={narrow}>
