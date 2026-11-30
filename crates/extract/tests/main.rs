@@ -1115,7 +1115,7 @@ fn a_pooled_weight_for_another_camera_does_not_cover_this_cameras_weight() {
             weight_row,
             Some(SkipReason::Covered) | Some(SkipReason::Structured)
         ),
-        "another camera's weight is not this camera's coverage: {outcome:?}"
+        "another camera's weight is not this camera's coverage (assertion): {outcome:?}"
     );
     let weights: Vec<Value> = observed_rows(&harness.store)
         .into_iter()
