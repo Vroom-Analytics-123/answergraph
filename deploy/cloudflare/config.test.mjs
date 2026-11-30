@@ -33,6 +33,19 @@ test('image includes only explicit snapshot, no operational ledger or credential
   assert(!/^COPY \. /m.test(docker));
 });
 
+test('third-party notices ship in the image and as a served asset', () => {
+  const docker = read('../../Dockerfile');
+  const ignore = read('../../.dockerignore').split('\n').filter(line => line && !line.startsWith('#'));
+  const notice = read('../../THIRD_PARTY_NOTICES.md');
+  assert(ignore.includes('!THIRD_PARTY_NOTICES.md'), 'the notice must be in the build context');
+  assert.match(docker, /^COPY THIRD_PARTY_NOTICES\.md web\/public\/third-party-notices\.txt$/m);
+  assert.match(docker, /^COPY --chown=answergraph:answergraph THIRD_PARTY_NOTICES\.md \/app\/THIRD_PARTY_NOTICES\.md$/m);
+  assert.match(notice, /^# Third-party notices$/m);
+  for (const marker of ['react-dom', 'SQLite', 'alloc-stdlib', 'Unicode-3.0', 'No public container image is published or authorized']) {
+    assert(notice.includes(marker), `notice is missing ${marker}`);
+  }
+});
+
 // This checks our proxy logic, not the Cloudflare runtime or Docker integration.
 const source = read('./worker.js').replace("import { DurableObject } from 'cloudflare:workers';",
   'class DurableObject { constructor(ctx, env) { this.ctx = ctx; this.env = env; } }');
