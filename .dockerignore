@@ -7,6 +7,8 @@
 !pnpm-lock.yaml
 !pnpm-workspace.yaml
 !tsconfig.json
+!web/public/
+!web/public/third-party-notices.txt
 !crates/
 !crates/*/
 !crates/*/Cargo.toml

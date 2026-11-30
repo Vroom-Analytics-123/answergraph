@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
@@ -31,6 +34,33 @@ test('image includes only explicit snapshot, no operational ledger or credential
   assert(!/OPERATOR_TOKEN|EMBER_API_KEY|MODEL_API_KEY|CLOUDFLARE_API_TOKEN/.test(docker));
   assert.match(docker, /EMBER_MODE=live ALLOW_LIVE_EMBER=0 TRACE_DB=\/app\/data\/trace.db/);
   assert(!/^COPY \. /m.test(docker));
+});
+
+test('third-party notices are served by the production build and copied into the image', t => {
+  const root = new URL('../../', import.meta.url);
+  const source = readFileSync(new URL('web/public/third-party-notices.txt', root));
+  const out = mkdtempSync(join(tmpdir(), 'answergraph-notices-'));
+  // Clean the build output whether the assertions below pass or fail.
+  t.after(() => rmSync(out, { recursive: true, force: true }));
+  // Run the real production build: a build that drops the notice must fail here, not only in review.
+  const build = spawnSync(process.execPath,
+    ['node_modules/vite/bin/vite.js', 'build', 'web', '--outDir', out, '--emptyOutDir', '--logLevel', 'error'],
+    { cwd: root, encoding: 'utf8' });
+  assert.equal(build.status, 0, build.stderr);
+  assert(source.equals(readFileSync(join(out, 'third-party-notices.txt'))),
+    'the production build must copy the notice verbatim');
+
+  const docker = read('../../Dockerfile');
+  const ignore = read('../../.dockerignore').split('\n').filter(line => line && !line.startsWith('#'));
+  assert(ignore.includes('!web/public/third-party-notices.txt'), 'the notice must be in the build context');
+  assert.match(docker, /^COPY web\/public web\/public$/m);
+  assert.match(docker, /^COPY --from=web \/build\/web\/dist\/third-party-notices\.txt \/app\/THIRD_PARTY_NOTICES\.md$/m);
+
+  const notice = source.toString('utf8');
+  assert.match(notice, /^# Third-party notices$/m);
+  for (const marker of ['react-dom', 'SQLite', 'alloc-stdlib', 'Unicode-3.0', 'No public container image is published or authorized']) {
+    assert(notice.includes(marker), `notice is missing ${marker}`);
+  }
 });
 
 // This checks our proxy logic, not the Cloudflare runtime or Docker integration.
