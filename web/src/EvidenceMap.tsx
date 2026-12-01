@@ -34,7 +34,7 @@ const host = (url: string) => { try { return new URL(url).hostname; } catch { re
 const money = (cents: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(cents / 100);
 
 /** The saved guide is the only source: no node exists without a recorded field behind it. */
-function buildMap(view: EvidenceMapView & { ranking: NonNullable<EvidenceMapView['ranking']> }): Map {
+function buildMap(view: EvidenceMapView & { ranking: NonNullable<EvidenceMapView['ranking']> }, saved: boolean): Map {
   const columns: MapNode[][] = [[], [], [], [], []];
   const edges: MapEdge[] = [];
   const catalog = view.catalog ?? {};
@@ -116,7 +116,7 @@ function buildMap(view: EvidenceMapView & { ranking: NonNullable<EvidenceMapView
       const fact: MapNode = {
         id: `evidence:${subject}:${item.predicate}`, kind: 'evidence',
         title: PREDICATES[item.predicate] ?? reason(item.predicate), meta: item.summary,
-        lines: ['Recorded excerpt; the source is linked, not independently verified.'], href: item.source_url ?? camera?.spec_source,
+        lines: [saved ? 'Recorded excerpt; the source is linked, not independently verified.' : 'Curated specification summary; the source is linked, not independently verified.'], href: item.source_url ?? camera?.spec_source,
       };
       columns[3].push(fact);
       evidence.push(fact);
@@ -152,10 +152,10 @@ function buildMap(view: EvidenceMapView & { ranking: NonNullable<EvidenceMapView
   };
 }
 
-export function EvidenceMap({ view }: { view: EvidenceMapView }) {
-  const map = useMemo(() => view.ranking ? buildMap({ ...view, ranking: view.ranking }) : null, [view]);
+export function EvidenceMap({ view, saved }: { view: EvidenceMapView; saved: boolean }) {
+  const map = useMemo(() => view.ranking ? buildMap({ ...view, ranking: view.ranking }, saved) : null, [view, saved]);
   const [selected, setSelected] = useState<string | null>(null);
-  const [paths, setPaths] = useState<{ key: string; d: string; state: MapEdge['state'] }[]>([]);
+  const [paths, setPaths] = useState<{ key: string; d: string; state: MapEdge['state']; from: string; to: string }[]>([]);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const canvas = useRef<HTMLDivElement>(null);
   const nodes = useRef(new Map<string, HTMLElement>());
@@ -182,9 +182,10 @@ export function EvidenceMap({ view }: { view: EvidenceMapView }) {
         const x2 = to.x;
         const y2 = to.y + to.h / 2;
         const bend = Math.max(24, (x2 - x1) / 2);
-        return [{ key: `${edge.from}->${edge.to}`, state: edge.state, d: `M${x1},${y1} C${x1 + bend},${y1} ${x2 - bend},${y2} ${x2},${y2}` }];
+        return [{ key: `${edge.from}->${edge.to}`, state: edge.state, from: edge.from, to: edge.to, d: `M${x1},${y1} C${x1 + bend},${y1} ${x2 - bend},${y2} ${x2},${y2}` }];
       });
       const key = next.map(path => `${path.key}:${path.state}:${path.d}`).join('|');
+      // Edges keep their endpoints so the selected branch can be emphasised without redrawing.
       if (key !== drawn.current) {
         drawn.current = key;
         setPaths(next);
@@ -197,12 +198,12 @@ export function EvidenceMap({ view }: { view: EvidenceMapView }) {
     observer.observe(element);
     for (const node of nodes.current.values()) observer.observe(node);
     return () => observer.disconnect();
-  });
+  }, [map]);
 
   if (!map) return null;
   const active = map.columns.flat().find(node => node.id === selected) ?? map.columns.flat().find(node => node.id === map.defaultId) ?? map.columns[0][0];
   return <section className="evidence-map" aria-label="Evidence map">
-    <div className="map-head"><div><p className="eyebrow">03 / Evidence map</p><h2>Follow the evidence from intent to source.</h2><p className="map-caveat">Arrows follow recorded provenance. Coverage is not confidence. Source-supported is not verified truth, and missing values stay gaps.</p><p className="map-legend"><span className="map-legend-solid" /> accepted evidence <span className="map-legend-dash" /> no accepted evidence <span className="map-legend-gap" /> gap</p></div>
+    <div className="map-head"><div><p className="eyebrow">03 / Evidence map</p><h2>{saved ? 'Follow the evidence from intent to source.' : 'See how this comparison is assembled.'}</h2><p className="map-caveat">{saved ? '' : 'Curated specification facts and their links, not retrieved page excerpts. '}Arrows follow recorded provenance. Coverage is not confidence. Source-supported is not verified truth, and missing values stay gaps.</p><p className="map-legend"><span className="map-legend-solid" /> accepted evidence <span className="map-legend-dash" /> no accepted evidence <span className="map-legend-gap" /> gap</p></div>
       {view.ember?.mode === 'synthetic' && <p className="map-fixture">Synthetic test guide · fixture excerpts</p>}</div>
     <div className="map-scroll" data-testid="evidence-map-scroll">
       <div className="map-canvas" ref={canvas}>
@@ -211,7 +212,7 @@ export function EvidenceMap({ view }: { view: EvidenceMapView }) {
             <marker id="map-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" /></marker>
             <marker id="map-arrow-gap" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" /></marker>
           </defs>
-          {paths.map(path => <path key={path.key} data-testid="evidence-map-edge" data-state={path.state} d={path.d} className={`map-edge map-edge--${path.state}`} markerEnd={`url(#${path.state === 'unknown' ? 'map-arrow-gap' : 'map-arrow'})`} />)}
+          {paths.map(path => <path key={path.key} data-testid="evidence-map-edge" data-state={path.state} data-active={path.from === active.id || path.to === active.id} d={path.d} className={`map-edge map-edge--${path.state}`} markerEnd={`url(#${path.state === 'unknown' ? 'map-arrow-gap' : 'map-arrow'})`} />)}
         </svg>
         <div className="map-columns">
           {map.columns.map((column, index) => <div className="map-column" key={index}>
