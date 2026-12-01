@@ -2,6 +2,7 @@
 //! only when a page actually showed one on the observation date. Nothing here is inferred,
 //! averaged or ranked — a missing price stays missing rather than becoming an estimate.
 
+use answergraph_core::clarify::{COVERAGE_NOTE, IntentRequest, IntentStatus, resolve_intent};
 use axum::Json;
 use serde_json::{Value, json};
 
@@ -171,6 +172,25 @@ const GIFTS: [Gift; 5] = [
     },
 ];
 
+/// Whether the guide flow knows a category at all. Asked of the resolver rather than assumed, so
+/// the shelf cannot offer a comparison the flow would refuse, nor hide one it would run.
+fn flow(category: &'static str) -> Value {
+    let request = IntentRequest {
+        intent: category.to_string(),
+        answers: Vec::new(),
+        skipped: Vec::new(),
+    };
+    let supported = matches!(
+        resolve_intent(&request).map(|resolution| resolution.status),
+        Ok(IntentStatus::Ready | IntentStatus::NeedsClarification)
+    );
+    json!({
+        "supported": supported,
+        // Only an offered action carries the intent it would run.
+        "intent": if supported { Some(category) } else { None },
+    })
+}
+
 /// Groups the catalog by category, keeping declaration order.
 pub fn payload() -> Value {
     let mut categories: Vec<(&'static str, Vec<Value>)> = Vec::new();
@@ -199,8 +219,11 @@ pub fn payload() -> Value {
         "observed_at": OBSERVED,
         "categories": categories.into_iter().map(|(name, products)| json!({
             "name": name,
+            "flow": flow(name),
             "products": products,
         })).collect::<Vec<_>>(),
+        // The flow's own words, so the shelf and the flow state one limit, not two.
+        "limit": COVERAGE_NOTE,
         // Stated on the surface, not buried: these are candidates to research, not a ranking.
         "note": "Manufacturer-stated specifications and the page that states them. Prices are what the linked page showed on the date given; a product with no recorded price stays that way. These are gift candidates to research, not a ranked recommendation.",
     })

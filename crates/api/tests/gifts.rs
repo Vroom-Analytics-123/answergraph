@@ -1,6 +1,7 @@
 //! The gift shelf shows manufacturer facts with their source and never a ranking.
 
 use answergraph_api::{Config, app};
+use answergraph_core::clarify::{COVERAGE_NOTE, IntentRequest, IntentStatus, resolve_intent};
 use answergraph_providers::spend_guard::Ledger;
 use answergraph_providers::trace;
 use axum::body::Body;
@@ -77,6 +78,31 @@ async fn every_gift_card_cites_its_source_and_no_card_is_ranked() {
         }
     }
     assert!(products >= 5, "expected a shelf, not a single card");
+
+    // The shelf repeats the guide flow's own limit, and offers a guide action only where the
+    // resolver knows the category: both are read from the engine, never asserted by the shelf.
+    assert_eq!(payload["limit"].as_str().unwrap(), COVERAGE_NOTE);
+    for category in categories {
+        let name = category["name"].as_str().unwrap();
+        let status = resolve_intent(&IntentRequest {
+            intent: name.to_string(),
+            answers: Vec::new(),
+            skipped: Vec::new(),
+        })
+        .unwrap()
+        .status;
+        let supported = status != IntentStatus::UnsupportedCategory;
+        assert_eq!(
+            category["flow"]["supported"].as_bool().unwrap(),
+            supported,
+            "{name} disagrees with the resolver about coverage"
+        );
+        assert_eq!(
+            category["flow"]["intent"].as_str().is_some(),
+            supported,
+            "{name} must carry an intent only when the flow covers it"
+        );
+    }
 
     // A shelf is not a ranking: no score, rank or best-pick field may appear.
     let text = payload.to_string();

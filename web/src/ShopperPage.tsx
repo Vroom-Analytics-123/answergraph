@@ -21,7 +21,8 @@ type Gift = {
   price: { cents: number; source: string; observed_at: string } | null;
   specs: { label: string; value: string; source: string }[];
 };
-type GiftShelf = { observed_at: string; note: string; categories: { name: string; products: Gift[] }[] };
+type GiftFlow = { supported: boolean; intent: string | null };
+type GiftShelf = { observed_at: string; note: string; limit: string; categories: { name: string; flow: GiftFlow; products: Gift[] }[] };
 type Result = {
   source_checked_at?: string; evaluated_at?: string;
   ember?: EmberInfo;
@@ -57,22 +58,28 @@ function answerCard(guide: Guide) {
 }
 const host = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return url; } };
 /** Gift candidates: every value is a manufacturer fact, and every card names the page it came from. */
-function GiftShelfView({ shelf }: { shelf: GiftShelf }) {
+function GiftShelfView({ shelf, onSearch, onFlow }: { shelf: GiftShelf; onSearch: (query: string) => void; onFlow: (intent: string) => void }) {
   const count = shelf.categories.reduce((total, category) => total + category.products.length, 0);
   return <section className="gifts" aria-label="Gift ideas">
     <div className="gifts-head">
       <p className="eyebrow">Gift ideas · {count} researched products</p>
       <h2>Real products. Every fact cites its page.</h2>
       <p>{shelf.note} Prices were read {shelf.observed_at}.</p>
+      {/* The flow's own limit, so the shelf never implies a comparison it cannot run. */}
+      <p className="gift-limit">Ranked guides: {shelf.limit}</p>
     </div>
     {shelf.categories.map(category => <div className="gift-category" key={category.name}>
-      <h3>{category.name}</h3>
+      <div className="gift-category-head"><h3>{category.name}</h3>
+        {/* Only a category the engine resolves gets an action; a gift never guesses its own way in. */}
+        {category.flow.supported && <button type="button" onClick={() => onFlow(category.flow.intent ?? category.name)}>Compare in the guide flow</button>}
+      </div>
       <div className="gift-grid">{category.products.map(product => {
         const sources = [...new Set([...product.specs.map(spec => spec.source), ...(product.price ? [product.price.source] : [])])];
         return <article className="gift-card" data-testid="gift-card" key={product.id}>
           <div className="gift-top"><strong>{product.name}</strong>{product.price ? <span>{money(product.price.cents)}</span> : <span className="gift-unpriced">Price not verified</span>}</div>
           <p className="gift-blurb">{product.blurb}</p>
           <dl className="gift-specs">{product.specs.map(spec => <div key={spec.label}><dt>{spec.label}</dt><dd>{spec.value}</dd></div>)}</dl>
+          <div className="gift-actions"><button type="button" onClick={() => onSearch(product.name)}>Search saved guides</button></div>
           <div className="gift-sources">{sources.map(source => <a key={source} href={source} target="_blank" rel="noreferrer">{host(source)} ↗</a>)}</div>
         </article>;
       })}</div>
@@ -155,12 +162,12 @@ export function ShopperPage() {
     });
   }
 
-  async function compare(next: Answer[]) {
+  async function compare(next: Answer[], nextIntent = intent) {
     setBusy(true); setError('');
     try {
       const response = await fetch('/api/demo/compare', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ intent, answers: next.filter(entry => entry.value !== 'skip'), skipped: next.filter(entry => entry.value === 'skip').map(entry => entry.question) }),
+        body: JSON.stringify({ intent: nextIntent, answers: next.filter(entry => entry.value !== 'skip'), skipped: next.filter(entry => entry.value === 'skip').map(entry => entry.question) }),
       });
       if (!response.ok) throw new Error('Comparison could not be completed. Please try again.');
       setResult(await response.json() as Result);
@@ -172,6 +179,17 @@ export function ShopperPage() {
   }
   function answer(question: string, value: string) {
     setAnswers(current => [...current.filter(entry => entry.question !== question), { question, value }]);
+  }
+  /** A gift enters the flow the engine resolves; an uncovered category is never handed one. */
+  function giftFlow(nextIntent: string) {
+    setIntent(nextIntent); setAnswers([]); setGuide(null); setDecision(null);
+    void compare([], nextIntent);
+  }
+  /** Saved answers are a public read, so a card can ask this host what it already holds. */
+  function giftSearch(query: string) {
+    setSearch(query);
+    void work(async () => { const data = await api(`/api/find_guides?query=${encodeURIComponent(query)}`); setSavedGuides(data.guides); setSearched(true); });
+    window.setTimeout(() => document.querySelector('.answers')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0);
   }
   const ranking = result?.ranking;
   const ready = Boolean(ranking);
@@ -188,7 +206,7 @@ export function ShopperPage() {
       </form>
       <p className="micro">Cameras only for this preview. No sign-up. No paid placements.</p>
     </section>
-    {gifts && <GiftShelfView shelf={gifts} />}
+    {gifts && <GiftShelfView shelf={gifts} onSearch={giftSearch} onFlow={giftFlow} />}
     {(savedGuides.length > 0 || searched) && <section className="answers" aria-label="Saved answers">
       <div className="answers-head">
         <div><p className="eyebrow">Saved answers · {savedGuides.length}</p><h2>Already researched. Open a guide.</h2><p>Each card is one saved, versioned guide from this host; it repeats only what that version records.</p></div>
