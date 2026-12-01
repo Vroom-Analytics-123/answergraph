@@ -173,6 +173,28 @@ impl Transport for HttpTransport {
     }
 }
 
+/// A stub on this machine may stand in for the endpoint, and nothing else may: the API key must
+/// never be sent off-host, so a non-loopback value is ignored rather than trusted. Production
+/// leaves the variable unset and keeps the fixed endpoint.
+fn loopback_endpoint(variable: &str, default: &str) -> String {
+    let Ok(raw) = std::env::var(variable) else {
+        return default.to_owned();
+    };
+    let raw = raw.trim();
+    let Some(rest) = raw.strip_prefix("http://") else {
+        return default.to_owned();
+    };
+    let authority = rest.split(['/', '?']).next().unwrap_or_default();
+    let host = authority
+        .rsplit_once(':')
+        .map(|(host, _)| host)
+        .unwrap_or(authority);
+    match host {
+        "127.0.0.1" | "localhost" | "[::1]" => raw.to_owned(),
+        _ => default.to_owned(),
+    }
+}
+
 fn transport_error(error: reqwest::Error) -> TransportError {
     match error.is_timeout() {
         true => TransportError::Timeout,
@@ -455,7 +477,8 @@ impl<T: Transport> EmberClient<T> {
         };
         let body = Self::body(request).to_string();
         let key = self.key.clone().unwrap_or_default();
-        let sent = self.transport.send(ENDPOINT, &key, &body);
+        let endpoint = loopback_endpoint("EMBER_ENDPOINT", ENDPOINT);
+        let sent = self.transport.send(&endpoint, &key, &body);
         let parsed = match &sent {
             Ok(response) => Some(read_response(response)),
             Err(_) => None,
@@ -909,4 +932,40 @@ fn within_bounds(schema: &serde_json::Map<String, Value>, value: f64) -> Result<
 /// English text and include the schema and instructions overhead.
 fn estimate_input_tokens(request: &Request<'_>) -> u64 {
     (request.input.len() + request.instructions.len() + request.schema.to_string().len()) as u64
+}
+
+#[cfg(test)]
+mod endpoint_guard_tests {
+    use super::loopback_endpoint;
+
+    /// The key may only travel to an on-machine stub: a public override is ignored, not trusted.
+    #[test]
+    fn only_a_loopback_override_replaces_the_fixed_endpoint() {
+        let variable = "ANSWERGRAPH_TEST_EMBER_ENDPOINT";
+        unsafe {
+            std::env::set_var(variable, "https://api.meta.ai/v1/responses");
+        }
+        assert_eq!(loopback_endpoint(variable, "fixed"), "fixed");
+        unsafe {
+            std::env::set_var(variable, "http://127.0.0.1:9/v1/responses");
+        }
+        assert_eq!(
+            loopback_endpoint(variable, "fixed"),
+            "http://127.0.0.1:9/v1/responses"
+        );
+        unsafe {
+            std::env::set_var(variable, "http://localhost:9/v1/responses");
+        }
+        assert_eq!(
+            loopback_endpoint(variable, "fixed"),
+            "http://localhost:9/v1/responses"
+        );
+        unsafe {
+            std::env::set_var(variable, "http://evil.example.com/v1/responses");
+        }
+        assert_eq!(loopback_endpoint(variable, "fixed"), "fixed");
+        unsafe {
+            std::env::remove_var(variable);
+        }
+    }
 }
