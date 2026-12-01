@@ -46,7 +46,7 @@
     <rect class="box" x="392" y="120" width="236" height="84" rx="10"/>
     <text class="label" x="410" y="148">Axum API</text>
     <text class="micro" x="410" y="168">HTTP + MCP dispatcher</text>
-    <text class="micro" x="410" y="186">operator token for writes</text>
+    <text class="micro" x="410" y="186">public writes or operator auth</text>
 
     <rect class="panel" x="690" y="98" width="470" height="106" rx="10"/>
     <text class="kicker k-plain" x="708" y="120">TRUST BOUNDARY</text>
@@ -56,7 +56,7 @@
   </g>
   <path class="wire" d="M 340 127 H 384" marker-end="url(#arrow)"/>
   <path class="wire" d="M 340 197 H 366 V 178 H 384" marker-end="url(#arrow)"/>
-  <path class="wire" d="M 510 204 V 246" marker-end="url(#arrow)"/>
+  <path class="wire" d="M 510 204 V 238 H 24 V 322 H 34" marker-end="url(#arrow)"/>
 
   <!-- Camera lane -->
   <text class="lane" x="40" y="264">CAMERA GUIDE · SUPPORTED TODAY</text>
@@ -126,9 +126,7 @@
   <path class="wire" d="M 266 479 H 284" marker-end="url(#arrow)"/>
   <path class="wire" d="M 518 479 H 536" marker-end="url(#arrow)"/>
   <path class="wire-dash" d="M 770 479 H 788" marker-end="url(#arrow)"/>
-  <text class="note" x="1024" y="470">Optional local offers</text>
-  <text class="note" x="1024" y="488">need consent and a</text>
-  <text class="note" x="1024" y="506">coarse place.</text>
+  <text class="note" x="40" y="542">Optional local offers need consent and a coarse place.</text>
 
   <!-- Storage band -->
   <text class="lane" x="40" y="566">STATE · LOCAL SQLITE · APPEND-ONLY</text>
@@ -145,7 +143,7 @@
     <text class="label" x="794" y="602">Reads and re-ranking</text>
     <text class="micro" x="794" y="622">0 model calls · $0 spend · version unchanged</text>
   </g>
-  <path class="wire-dash" d="M 1044 368 V 546 H 24 V 611 H 34" marker-end="url(#arrow)"/>
+  <path class="wire-dash" d="M 1044 368 V 554 H 24 V 611 H 34" marker-end="url(#arrow)"/>
 
   <!-- Legend -->
   <g transform="translate(40, 672)">
