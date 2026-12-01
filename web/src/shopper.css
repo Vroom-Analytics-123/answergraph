@@ -244,6 +244,29 @@
 }
 .local-empty { border: 1px solid #ccd6ca; border-left: 3px solid #9db3a6; background: #f2f5f1; border-radius: 5px; padding: 12px 14px; font-size: 13px; line-height: 1.55; color: #326a52; margin: 18px 0; }
 
+
+/* Gift shelf: curated manufacturer facts, one card per product, and no ranking. */
+.gifts { padding: 28px 0 32px; border-block-start: 1px solid #d6dcd3; }
+.gifts-head > p:not(.eyebrow) { color: #596962; font-size: 13px; line-height: 1.65; max-width: 760px; margin: 6px 0 0; }
+.gift-category { margin-top: 22px; }
+.gift-category h3 { font-size: 11px; letter-spacing: 1px; text-transform: uppercase; color: #596962; margin: 0 0 10px; }
+.gift-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(238px, 1fr)); gap: 14px; }
+.gift-card { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 16px 18px; border: 1px solid #d6dcd3; border-radius: 10px; background: #fffef9; }
+.gift-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.gift-top strong { font-size: 16px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+.gift-top span { font-size: 14px; }
+.gift-unpriced { font-size: 11px !important; font-weight: 400; color: #7a5743; }
+.gift-blurb { font-size: 12px; line-height: 1.55; color: #596962; margin: 0; }
+.gift-specs { display: grid; gap: 8px; margin: 4px 0 0; padding: 10px 0 0; border-block-start: 1px solid #e9ede3; }
+.gift-specs dt { font-size: 9px; letter-spacing: .6px; text-transform: uppercase; color: #596962; }
+.gift-specs dd { margin: 2px 0 0; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.gift-sources { margin-top: auto; padding-top: 8px; display: flex; gap: 12px; flex-wrap: wrap; }
+.gift-sources a { font-size: 11px; color: #326a52; overflow-wrap: anywhere; }
+@media (max-width: 700px) {
+  .gifts { padding: 22px 0 26px; }
+  .gift-grid { grid-template-columns: 1fr; }
+}
+
 /* Saved answer cards: one card per saved version, and no content generated for the page. */
 .answers { padding: 30px 0 34px; border-top: 1px solid #d6dcd3; }
 .answers-head { display: flex; justify-content: space-between; align-items: end; gap: 24px; flex-wrap: wrap; }

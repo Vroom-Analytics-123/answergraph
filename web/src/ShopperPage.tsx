@@ -16,6 +16,12 @@ type Camera = {
 };
 export type EmberInfo = { model?: string; mode?: string; purpose?: string; trace_id?: string; cost?: string | null; cost_usd?: string | null; network_attempts?: number };
 type Guide = { guide_id: string; version: number; view: Result; reason: string; render_hash: string };
+type Gift = {
+  id: string; name: string; blurb: string;
+  price: { cents: number; source: string; observed_at: string } | null;
+  specs: { label: string; value: string; source: string }[];
+};
+type GiftShelf = { observed_at: string; note: string; categories: { name: string; products: Gift[] }[] };
 type Result = {
   source_checked_at?: string; evaluated_at?: string;
   ember?: EmberInfo;
@@ -49,6 +55,30 @@ function answerCard(guide: Guide) {
     facts: top ? `${top.coverage_percent}% coverage · ${evidence} evidence items` : `${view.ranking?.excluded.length ?? 0} left out with a reason`,
   };
 }
+const host = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return url; } };
+/** Gift candidates: every value is a manufacturer fact, and every card names the page it came from. */
+function GiftShelfView({ shelf }: { shelf: GiftShelf }) {
+  const count = shelf.categories.reduce((total, category) => total + category.products.length, 0);
+  return <section className="gifts" aria-label="Gift ideas">
+    <div className="gifts-head">
+      <p className="eyebrow">Gift ideas · {count} researched products</p>
+      <h2>Real products. Every fact cites its page.</h2>
+      <p>{shelf.note} Prices were read {shelf.observed_at}.</p>
+    </div>
+    {shelf.categories.map(category => <div className="gift-category" key={category.name}>
+      <h3>{category.name}</h3>
+      <div className="gift-grid">{category.products.map(product => {
+        const sources = [...new Set([...product.specs.map(spec => spec.source), ...(product.price ? [product.price.source] : [])])];
+        return <article className="gift-card" data-testid="gift-card" key={product.id}>
+          <div className="gift-top"><strong>{product.name}</strong>{product.price ? <span>{money(product.price.cents)}</span> : <span className="gift-unpriced">Price not verified</span>}</div>
+          <p className="gift-blurb">{product.blurb}</p>
+          <dl className="gift-specs">{product.specs.map(spec => <div key={spec.label}><dt>{spec.label}</dt><dd>{spec.value}</dd></div>)}</dl>
+          <div className="gift-sources">{sources.map(source => <a key={source} href={source} target="_blank" rel="noreferrer">{host(source)} ↗</a>)}</div>
+        </article>;
+      })}</div>
+    </div>)}
+  </section>;
+}
 function savedView(view: Result): Result {
   return { ...view, catalog: Object.fromEntries(Object.entries(view.catalog ?? {}).map(([id, camera]) => [id, { ...camera, name: camera.label ?? camera.name }])) };
 }
@@ -71,6 +101,7 @@ export function ShopperPage() {
   const [token, setToken] = useState('');
   const [search, setSearch] = useState('');
   const [savedGuides, setSavedGuides] = useState<Guide[]>([]);
+  const [gifts, setGifts] = useState<GiftShelf | null>(null);
   const [searched, setSearched] = useState(false);
   const [decision, setDecision] = useState<{ decision: string; reasoning?: string; reason?: string; ember?: EmberInfo } | null>(null);
   const [correctionValue, setCorrectionValue] = useState('5.5');
@@ -89,6 +120,8 @@ export function ShopperPage() {
     void api('/api/research/status').then(status => { if (active) { setOperator(status.authorized); setMode(status.mode); setWritesAvailable(status.writes_available); } }).catch(() => {});
     // Saved guides are a public read, so the gallery loads without an operator session.
     void api('/api/find_guides?query=').then((data: { guides: Guide[] }) => { if (active) setSavedGuides(data.guides); }).catch(() => {});
+    // Curated manufacturer facts: a public read with no model call.
+    void api('/api/gifts').then((data: GiftShelf) => { if (active) setGifts(data); }).catch(() => {});
     const match = window.location.pathname.match(/^\/g\/([^/]+)(?:\/v\/(\d+))?\/?$/);
     if (match) void api(`/api/get_guide/${encodeURIComponent(match[1])}${match[2] ? `/v/${match[2]}` : ''}`).then((saved: Guide) => {
       if (active) { setGuide(saved); setResult(savedView(saved.view)); }
@@ -155,6 +188,7 @@ export function ShopperPage() {
       </form>
       <p className="micro">Cameras only for this preview. No sign-up. No paid placements.</p>
     </section>
+    {gifts && <GiftShelfView shelf={gifts} />}
     {(savedGuides.length > 0 || searched) && <section className="answers" aria-label="Saved answers">
       <div className="answers-head">
         <div><p className="eyebrow">Saved answers · {savedGuides.length}</p><h2>Already researched. Open a guide.</h2><p>Each card is one saved, versioned guide from this host; it repeats only what that version records.</p></div>
