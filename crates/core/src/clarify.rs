@@ -142,7 +142,7 @@ impl std::fmt::Display for IntentError {
 
 impl std::error::Error for IntentError {}
 
-const COVERAGE_NOTE: &str =
+pub const COVERAGE_NOTE: &str =
     "Cameras only for now. AnswerGraph supports camera buying guides and nothing else yet.";
 
 // Category and use detection are word matches, so "blender" never becomes a camera.

@@ -16,6 +16,13 @@ type Camera = {
 };
 export type EmberInfo = { model?: string; mode?: string; purpose?: string; trace_id?: string; cost?: string | null; cost_usd?: string | null; network_attempts?: number };
 type Guide = { guide_id: string; version: number; view: Result; reason: string; render_hash: string };
+type Gift = {
+  id: string; name: string; blurb: string;
+  price: { cents: number; source: string; observed_at: string } | null;
+  specs: { label: string; value: string; source: string }[];
+};
+type GiftFlow = { supported: boolean; intent: string | null };
+type GiftShelf = { observed_at: string; note: string; limit: string; categories: { name: string; flow: GiftFlow; products: Gift[] }[] };
 type Result = {
   source_checked_at?: string; evaluated_at?: string;
   ember?: EmberInfo;
@@ -36,6 +43,49 @@ const priorities = [
 ];
 const money = (cents: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(cents / 100);
 const reason = (value: string) => value.replaceAll('_', ' ');
+/** One saved guide becomes one card, and every value on it is read from that saved version. */
+function answerCard(guide: Guide) {
+  const { view } = guide;
+  const top = view.ranking?.candidates?.[0];
+  const camera = top ? view.catalog?.[top.subject_id] : undefined;
+  const constraints = view.resolution?.constraints;
+  const evidence = Object.values(view.catalog ?? {}).reduce((total, item) => total + item.evidence.length, 0);
+  return {
+    title: camera ? camera.label ?? camera.name : 'No cameras fit this budget',
+    meta: [constraints?.priority ? reason(constraints.priority) : 'No priority recorded', constraints?.budget_max_usd_cents == null ? 'no budget ceiling' : `budget ${money(constraints.budget_max_usd_cents)}`].join(' · '),
+    facts: top ? `${top.coverage_percent}% coverage · ${evidence} evidence items` : `${view.ranking?.excluded.length ?? 0} left out with a reason`,
+  };
+}
+const host = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return url; } };
+/** Gift candidates: every value is a manufacturer fact, and every card names the page it came from. */
+function GiftShelfView({ shelf, onSearch, onFlow }: { shelf: GiftShelf; onSearch: (query: string) => void; onFlow: (intent: string) => void }) {
+  const count = shelf.categories.reduce((total, category) => total + category.products.length, 0);
+  return <section className="gifts" aria-label="Gift ideas">
+    <div className="gifts-head">
+      <p className="eyebrow">Gift ideas · {count} researched products</p>
+      <h2>Real products. Every fact cites its page.</h2>
+      <p>{shelf.note} Prices were read {shelf.observed_at}.</p>
+      {/* The flow's own limit, so the shelf never implies a comparison it cannot run. */}
+      <p className="gift-limit">Ranked guides: {shelf.limit}</p>
+    </div>
+    {shelf.categories.map(category => <div className="gift-category" key={category.name}>
+      <div className="gift-category-head"><h3>{category.name}</h3>
+        {/* Only a category the engine resolves gets an action; a gift never guesses its own way in. */}
+        {category.flow.supported && <button type="button" onClick={() => onFlow(category.flow.intent ?? category.name)}>Compare in the guide flow</button>}
+      </div>
+      <div className="gift-grid">{category.products.map(product => {
+        const sources = [...new Set([...product.specs.map(spec => spec.source), ...(product.price ? [product.price.source] : [])])];
+        return <article className="gift-card" data-testid="gift-card" key={product.id}>
+          <div className="gift-top"><strong>{product.name}</strong>{product.price ? <span>{money(product.price.cents)}</span> : <span className="gift-unpriced">Price not verified</span>}</div>
+          <p className="gift-blurb">{product.blurb}</p>
+          <dl className="gift-specs">{product.specs.map(spec => <div key={spec.label}><dt>{spec.label}</dt><dd>{spec.value}</dd></div>)}</dl>
+          <div className="gift-actions"><button type="button" onClick={() => onSearch(product.name)}>Search saved guides</button></div>
+          <div className="gift-sources">{sources.map(source => <a key={source} href={source} target="_blank" rel="noreferrer">{host(source)} ↗</a>)}</div>
+        </article>;
+      })}</div>
+    </div>)}
+  </section>;
+}
 function savedView(view: Result): Result {
   return { ...view, catalog: Object.fromEntries(Object.entries(view.catalog ?? {}).map(([id, camera]) => [id, { ...camera, name: camera.label ?? camera.name }])) };
 }
@@ -57,7 +107,8 @@ export function ShopperPage() {
   const [mode, setMode] = useState('');
   const [token, setToken] = useState('');
   const [search, setSearch] = useState('');
-  const [found, setFound] = useState<Guide[]>([]);
+  const [savedGuides, setSavedGuides] = useState<Guide[]>([]);
+  const [gifts, setGifts] = useState<GiftShelf | null>(null);
   const [searched, setSearched] = useState(false);
   const [decision, setDecision] = useState<{ decision: string; reasoning?: string; reason?: string; ember?: EmberInfo } | null>(null);
   const [correctionValue, setCorrectionValue] = useState('5.5');
@@ -74,6 +125,10 @@ export function ShopperPage() {
   useEffect(() => {
     let active = true;
     void api('/api/research/status').then(status => { if (active) { setOperator(status.authorized); setMode(status.mode); setWritesAvailable(status.writes_available); } }).catch(() => {});
+    // Saved guides are a public read, so the gallery loads without an operator session.
+    void api('/api/find_guides?query=').then((data: { guides: Guide[] }) => { if (active) setSavedGuides(data.guides); }).catch(() => {});
+    // Curated manufacturer facts: a public read with no model call.
+    void api('/api/gifts').then((data: GiftShelf) => { if (active) setGifts(data); }).catch(() => {});
     const match = window.location.pathname.match(/^\/g\/([^/]+)(?:\/v\/(\d+))?\/?$/);
     if (match) void api(`/api/get_guide/${encodeURIComponent(match[1])}${match[2] ? `/v/${match[2]}` : ''}`).then((saved: Guide) => {
       if (active) { setGuide(saved); setResult(savedView(saved.view)); }
@@ -101,16 +156,18 @@ export function ShopperPage() {
       if (!built.guide) { setResult(built); return; }
       const saved = built.guide as Guide;
       setGuide(saved); setResult(savedView(saved.view)); setDecision(null);
+      // The new version is a saved answer now, so it takes its place in the gallery immediately.
+      setSavedGuides(current => [saved, ...current.filter(item => item.guide_id !== saved.guide_id)]);
       window.history.pushState(null, '', `/g/${saved.guide_id}`);
     });
   }
 
-  async function compare(next: Answer[]) {
+  async function compare(next: Answer[], nextIntent = intent) {
     setBusy(true); setError('');
     try {
       const response = await fetch('/api/demo/compare', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ intent, answers: next.filter(entry => entry.value !== 'skip'), skipped: next.filter(entry => entry.value === 'skip').map(entry => entry.question) }),
+        body: JSON.stringify({ intent: nextIntent, answers: next.filter(entry => entry.value !== 'skip'), skipped: next.filter(entry => entry.value === 'skip').map(entry => entry.question) }),
       });
       if (!response.ok) throw new Error('Comparison could not be completed. Please try again.');
       setResult(await response.json() as Result);
@@ -122,6 +179,17 @@ export function ShopperPage() {
   }
   function answer(question: string, value: string) {
     setAnswers(current => [...current.filter(entry => entry.question !== question), { question, value }]);
+  }
+  /** A gift enters the flow the engine resolves; an uncovered category is never handed one. */
+  function giftFlow(nextIntent: string) {
+    setIntent(nextIntent); setAnswers([]); setGuide(null); setDecision(null);
+    void compare([], nextIntent);
+  }
+  /** Saved answers are a public read, so a card can ask this host what it already holds. */
+  function giftSearch(query: string) {
+    setSearch(query);
+    void work(async () => { const data = await api(`/api/find_guides?query=${encodeURIComponent(query)}`); setSavedGuides(data.guides); setSearched(true); });
+    window.setTimeout(() => document.querySelector('.answers')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0);
   }
   const ranking = result?.ranking;
   const ready = Boolean(ranking);
@@ -138,6 +206,23 @@ export function ShopperPage() {
       </form>
       <p className="micro">Cameras only for this preview. No sign-up. No paid placements.</p>
     </section>
+    {gifts && <GiftShelfView shelf={gifts} onSearch={giftSearch} onFlow={giftFlow} />}
+    {(savedGuides.length > 0 || searched) && <section className="answers" aria-label="Saved answers">
+      <div className="answers-head">
+        <div><p className="eyebrow">Saved answers · {savedGuides.length}</p><h2>Already researched. Open a guide.</h2><p>Each card is one saved, versioned guide from this host; it repeats only what that version records.</p></div>
+        <form className="saved-search" onSubmit={event => { event.preventDefault(); void work(async () => { const data = await api(`/api/find_guides?query=${encodeURIComponent(search)}`); setSavedGuides(data.guides); setSearched(true); }); }}><label>Search saved guides<input value={search} onChange={event => setSearch(event.target.value)} maxLength={200} placeholder="camera, video, photo" /></label><button disabled={busy} type="submit">Search guides</button></form>
+      </div>
+      <div className="answer-grid" aria-label="Saved guide search results">
+        {savedGuides.length === 0
+          ? <p className="answer-empty">No saved guides match. Build a supported camera guide above.</p>
+          : savedGuides.map(guide => { const card = answerCard(guide); return <a className="answer-card" key={guide.guide_id} href={`/g/${guide.guide_id}`}>
+            <span className="answer-top"><span className="answer-version">v{guide.version}</span><span>{card.facts}</span></span>
+            <strong>{card.title}</strong>
+            <span className="answer-meta">{card.meta}</span>
+            <span className="answer-open">Open guide <span aria-hidden="true">↗</span></span>
+          </a>; })}
+      </div>
+    </section>}
     <section className="audience-pitch" aria-label="For buyers and experts">
       <div><p className="eyebrow">For buyers & buying agents · Available now</p><h2>Start with evidence. Not from scratch.</h2><p>Inspect source-linked camera facts, trade-offs and gaps in the app or through compatible MCP clients. Re-rank saved evidence without another AnswerGraph model call.</p><p className="micro">Evidence dates are visible; continuous freshness is not guaranteed. Agents still use tokens to read and explain results. Total token savings have not been benchmarked.</p></div>
       <div><p className="eyebrow">For experts & influencers · Future vision</p><h2>Make your experience count.</h2><p>Contribute firsthand knowledge through the app or a compatible agent, and earn category reputation and karma for evidence-backed contributions.</p><p className="micro">Contributor profiles, reputation, karma, plugins and early product trials are not available yet. Trials would depend on future partnerships; gifted products and sponsorships should be disclosed.</p></div>
@@ -148,8 +233,6 @@ export function ShopperPage() {
       {!writesAvailable ? <p className="micro">Read-only snapshot: search saved guides, inspect sources and change priorities. New research and corrections are disabled on this host.</p> : !operator ? <form onSubmit={event => { event.preventDefault(); void signIn(); }}><label>Research operator token<input type="password" autoComplete="off" value={token} onChange={event => setToken(event.target.value)} required /></label><button disabled={busy} type="submit">Enable research</button><p className="micro">Reading guides is public. Research and corrections require authorization to protect the model budget.</p></form> : <p className="research-enabled">Research enabled · {mode === 'synthetic' ? 'synthetic test mode' : 'live mode · budget capped'}</p>}
       {writesAvailable && ready && !guide && <button disabled={busy || !operator} onClick={() => void build()}>Build sourced guide</button>}
       {busy && <p role="status">Working… Research may retrieve sources and ask Ember; no result is published until validation completes.</p>}
-      <form className="saved-search" onSubmit={event => { event.preventDefault(); void work(async () => { const data = await api(`/api/find_guides?query=${encodeURIComponent(search)}`); setFound(data.guides); setSearched(true); }); }}><label>Search saved guides<input value={search} onChange={event => setSearch(event.target.value)} maxLength={200} placeholder="camera, video, photo" /></label><button disabled={busy} type="submit">Search guides</button></form>
-      {searched && <div aria-label="Saved guide search results">{found.length ? found.map(item => <a key={item.guide_id} href={`/g/${item.guide_id}`}>Camera guide · {item.view.resolution?.constraints?.priority ?? 'balanced'} · v{item.version} ↗</a>) : <p>No saved guides match. Build a supported camera guide above.</p>}</div>}
       <details className="agent-connect"><summary>Use AnswerGraph from Claude or another AI agent</summary><p>Any MCP-capable agent can search saved guides, inspect evidence and compare preferences without another Ember call. Authorized research and corrections use the same backend as this page.</p><code>{window.location.origin}/mcp</code><p>Claude Free currently permits one custom remote connector. Add the publicly reachable HTTPS MCP URL under Customize → Connectors → Add custom connector. This runner preview requires Amp sign-in, so Claude’s cloud cannot use its URL directly; use a deployed public endpoint or the documented local bridge.</p><p>Evidence and traceability—not a guarantee of correctness. Speed and accuracy gains have not been benchmarked.</p></details>
     </section>
     {guide && <section className="guide-accountability" aria-label="Saved guide accountability"><p>Saved guide · version {guide.version}</p><p>Automated policy@1 (Ember-assisted) · <a href={`/g/${guide.guide_id}/v/${guide.version}`}>Immutable version ↗</a></p>{result?.ember && <div aria-label="Ember activity"><EmberActivity info={result.ember} /></div>}<details><summary>Sources and provenance</summary>{result?.sources?.map(source => <p key={source.url}><a href={source.url} target="_blank" rel="noreferrer">{source.publisher ?? source.url}</a> · {source.license} · {source.error ? `Unavailable: ${source.error}` : `retrieved ${source.retrieved_at}`}<br /><code>{source.content_hash}</code></p>)}{result?.source_errors?.map(source => <p key={source.url}>Unavailable: {source.url} · {source.error}</p>)}<p>{result?.ember?.mode === 'synthetic' ? 'Synthetic test documents were not retrieved from Wikipedia. ' : ''}Live Wikipedia text is attributed under <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noreferrer">CC BY-SA 4.0</a>. Extracted summaries are modified; source claims are not independent verification.</p>{result?.limitations?.map(note => <p key={note}>{note}</p>)}</details></section>}
@@ -194,7 +277,7 @@ export function ShopperPage() {
       {ranking.excluded.length > 0 && <div className="exclusions"><h3>Left out, with a reason</h3>{ranking.excluded.map(item => <p key={item.subject_id}><span>{result.catalog![item.subject_id].name}</span><strong>{reason(item.reason)}</strong></p>)}</div>}
       <details className="method"><summary>How this comparison works</summary><p>The existing Rust ranking engine filters by budget, then scores four criteria. Your top priority gets 55% of the weight; the others get 15% each. With no priority, your main use determines the weights. Scores are preference fits, not probabilities or review ratings. Megapixels and maximum frame rate are limited proxies, not a full image/video-quality assessment; crop, lenses, autofocus and noise are not scored.</p><p>{ranking.weights.map(weight => `${reason(weight.criterion)} ${weight.weight_percent}%`).join(' · ')}</p><p>Missing or incompatible criteria contribute zero and reduce coverage; below 75% the result is incomplete. Unknown or older-than-48-hour prices cannot pass a hard budget.</p><p>{guide ? 'This saved guide records its source evidence, Ember extraction and ranking inputs. Preferences re-rank without inference. Corrections are proposals, never direct model publications.' : 'Real public sources were manually consulted for this preview. Build a sourced guide to retrieve licensed articles and run extraction; this initial comparison does not call Ember.'}</p><code>{ranking.ranking} · evaluated {result.evaluated_at}</code></details>
     </section>}
-    {guide && result && <EvidenceMap view={result} />}
+    {result?.ranking && <EvidenceMap view={result} saved={Boolean(guide)} />}
     {guide && writesAvailable && <section className="correction-panel" aria-label="Propose a correction"><p className="eyebrow">04 / Evidence can change the answer</p><h2>Challenge a fact, not a preference.</h2><p>Ember assesses the source. Deterministic policy decides; secondary claims cannot overrule authoritative evidence. The prefilled Sony 5.5-stop challenge demonstrates a real secondary-source discrepancy, not a seeded product error.</p><form onSubmit={event => { event.preventDefault(); void work(async () => { const outcome = await api('/api/propose_challenge', { guide_id: guide.guide_id, expected_version: guide.version, subject_id: correctionSubject, predicate: correctionPredicate, value: Number(correctionValue), source_url: correctionUrl, idempotency_key: crypto.randomUUID() }); setDecision(outcome); if (outcome.guide) { setGuide(outcome.guide); setResult(savedView(outcome.guide.view)); } }); }}><label>Camera<select value={correctionSubject} onChange={event => setCorrectionSubject(event.target.value)}>{Object.entries(result?.catalog ?? {}).map(([id, camera]) => <option value={id} key={id}>{camera.name}</option>)}</select></label><label>Fact<select value={correctionPredicate} onChange={event => setCorrectionPredicate(event.target.value)}><option value="ibis_stops">IBIS stops</option><option value="weight">Weight (g)</option><option value="sensor_megapixels">Sensor (MP)</option><option value="max_video_fps4k">4K frame rate</option></select></label><label>Proposed value<input type="number" step="any" min="0" required value={correctionValue} onChange={event => setCorrectionValue(event.target.value)} /></label><label>Evidence URL<input type="url" required value={correctionUrl} onChange={event => setCorrectionUrl(event.target.value)} /></label><button type="submit" disabled={busy || !operator}>Evaluate correction</button></form>{!operator && <p className="micro">Enable authorized research above to submit.</p>}{decision && <div className="decision" aria-label="Correction decision"><strong>{decision.decision}</strong><p>{decision.reasoning ?? decision.reason}</p>{decision.ember && <EmberActivity info={decision.ember} />}<p>The saved version changes only when publication policy accepts a material correction.</p></div>}</section>}
     {!result && <div className="flow-preview"><div><span>01</span><h2>Your needs, understood</h2><p>A few useful questions. No endless quiz.</p></div><div><span>02</span><h2>Trade-offs, made visible</h2><p>Your priorities decide the order.</p></div><div><span>03</span><h2>Evidence, not guesswork</h2><p>Inspect the facts behind the fit.</p></div></div>}
     <footer><span>AnswerGraph · Evidence before answers.</span><span>Curated evidence preview · recheck before buying</span></footer>
