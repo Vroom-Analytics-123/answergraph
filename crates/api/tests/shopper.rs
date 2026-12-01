@@ -23,6 +23,8 @@ async fn curated_prices_keep_their_observation_time_and_expire_at_the_api_bounda
             mode: Mode::Fake,
             ledger: Arc::new(Ledger::open(root.path().join("trace.db")).unwrap()),
             operator_token: None,
+            caps: answergraph_providers::spend_guard::Caps::published(),
+            public_writes: false,
             trace_dir: root.path().join("trace"),
             clock: Arc::new(move || now),
         });

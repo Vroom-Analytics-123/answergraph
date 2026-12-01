@@ -19,6 +19,8 @@ async fn post(body: &str) -> (StatusCode, Value) {
             answergraph_providers::spend_guard::Ledger::open(root.path().join("trace.db")).unwrap(),
         ),
         operator_token: None,
+        caps: answergraph_providers::spend_guard::Caps::published(),
+        public_writes: false,
         trace_dir: root.path().join("trace"),
         clock: Arc::new(|| 1_767_000_000),
     });

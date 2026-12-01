@@ -1,5 +1,6 @@
-# Read-only public instance for the hackathon demo: no volume, no operator token,
-# no model key. Saved guides are baked into the image; writes stay disabled.
+# Hosted live instance: one Machine with a persistent volume, live Ember, live search and public
+# explore/search/generation. The operator trace and its export stay behind OPERATOR_TOKEN.
+# The $25 published cap is explicit; the default for every other caller remains $10.
 app = "answergraph-vroomanalytics"
 primary_region = "iad"
 
@@ -11,15 +12,28 @@ primary_region = "iad"
   PORT = "3000"
   ANSWERGRAPH_PRODUCTION = "1"
   EMBER_MODE = "live"
-  ALLOW_LIVE_EMBER = "0"
+  ALLOW_LIVE_EMBER = "1"
+  EMBER_BUCKET = "guide"
+  # The process's absolute request ceiling and the published hosted allowance. Both are $25;
+  # a request can only tighten them. The guide sublimit defaults to the same total so the
+  # advertised cap is actually reachable.
+  EMBER_TOTAL_CEILING = "25.00"
+  ANSWERGRAPH_HOSTED_BUDGET_USD = "25.00"
+  # Public visitors may plan, search and generate; the trace stays operator-only.
+  ANSWERGRAPH_PUBLIC_WRITES = "1"
   TRACE_DB = "/app/data/trace.db"
-  # Exact browser origin for MCP's Origin check; headerless clients don't need it.
-  PUBLIC_ORIGIN = "https://answergraph.vroomanalytics.com"
+  # Switch to the custom domain after DNS is configured; headerless MCP clients don't need it.
+  PUBLIC_ORIGIN = "https://answergraph-vroomanalytics.fly.dev"
+
+# One volume holds guides.db, trace.db and the spend ledger. Never mount it in two Machines.
+[mounts]
+  source = "answergraph_data"
+  destination = "/app/data"
 
 [http_service]
   internal_port = 3000
   force_https = true
-  # Never sleep: one 256MB machine is ~$2.19/mo, inside the $5 Free-plan allowance.
+  # Never sleep: a cold start would delay judges. One Machine keeps the ledger single-writer.
   auto_stop_machines = "off"
   auto_start_machines = false
   min_machines_running = 1

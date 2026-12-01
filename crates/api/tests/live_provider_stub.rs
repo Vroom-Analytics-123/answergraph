@@ -198,7 +198,7 @@ fn stub_server(fail_searches: bool) -> (String, Arc<Mutex<Vec<Seen>>>) {
     (origin, seen)
 }
 
-fn live_app(root: &tempfile::TempDir) -> axum::Router {
+fn live_app(root: &tempfile::TempDir, public_writes: bool) -> axum::Router {
     let web = root.path().join("web");
     std::fs::create_dir_all(&web).unwrap();
     std::fs::write(
@@ -212,6 +212,8 @@ fn live_app(root: &tempfile::TempDir) -> axum::Router {
         mode: trace::Mode::Production,
         ledger: Arc::new(Ledger::open(root.path().join("trace.db")).unwrap()),
         operator_token: Some(OPERATOR.to_owned()),
+        caps: answergraph_providers::spend_guard::Caps::published(),
+        public_writes,
         trace_dir: root.path().into(),
         clock: Arc::new(|| 1_795_995_600),
     })
@@ -247,7 +249,7 @@ async fn a_live_app_sends_the_ember_plan_and_exa_searches_and_returns_their_answ
         std::env::set_var("EXA_ENDPOINT", format!("{origin}/mcp"));
     }
     let root = tempfile::tempdir().unwrap();
-    let router = live_app(&root);
+    let router = live_app(&root, true);
 
     // The status the chip renders from must say live, not synthetic.
     let status = router
@@ -266,6 +268,11 @@ async fn a_live_app_sends_the_ember_plan_and_exa_searches_and_returns_their_answ
         "the chip reads live only from this field"
     );
     assert_eq!(status["authorized"], false);
+    assert_eq!(
+        status["public_writes"], true,
+        "the hosted shape opens research to visitors"
+    );
+    assert_eq!(status["writes_available"], true);
 
     let signed = router
         .clone()
@@ -287,12 +294,32 @@ async fn a_live_app_sends_the_ember_plan_and_exa_searches_and_returns_their_answ
         .unwrap()
         .to_owned();
 
-    // One intent in, one real plan out.
+    // The trace stays operator-only even though research is public.
+    let anonymous = router
+        .clone()
+        .oneshot(Request::get("/api/trace").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(anonymous.status(), StatusCode::UNAUTHORIZED);
+    let trace = router
+        .clone()
+        .oneshot(
+            Request::get("/api/trace")
+                .header("cookie", &cookie)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(trace.status(), StatusCode::OK);
+    assert_eq!(body_json(trace).await["totals"]["total_cap"], "10.000000");
+
+    // One intent in, one real plan out, with no operator credential at all.
     let planned = router
         .clone()
         .oneshot(post(
             "/api/explore/plan",
-            Some(&cookie),
+            None,
             &json!({ "query": "a quiet espresso machine for a small kitchen" }).to_string(),
         ))
         .await
@@ -367,7 +394,7 @@ async fn a_live_app_sends_the_ember_plan_and_exa_searches_and_returns_their_answ
                 "/api/explore/{}/research",
                 plan["exploration_id"].as_str().unwrap()
             ),
-            Some(&cookie),
+            None,
             "{}",
         ))
         .await
@@ -418,7 +445,7 @@ async fn provider_failures_surface_as_errors_and_never_as_invented_data() {
         std::env::set_var("EXA_ENDPOINT", format!("{origin}/mcp"));
     }
     let root = tempfile::tempdir().unwrap();
-    let router = live_app(&root);
+    let router = live_app(&root, false);
     let signed = router
         .clone()
         .oneshot(post(

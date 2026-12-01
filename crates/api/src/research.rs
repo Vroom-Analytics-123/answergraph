@@ -87,7 +87,7 @@ pub(super) async fn execute(
     args: Value,
     authorized: bool,
 ) -> Result<Value> {
-    if matches!(name, "build_guide" | "propose_challenge") && !authorized {
+    if matches!(name, "build_guide" | "propose_challenge") && !state.writes_allowed(authorized) {
         return Err(failure(
             StatusCode::UNAUTHORIZED,
             "operator_sign_in_required",
@@ -385,7 +385,13 @@ async fn model(
             .map_err(|error| failure(StatusCode::SERVICE_UNAVAILABLE, error))?;
         let cap = std::env::var("EMBER_TOTAL_CEILING")
             .map_err(|_| failure(StatusCode::SERVICE_UNAVAILABLE, "absolute_ceiling_required"))?;
-        if answergraph_providers::spend_guard::Caps::tighten(&cap, "7").is_none() {
+        if answergraph_providers::spend_guard::Caps::tighten_within(
+            &state.caps,
+            &cap,
+            &state.caps.guide().to_string(),
+        )
+        .is_none()
+        {
             return Err(invalid());
         }
         cap
@@ -406,6 +412,7 @@ async fn model(
     let ledger = Ledger::open(state.ledger.directory().join("trace.db")).map_err(internal)?;
     let clock = state.clock.clone();
     ledger.set_clock(move || clock());
+    let published = state.caps.clone();
     let input = input.to_string();
     let (output, metadata) = tokio::task::spawn_blocking(move || {
         let request = Request { purpose, bucket:"guide", instructions:if purpose == "extraction" {INSTRUCTIONS} else {
@@ -413,8 +420,8 @@ async fn model(
         }, input:&input, schema_name:"camera_research", schema, max_output_tokens:4096, reasoning_effort:Some("minimal"), call_key:&key, cap:&ceiling,
             approval:if is_fake {Approval::Scripted} else {Approval::Live} };
         let pricing = Pricing::new("0.10", "0.004", "0.50").unwrap();
-        if is_fake { EmberClient::new(FakeTransport::scripted([fake]), ledger, pricing, &api_key).send(&request) }
-            else { EmberClient::new(HttpTransport, ledger, pricing, &api_key).send(&request) }
+        if is_fake { EmberClient::new(FakeTransport::scripted([fake]), ledger, pricing, &api_key).with_published(published.clone()).send(&request) }
+            else { EmberClient::new(HttpTransport, ledger, pricing, &api_key).with_published(published).send(&request) }
     }).await.map_err(internal).and_then(|outcome| {
         let rows = state.ledger.rows().map_err(internal)?;
         let cost = rows.iter().find(|row| Some(&row.trace_id) == outcome.trace_id.as_ref()).and_then(|last| {

@@ -1,7 +1,7 @@
 //! Where the private trace lives, the operator summary, and the fake-mode transport.
 
 use crate::ember_client::{Transport, TransportError};
-use crate::spend_guard::{Attempt, Ledger, Totals};
+use crate::spend_guard::{Attempt, Caps, Ledger, Totals};
 use serde_json::{Value, json};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -35,8 +35,9 @@ impl Mode {
     }
 }
 
-/// The operator view: caps, settled and outstanding totals, and every attempt.
-pub fn summary(ledger: &Ledger, mode: Mode) -> Value {
+/// The operator view: the process's published caps, settled and outstanding totals, and every
+/// attempt.
+pub fn summary(ledger: &Ledger, mode: Mode, caps: &Caps) -> Value {
     let totals: Totals = ledger.totals();
     let calls: Vec<Value> = ledger
         .rows()
@@ -51,9 +52,9 @@ pub fn summary(ledger: &Ledger, mode: Mode) -> Value {
             "reserved": totals.reserved().to_string(),
             "prior": totals.prior().to_string(),
             "total_spend": totals.committed().to_string(),
-            "total_cap": crate::spend_guard::TOTAL_CAP,
+            "total_cap": caps.total().to_string(),
             "guide_spend": totals.by_bucket("guide").to_string(),
-            "guide_cap": crate::spend_guard::GUIDE_CAP,
+            "guide_cap": caps.guide().to_string(),
         },
         "calls": calls,
     })

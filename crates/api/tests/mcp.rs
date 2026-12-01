@@ -17,6 +17,8 @@ fn application() -> (Router, Arc<Ledger>, tempfile::TempDir) {
         mode: trace::Mode::Fake,
         ledger: Arc::clone(&ledger),
         operator_token: Some("mcp-test-secret".into()),
+        caps: answergraph_providers::spend_guard::Caps::published(),
+        public_writes: false,
         trace_dir: root.path().join("trace"),
         clock: Arc::new(|| 1_767_000_000),
     });
