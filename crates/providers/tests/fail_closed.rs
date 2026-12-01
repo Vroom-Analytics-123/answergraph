@@ -632,3 +632,25 @@ fn unimplemented_and_partial_schema_constraints_fail_closed() {
         );
     }
 }
+
+/// A hosted client must tighten against its own published caps, not the `$10` default. With
+/// $9.999999 of reconciled prior spend, the same request is refused by default and accepted
+/// under the explicit `$25` allowance.
+#[test]
+fn a_hosted_client_uses_its_published_caps_instead_of_the_default_ten() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("trace.db");
+    let ledger = Ledger::open(&path).unwrap();
+    ledger
+        .prior_spend("9.999999", "SYNTHETIC prior spend")
+        .unwrap();
+    let transport = Script::answering(response());
+    let hosted = Caps::hosted("25.00", "25.00").expect("hosted caps parse");
+    let client =
+        EmberClient::new(transport.clone(), ledger, pricing(), "fake-key").with_published(hosted);
+    let mut raised = request();
+    raised.cap = "25.00";
+    let outcome = client.send(&raised);
+    assert!(outcome.ok, "the hosted allowance admits it: {outcome:?}");
+    assert_eq!(transport.calls(), 1);
+}

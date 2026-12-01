@@ -43,6 +43,8 @@ async fn start_mode(operator_token: Option<&str>, mode: trace::Mode) -> (Server,
         mode,
         ledger: Arc::clone(&ledger),
         operator_token: operator_token.map(str::to_owned),
+        caps: answergraph_providers::spend_guard::Caps::published(),
+        public_writes: false,
         trace_dir: trace.clone(),
         clock: Arc::new(|| 1_767_000_000),
     });
@@ -259,9 +261,9 @@ async fn an_operator_sees_rows_totals_against_both_caps_and_a_fake_mode_banner()
         "the page can show a fake-mode banner only from real server mode"
     );
     assert_eq!(view["totals"]["total_spend"], "0.009100");
-    assert_eq!(view["totals"]["total_cap"], "10.00");
+    assert_eq!(view["totals"]["total_cap"], "10.000000");
     assert_eq!(view["totals"]["guide_spend"], "0.009100");
-    assert_eq!(view["totals"]["guide_cap"], "7.00");
+    assert_eq!(view["totals"]["guide_cap"], "7.000000");
     assert_eq!(view["calls"][0]["call_id"], stamp.call_id);
     assert_eq!(view["calls"][0]["outcome"], "ok");
 }

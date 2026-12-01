@@ -224,7 +224,7 @@ export function ExplorePage() {
     if (handed) { sessionStorage.removeItem('answergraph:intent'); setQuery(handed); }
     void call('/api/research/status').then(status => {
       if (!active) return;
-      const authorized = Boolean(status.data.authorized);
+      const authorized = Boolean(status.data.authorized) || Boolean(status.data.public_writes);
       setOperator(authorized);
       setMode(status.data.mode ?? '');
       const writable = status.data.writes_available !== false;

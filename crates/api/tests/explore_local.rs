@@ -28,6 +28,8 @@ fn application(root: &std::path::Path) -> Router {
         mode: Mode::Fake,
         ledger: Arc::new(Ledger::open(root.join("trace.db")).unwrap()),
         operator_token: Some(TOKEN.into()),
+        caps: answergraph_providers::spend_guard::Caps::published(),
+        public_writes: false,
         trace_dir: root.into(),
         clock: Arc::new(|| 1_795_995_600),
     })
@@ -39,6 +41,8 @@ fn public_snapshot(root: &std::path::Path) -> Router {
         mode: Mode::Production,
         ledger: Arc::new(Ledger::open(root.join("trace.db")).unwrap()),
         operator_token: None,
+        caps: answergraph_providers::spend_guard::Caps::published(),
+        public_writes: false,
         trace_dir: root.into(),
         clock: Arc::new(|| 1_795_995_600),
     })

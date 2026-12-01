@@ -22,6 +22,8 @@
 !deploy/cloudflare/
 !deploy/cloudflare/snapshot/
 !deploy/cloudflare/snapshot/guides.db
+!deploy/fly/
+!deploy/fly/entrypoint.sh
 # Never re-include credentials or operational data nested in an allowed source directory.
 **/.env*
 **/.dev.vars*

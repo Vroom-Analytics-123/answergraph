@@ -21,6 +21,8 @@ fn app_with_page(page: &str) -> (Router, tempfile::TempDir) {
         mode: trace::Mode::Fake,
         ledger,
         operator_token: None,
+        caps: answergraph_providers::spend_guard::Caps::published(),
+        public_writes: false,
         trace_dir: std::env::temp_dir(),
         clock: Arc::new(|| 1_767_000_000),
     });

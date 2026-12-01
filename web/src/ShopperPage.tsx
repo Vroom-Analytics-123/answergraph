@@ -134,7 +134,7 @@ export function ShopperPage() {
     const handedIntent = handed.get('intent');
     if (handedQuery || handedIntent) window.history.replaceState(null, '', '/cameras');
 
-    void api('/api/research/status').then(status => { if (active) { setOperator(status.authorized); setMode(status.mode); setWritesAvailable(status.writes_available); } }).catch(() => {});
+    void api('/api/research/status').then(status => { if (active) { setOperator(Boolean(status.authorized) || Boolean(status.public_writes)); setMode(status.mode); setWritesAvailable(status.writes_available); } }).catch(() => {});
     // Saved guides are a public read, so the gallery loads without an operator session. A handed
     // query fills the gallery itself, so the unfiltered list is skipped rather than racing it.
     if (!handedQuery) void api('/api/find_guides?query=').then((data: { guides: Guide[] }) => { if (active) setSavedGuides(data.guides); }).catch(() => {});
