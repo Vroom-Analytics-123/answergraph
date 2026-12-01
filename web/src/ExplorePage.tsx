@@ -65,7 +65,7 @@ const localMessage = (error: string | undefined, kind: string | undefined, count
 };
 
 const MESSAGE: Record<string, string> = {
-  synthetic_fixture_unavailable: 'This preview has no recorded fixture for that query.',
+  synthetic_fixture_unavailable: 'There is no saved example for that search.',
   personal_data_not_storable: 'A query that looks like an email address or phone number is refused, because the store keeps no personal data.',
   idempotency_conflict: 'That request key was already used for a different query.',
   operator_sign_in_required: 'Research requires an operator token.',
@@ -341,7 +341,7 @@ export function ExplorePage() {
       <p className="lede">{writesAvailable
         ? 'Describe what you want to buy. You get a typed plan first, then you choose whether to retrieve leads. Every lead stays unverified until an exact source is read.'
         : 'Product exploration is unavailable on this host, including saved plans and leads. The public saved camera guides are still readable.'}</p>
-      {!writesAvailable ? <p className="micro">Read-only snapshot: product exploration, including saved plans and leads, is unavailable on this host because no operator token is configured. <a href="/">Browse saved camera guides</a>.</p> : !operator ? <form onSubmit={event => { event.preventDefault(); void signIn(); }}><label>Research operator token<input type="password" autoComplete="off" value={token} onChange={event => setToken(event.target.value)} required /></label><button disabled={busy} type="submit">Enable research</button><p className="micro">Research requires an operator token to protect the search and model budget. Reading a saved exploration also requires it.</p></form> : <p className="research-enabled">Research enabled · {mode === 'synthetic' ? 'synthetic test mode' : 'live mode · budget capped'}</p>}
+      {!writesAvailable ? <p className="micro">Read-only snapshot: product exploration, including saved plans and leads, is unavailable on this host because no operator token is configured. <a href="/">Browse saved camera guides</a>.</p> : !operator ? <form onSubmit={event => { event.preventDefault(); void signIn(); }}><label>Research operator token<input type="password" autoComplete="off" value={token} onChange={event => setToken(event.target.value)} required /></label><button disabled={busy} type="submit">Enable research</button><p className="micro">Research requires an operator token to protect the search and model budget. Reading a saved exploration also requires it.</p></form> : <p className="research-enabled">Research enabled · {mode === 'synthetic' ? 'test mode' : 'live mode · budget capped'}</p>}
 
       {writesAvailable && <form className="explore-form" onSubmit={event => { event.preventDefault(); void explore(); }}>
         <label>What product are you exploring?<input value={query} onChange={event => setQuery(event.target.value)} required maxLength={512} /></label>
@@ -353,7 +353,7 @@ export function ExplorePage() {
     {failure && failure.source === 'plan' && <p className="explore-alert" role="alert">{failure.message}</p>}
 
     {plan && <section className="explore-plan" aria-label="Exploration plan">
-      <div className="map-head"><div><p className="eyebrow">01 / Plan</p><h2>{plan.plan.category.label}</h2></div>{plan.synthetic && <p className="map-fixture">Synthetic plan · fixture model output</p>}</div>
+      <div className="map-head"><div><p className="eyebrow">01 / Plan</p><h2>{plan.plan.category.label}</h2></div>{plan.synthetic && <p className="map-fixture">Sample plan · test data</p>}</div>
       <p className="map-caveat">A plan is intent plus suggestions. It names what to research; it is not a result. Candidates and criteria are unverified, and no price, stock or measured specification is stated anywhere below.</p>
       {plan.ember && <EmberActivity info={plan.ember} />}
 
@@ -387,7 +387,7 @@ export function ExplorePage() {
         {planLeads.length > 0 && <ul className="local-leads">
           {planLeads.map(lead => <li key={lead.source_id} data-testid="plan-lead">
             <span className="origin origin--unverified">unverified lead</span>
-            {lead.synthetic && <span className="origin origin--synthetic">synthetic</span>}
+            {lead.synthetic && <span className="origin origin--synthetic">sample</span>}
             <strong>{lead.title}</strong>
             <p>{lead.excerpt}</p>
             <p className="lead-meta">Plan lead · observed {lead.observed_at}</p>
@@ -410,9 +410,9 @@ export function ExplorePage() {
     </section>}
 
     {research && <section className="explore-research" aria-label="Research leads">
-      <div className="map-head"><div><p className="eyebrow">02 / Leads</p><h2>{statusWord}</h2></div>{research.synthetic && <p className="map-fixture">Synthetic leads · fixture search results</p>}</div>
+      <div className="map-head"><div><p className="eyebrow">02 / Leads</p><h2>{statusWord}</h2></div>{research.synthetic && <p className="map-fixture">Sample leads · test data</p>}</div>
       <p className="research-status">{research.replayed ? `Replayed from the saved exploration · ${research.search_requests} searches` : `Retrieved just now · ${research.search_requests} searches`}</p>
-      <p className="map-caveat">Every item below is an unverified lead. There are no prices, stock levels or ratings here, and {research.synthetic ? 'these are synthetic fixtures, not live search results' : 'a lead is not a verified fact'}.</p>
+      <p className="map-caveat">Every item below is an unverified lead. There are no prices, stock levels or ratings here, and {research.synthetic ? 'these are saved sample results, not a live search' : 'a lead is not a verified fact'}.</p>
 
       <ul className="explore-queries">{research.queries.map(entry => <li key={`${entry.kind}:${entry.query}`} data-testid="research-query">{word(entry.kind)} · {entry.query} · {word(entry.outcome)} · {entry.returned} returned</li>)}</ul>
       {research.errors.some(entry => entry.detail) && <ul className="explore-errors">{research.errors.map(entry => <li key={`${entry.kind}:${entry.query}`} data-testid="research-error">Search error: {word(entry.kind)}{entry.detail ? ` · ${entry.detail}` : ''}</li>)}</ul>}
@@ -429,7 +429,7 @@ export function ExplorePage() {
             <ul aria-label="Leads as a list">
               {researchLeads.map(lead => <li key={lead.source_id} data-testid="lead" data-kind={lead.kind}>
                 <span className="origin origin--unverified">unverified lead</span>
-                {lead.synthetic && <span className="origin origin--synthetic">synthetic</span>}
+                {lead.synthetic && <span className="origin origin--synthetic">sample</span>}
                 <strong data-testid="lead-title">{lead.title}</strong>
                 <p>{lead.excerpt}</p>
                 <p className="lead-meta">{KIND[lead.kind]} · queried “{lead.query}” · observed {lead.observed_at}</p>
@@ -441,7 +441,7 @@ export function ExplorePage() {
     </section>}
 
     {plan && <section className="explore-local" aria-label="Local leads">
-      <div className="map-head"><div><p className="eyebrow">03 / Local leads</p><h2>Look near you, if you choose.</h2></div>{localResult?.synthetic && <p className="map-fixture">Synthetic leads · fixture search results</p>}</div>
+      <div className="map-head"><div><p className="eyebrow">03 / Local leads</p><h2>Look near you, if you choose.</h2></div>{localResult?.synthetic && <p className="map-fixture">Sample leads · test data</p>}</div>
       <p className="map-caveat">Optional and explicit. Nothing is sent until you agree, and the place you type stays on this page: it is not in the URL, AnswerGraph does not store it, and it is not remembered after a reload. The search query goes to Exa, the outbound search provider. Prices come only from a snippet that states one exact amount, and a price is not a stock guarantee.</p>
       <div className="local-form">
         <label>Country<input value={country} maxLength={2} placeholder="US" onChange={event => { setCountry(event.target.value.toUpperCase()); setConsent(false); }} /></label>
@@ -461,7 +461,7 @@ export function ExplorePage() {
           : <ul className="local-leads">
             {localResult.sources.map(lead => <li key={lead.source_id} data-testid="local-lead">
               <span className="origin origin--unverified">unverified lead</span>
-              {lead.synthetic && <span className="origin origin--synthetic">synthetic</span>}
+              {lead.synthetic && <span className="origin origin--synthetic">sample</span>}
               <strong>{lead.title}</strong>
               <p>{lead.excerpt}</p>
               <p className="lead-meta">Retailer lead · observed {lead.observed_at}</p>

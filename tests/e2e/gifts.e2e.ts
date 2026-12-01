@@ -9,9 +9,10 @@ test('the gift shelf shows sourced products and never a ranking', async ({ page 
   const cards = shelf.locator('[data-testid="gift-card"]');
   await expect(await cards.count()).toBeGreaterThanOrEqual(5);
 
-  // Every card carries an illustration that ships with the app, not a hotlinked photo.
+  // Photos are real photographs of the exact product, shipped with the app and credited on the card.
+  // A product with no freely licensed photo shows none rather than a generated stand-in.
   const images = await cards.locator('img').evaluateAll(nodes => nodes.map(node => node.getAttribute('src') ?? ''));
-  expect(images).toHaveLength(5);
+  expect(images).toHaveLength(2);
   for (const src of images) expect(src).toMatch(/^\/products\/[a-z0-9-]+\.jpg$/);
 
   // Every card links to the page that states its facts, and every link is a real https page.
@@ -23,6 +24,8 @@ test('the gift shelf shows sourced products and never a ranking', async ({ page 
   await expect(shelf.getByText('Price not verified')).toHaveCount(2);
   // Prices that are shown carry the date they were read.
   await expect(shelf).toContainText('Prices were read 2026-12-01');
+  // Each photo names its photographer and licence, and links back to the file it came from.
+  await expect(shelf.getByText(/^Photo: .+CC BY-SA 4\.0$/)).toHaveCount(2);
 
   // The shelf is candidates, not a ranking: no score, coverage or best-pick language.
   await expect(shelf).not.toContainText('%');

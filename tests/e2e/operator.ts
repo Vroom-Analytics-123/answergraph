@@ -1,7 +1,7 @@
 import { expect, type Cookie, type Page } from '@playwright/test';
 
 export const OPERATOR_TOKEN = 'e2e-fixture-operator-token';
-const ENABLED = 'Research enabled · synthetic test mode';
+const ENABLED = 'Research enabled · test mode';
 
 // The server keeps at most 16 live operator sessions, so a worker signs in once and reuses that
 // cookie for every case it runs. If the session was evicted anyway, sign in again once.

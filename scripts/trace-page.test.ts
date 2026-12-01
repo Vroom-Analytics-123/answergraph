@@ -31,8 +31,8 @@ test('spend is shown against both published caps, with whole-dollar caps', () =>
 });
 
 test('the status line states the mode and the request count from the server', () => {
-  assert.equal(statusLine(view()), 'Test mode · 0 synthetic requests · no real Ember calls, no spend');
-  assert.equal(statusLine(view({ test_counter: { requests: 1 } })), 'Test mode · 1 synthetic request · no real Ember calls, no spend');
+  assert.equal(statusLine(view()), 'Test mode · 0 test requests · no real Ember calls, no spend');
+  assert.equal(statusLine(view({ test_counter: { requests: 1 } })), 'Test mode · 1 test request · no real Ember calls, no spend');
   assert.equal(statusLine(view({ mode: 'live', test_counter: undefined, calls: [call(), call({ trace_id: 'trc-2' })] })), 'Live mode · 2 traced attempts');
 });
 

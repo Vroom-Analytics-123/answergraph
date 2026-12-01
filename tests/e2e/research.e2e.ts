@@ -4,7 +4,7 @@ test('source research creates a durable guide, exposes Ember and evaluates a cor
   await page.goto('/cameras');
   await page.getByLabel('Research operator token').fill('e2e-fixture-operator-token');
   await page.getByRole('button', { name: 'Enable research' }).click();
-  await expect(page.getByText('Research enabled · synthetic test mode')).toBeVisible();
+  await expect(page.getByText('Research enabled · test mode')).toBeVisible();
   await page.getByLabel('What are you looking for?').fill('camera for photos, image quality');
   await page.getByRole('button', { name: 'Find my camera' }).click();
   await page.getByRole('combobox', { name: 'Budget', exact: true }).selectOption('skip');
@@ -13,12 +13,12 @@ test('source research creates a durable guide, exposes Ember and evaluates a cor
   await expect(page).toHaveURL(/\/g\/[a-z0-9-]+$/);
   await expect(page.getByLabel('Ember activity')).toContainText('muse-ember-1.0');
   await expect(page.getByLabel('Ember activity')).toContainText('extraction');
-  await expect(page.getByLabel('Ember activity')).toContainText('synthetic');
+  await expect(page.getByLabel('Ember activity')).toContainText('test run');
   await expect(page.getByLabel('Ember activity')).toContainText('simulated $');
-  await expect(page.getByLabel('Ember activity')).toContainText('scripted attempts');
+  await expect(page.getByLabel('Ember activity')).toContainText('test attempts');
   await expect(page.getByTestId('top-pick')).toContainText('Fujifilm X-T5');
   await page.getByTestId('top-pick').getByText('Inspect evidence').click();
-  await expect(page.getByTestId('top-pick')).toContainText('Synthetic test excerpts · not retrieved from these links');
+  await expect(page.getByTestId('top-pick')).toContainText('Test excerpts · not retrieved from these links');
   await page.reload();
   await expect(page.getByText('Saved guide · version 1', { exact: true })).toBeVisible();
   await page.getByLabel('Change priority').selectOption('video_quality');
