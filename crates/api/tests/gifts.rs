@@ -49,6 +49,7 @@ async fn every_gift_card_cites_its_source_and_no_card_is_ranked() {
         "a gift shelf needs more than one category"
     );
     let mut products = 0;
+    let mut photos = 0;
     for category in categories {
         let items = category["products"].as_array().unwrap();
         assert!(!items.is_empty(), "an empty category is not a shelf");
@@ -60,13 +61,30 @@ async fn every_gift_card_cites_its_source_and_no_card_is_ranked() {
                 "{} needs at least two sourced specs",
                 product["name"]
             );
-            // The illustration ships with the app; a hotlinked or remote picture is not a fact.
-            let image = product["image"].as_str().unwrap();
-            assert!(
-                image.starts_with("/products/") && image.ends_with(".jpg"),
-                "{} needs a shipped illustration",
-                product["name"]
-            );
+            // A photo is a real photograph shipped with the app, carrying its credit and the file
+            // page it came from. A product with no licensed photo simply has none.
+            match product["photo"].as_object() {
+                Some(photo) => {
+                    photos += 1;
+                    let src = photo["src"].as_str().unwrap();
+                    assert!(
+                        src.starts_with("/products/") && src.ends_with(".jpg"),
+                        "{} needs a shipped photo",
+                        product["name"]
+                    );
+                    assert!(
+                        !photo["credit"].as_str().unwrap().is_empty(),
+                        "{} shows a photo without its credit",
+                        product["name"]
+                    );
+                    assert!(
+                        photo["page"].as_str().unwrap().starts_with("https://"),
+                        "{} cites no page for its photo",
+                        product["name"]
+                    );
+                }
+                None => assert!(product["photo"].is_null()),
+            }
             for spec in specs {
                 assert!(!spec["label"].as_str().unwrap().is_empty());
                 assert!(!spec["value"].as_str().unwrap().is_empty());
@@ -85,6 +103,7 @@ async fn every_gift_card_cites_its_source_and_no_card_is_ranked() {
         }
     }
     assert!(products >= 5, "expected a shelf, not a single card");
+    assert!(photos >= 1, "the shelf must show at least one real photo");
 
     // The shelf repeats the guide flow's own limit, and offers a guide action only where the
     // resolver knows the category: both are read from the engine, never asserted by the shelf.

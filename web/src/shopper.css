@@ -455,3 +455,9 @@
   .dm-edges { display: none; }
   .home .gift-photo { height: 150px; }
 }
+
+/* A real photo needs its credit on the card, and the shelf note says whose it is. */
+.gift-credit { margin: 0; font-size: 10px; line-height: 1.4; color: #6b675f; }
+.gift-credit a { color: inherit; }
+/* The plain-language promise under the entry heading. */
+.home .ai-lead { margin: 10px 0 0; max-width: 46ch; font-size: 16px; line-height: 1.5; color: #47433d; }

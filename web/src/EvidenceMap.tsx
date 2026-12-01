@@ -44,7 +44,7 @@ function buildMap(view: EvidenceMapView & { ranking: NonNullable<EvidenceMapView
     meta: [constraints?.priority ? `${reason(constraints.priority)} priority` : null, constraints?.budget_max_usd_cents ? `budget ${money(constraints.budget_max_usd_cents)}` : 'no budget ceiling'].filter(Boolean).join(' · '),
     lines: [
       ...view.resolution.assumptions.map(assumption => assumption.note),
-      ...(view.ember?.mode === 'synthetic' ? ['Synthetic test guide: fixture excerpts, not retrieved Wikipedia text.'] : []),
+      ...(view.ember?.mode === 'synthetic' ? ['Sample guide: test excerpts, not retrieved Wikipedia text.'] : []),
       ...(view.limitations ?? []),
     ],
   };
@@ -204,7 +204,7 @@ export function EvidenceMap({ view, saved }: { view: EvidenceMapView; saved: boo
   const active = map.columns.flat().find(node => node.id === selected) ?? map.columns.flat().find(node => node.id === map.defaultId) ?? map.columns[0][0];
   return <section className="evidence-map" aria-label="Evidence map">
     <div className="map-head"><div><p className="eyebrow">03 / Evidence map</p><h2>{saved ? 'Follow the evidence from intent to source.' : 'See how this comparison is assembled.'}</h2><p className="map-caveat">{saved ? '' : 'Curated specification facts and their links, not retrieved page excerpts. '}Arrows follow recorded provenance. Coverage is not confidence. Source-supported is not verified truth, and missing values stay gaps.</p><p className="map-legend"><span className="map-legend-solid" /> accepted evidence <span className="map-legend-dash" /> no accepted evidence <span className="map-legend-gap" /> gap</p></div>
-      {view.ember?.mode === 'synthetic' && <p className="map-fixture">Synthetic test guide · fixture excerpts</p>}</div>
+      {view.ember?.mode === 'synthetic' && <p className="map-fixture">Sample guide · test data</p>}</div>
     <div className="map-scroll" data-testid="evidence-map-scroll">
       <div className="map-canvas" ref={canvas}>
         <svg className="map-edges" width={size.width} height={size.height} aria-hidden="true" focusable="false">
