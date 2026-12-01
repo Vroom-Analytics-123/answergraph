@@ -1,5 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { EmberActivity, type EmberInfo } from './ShopperPage.tsx';
+import { ResearchResults } from './ResearchResults.tsx';
 
 type Criterion = {
   id: string; label: string; kind: string; origin: 'query' | 'suggested'; why: string;
@@ -36,7 +37,6 @@ type Failure = { source: 'plan' | 'research'; status: number; message: string; q
 
 const word = (value: string) => value.replaceAll('_', ' ');
 const host = (url: string) => { try { return new URL(url).hostname; } catch { return url; } };
-const KIND: Record<string, string> = { category_metadata: 'Category metadata', product_evidence: 'Product evidence' };
 const postcodeHelp = (country: string) => {
   switch (country.trim().toUpperCase()) {
     case 'US': return 'Postcode: ZIP, for example 94612 or 94612-1234.';
@@ -80,85 +80,6 @@ function typed(criterion: Criterion) {
   if (amount != null) return new Intl.NumberFormat('en-US', { style: 'currency', currency: currency ?? 'USD', minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(amount / 100);
   if (number != null) return unit ? `${number} ${unit}` : String(number);
   return text ?? '';
-}
-
-/** The saved plan is the only source of the lead graph: a column exists only for a recorded lead kind. */
-function LeadGraph({ category, leads, hidden, hiddenNote }: { category: string; leads: Lead[]; hidden?: Set<string>; hiddenNote?: string }) {
-  const canvas = useRef<HTMLDivElement>(null);
-  const nodes = useRef(new Map<string, HTMLElement>());
-  const [paths, setPaths] = useState<{ key: string; d: string }[]>([]);
-  const [size, setSize] = useState({ width: 0, height: 0 });
-  const columns: { label: string; kind: Lead['kind'] }[] = [
-    { label: 'Category leads', kind: 'category_metadata' },
-    { label: 'Product leads', kind: 'product_evidence' },
-  ];
-
-  useLayoutEffect(() => {
-    const element = canvas.current;
-    if (!element) return;
-    const draw = () => {
-      const base = element.getBoundingClientRect();
-      const box = (id: string) => {
-        const node = nodes.current.get(id);
-        if (!node) return null;
-        const rect = node.getBoundingClientRect();
-        return { x: rect.left - base.left, y: rect.top - base.top, w: rect.width, h: rect.height };
-      };
-      const from = box('plan');
-      const next = from ? leads.flatMap(lead => {
-        const to = box(lead.source_id);
-        if (!to) return [];
-        const x1 = from.x + from.w;
-        const y1 = from.y + from.h / 2;
-        const x2 = to.x;
-        const y2 = to.y + to.h / 2;
-        return [{ key: lead.source_id, d: `M${x1},${y1} C${x1 + 40},${y1} ${x2 - 40},${y2} ${x2},${y2}` }];
-      }) : [];
-      setPaths(next);
-      setSize({ width: element.scrollWidth, height: element.scrollHeight });
-    };
-    draw();
-    const observer = new ResizeObserver(draw);
-    observer.observe(element);
-    for (const node of nodes.current.values()) observer.observe(node);
-    return () => observer.disconnect();
-  }, [leads]);
-
-  const register = (id: string) => (node: HTMLElement | null) => { if (node) nodes.current.set(id, node); };
-
-  return <div className="map-scroll">
-    <div className="map-canvas" ref={canvas}>
-      <svg className="map-edges" width={size.width} height={size.height} aria-hidden="true" focusable="false">
-        <defs><marker id="lead-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" /></marker></defs>
-        {paths.map(path => <path key={path.key} d={path.d} className="map-edge" markerEnd="url(#lead-arrow)" />)}
-      </svg>
-      <div className="map-columns" aria-label="Lead graph" role="group">
-        <div className="map-column">
-          <p className="map-column-label">Saved plan</p>
-          <div className="map-node map-node--intent" ref={register('plan')}>
-            <span className="map-node-kind">Plan</span>
-            <strong>{category}</strong>
-            <span className="map-node-meta">Intent and suggested criteria only. No lead is a verified fact.</span>
-          </div>
-        </div>
-        {columns.map(column => {
-          const items = leads.filter(lead => lead.kind === column.kind);
-          return <div className="map-column" key={column.kind}>
-            <p className="map-column-label">{column.label}</p>
-            {items.length === 0
-              ? hidden?.has(column.kind)
-                ? <div className="map-node map-node--gap"><span className="map-node-kind">On the plan</span><span className="map-node-meta">{hiddenNote}</span></div>
-                : <div className="map-node map-node--gap"><span className="map-node-kind">No lead</span><span className="map-node-meta">This search returned nothing usable.</span></div>
-              : items.map(lead => <div className="map-node map-node--source" data-testid="lead-node" key={lead.source_id} ref={register(lead.source_id)}>
-                <span className="map-node-kind">{KIND[lead.kind]}</span>
-                <strong>{lead.title}</strong>
-                <span className="map-node-meta">{host(lead.url)} · unverified</span>
-              </div>)}
-          </div>;
-        })}
-      </div>
-    </div>
-  </div>;
 }
 
 export function ExplorePage() {
@@ -314,8 +235,6 @@ export function ExplorePage() {
   const planUrls = new Set(planLeads.map(lead => lead.url));
   const researchLeads = (research?.sources ?? []).filter(lead => !planUrls.has(lead.url));
   const hidden = (research?.sources ?? []).filter(lead => planUrls.has(lead.url));
-  // The columns say "category"/"product" while leads say category_metadata/product_evidence.
-  const hiddenKinds = new Set(hidden.flatMap(lead => lead.kind === 'product_evidence' ? ['product', 'product_evidence'] : ['category', 'category_metadata']));
   const hiddenNote = hidden.length > 0 ? 'Already shown with the plan; not repeated here.' : undefined;
 
   const planLeadsStatus = (() => {
@@ -330,7 +249,6 @@ export function ExplorePage() {
   })();
 
   const statusWord = research ? { complete: 'Research complete', partial: 'Research partial', empty: 'Research empty' }[research.status] : '';
-  const narrow = typeof window !== 'undefined' && window.matchMedia('(max-width: 700px)').matches;
 
   return <main className="shopper explore">
     <header><a className="wordmark" href="/">Answer<span>Graph</span><b>Evidence before answers.</b></a><span className="offline">EXPLORATION PREVIEW</span></header>
@@ -422,21 +340,9 @@ export function ExplorePage() {
           // Everything research returned is already on the plan: not a failure, and not new evidence.
           ? <p className="local-empty" role="status">Every page this research returned is already shown with the plan above; there is nothing new to show.</p>
           : <p className="explore-alert" role="status">No usable leads. This is not a success: the searches ran and returned nothing worth showing.</p>
-        : <>
-          <LeadGraph category={plan?.plan.category.label ?? research.exploration_id} leads={researchLeads} hidden={hiddenKinds} hiddenNote={hiddenNote} />
-          <details className="map-list" open={narrow}>
-            <summary>Read the leads as a list</summary>
-            <ul aria-label="Leads as a list">
-              {researchLeads.map(lead => <li key={lead.source_id} data-testid="lead" data-kind={lead.kind}>
-                <span className="origin origin--unverified">unverified lead</span>
-                {lead.synthetic && <span className="origin origin--synthetic">sample</span>}
-                <strong data-testid="lead-title">{lead.title}</strong>
-                <p>{lead.excerpt}</p>
-                <p className="lead-meta">{KIND[lead.kind]} · queried “{lead.query}” · observed {lead.observed_at}</p>
-                <a href={lead.url} target="_blank" rel="noreferrer">Open source · {host(lead.url)}</a>
-              </li>)}
-            </ul>
-          </details>
+        : plan && <>
+          <ResearchResults plan={plan} research={{ sources: researchLeads }} />
+          {hiddenNote && <p className="micro">Some pages this research returned are already shown with the plan above; they are not repeated here.</p>}
         </>}
     </section>}
 

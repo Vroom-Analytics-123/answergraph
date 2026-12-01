@@ -81,6 +81,62 @@ fn load(store: &EventStore, args: &Value) -> Result<guides::GuideVersion> {
     guide.ok_or_else(|| failure(StatusCode::NOT_FOUND, "guide_not_found"))
 }
 
+fn edit_distance(a: &str, b: &str) -> usize {
+    let a: Vec<char> = a.chars().collect();
+    let b: Vec<char> = b.chars().collect();
+    let mut prev: Vec<usize> = (0..=b.len()).collect();
+    let mut cur = vec![0; b.len() + 1];
+    for i in 1..=a.len() {
+        cur[0] = i;
+        for j in 1..=b.len() {
+            let cost = usize::from(a[i - 1] != b[j - 1]);
+            cur[j] = (prev[j] + 1).min(cur[j - 1] + 1).min(prev[j - 1] + cost);
+        }
+        std::mem::swap(&mut prev, &mut cur);
+    }
+    prev[b.len()]
+}
+
+/// Search tolerates a typo instead of erroring: every query word must appear in the guide's
+/// searchable text, or — for words long enough that a near miss is still distinctive — sit
+/// within a small edit distance of one of its words. Short words stay exact, so "wh" never
+/// matches half the catalog. An empty query matches every guide, as before.
+fn guide_matches(query: &str, haystack: &str) -> bool {
+    let words: Vec<&str> = haystack
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .collect();
+    query
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|token| !token.is_empty())
+        .all(|token| {
+            haystack.contains(token)
+                || (token.len() >= 4 && {
+                    let limit = if token.len() <= 5 { 1 } else { 2 };
+                    words.iter().any(|word| {
+                        word.len().abs_diff(token.len()) <= limit
+                            && edit_distance(token, word) <= limit
+                    })
+                })
+        })
+}
+
+/// Everything a guide search can match against: the guide id, its constraints, the
+/// category word, and the names of the products it ranks — so "sony" finds the guides
+/// that rank one.
+fn guide_search_text(guide: &guides::GuideVersion) -> String {
+    let mut products: Vec<&str> = vec![];
+    if let Some(catalog) = guide.view["catalog"].as_object() {
+        for camera in catalog.values() {
+            if let Some(name) = camera["label"].as_str().or_else(|| camera["name"].as_str()) {
+                products.push(name);
+            }
+        }
+    }
+    let searchable = json!({"guide_id":guide.guide_id,"constraints":guide.view["resolution"]["constraints"],"category":"camera cameras","products":products});
+    searchable.to_string().to_lowercase()
+}
+
 pub(super) async fn execute(
     state: Arc<super::Operator>,
     name: &str,
@@ -151,8 +207,10 @@ pub(super) async fn execute(
                 .and_then(Value::as_str)
                 .unwrap_or("")
                 .to_lowercase();
-            let guides: Vec<_> = guides::list(&state.store).map_err(internal)?.into_iter()
-                .filter(|guide| json!({"guide_id":guide.guide_id,"constraints":guide.view["resolution"]["constraints"],"category":"camera cameras"}).to_string().to_lowercase().contains(&query))
+            let all = guides::list(&state.store).map_err(internal)?;
+            let guides: Vec<_> = all
+                .into_iter()
+                .filter(|guide| guide_matches(&query, &guide_search_text(guide)))
                 .collect();
             Ok(json!({"guides":guides}))
         }

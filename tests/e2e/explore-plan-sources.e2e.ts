@@ -74,7 +74,7 @@ test('plan leads and research leads never show the same page twice', async ({ pa
   await page.getByRole('button', { name: 'Research these leads' }).click();
   await page.getByRole('region', { name: 'Research leads' }).waitFor();
 
-  const hrefs = await page.locator('[data-testid="plan-lead"] a, [data-testid="lead"] a').evaluateAll(anchors => anchors.map(anchor => anchor.getAttribute('href') ?? ''));
+  const hrefs = await page.locator('[data-testid="plan-lead"] a, [data-testid="research-source"] a').evaluateAll(anchors => anchors.map(anchor => anchor.getAttribute('href') ?? ''));
   expect(hrefs.length).toBeGreaterThan(0);
   expect(new Set(hrefs).size).toBe(hrefs.length);
 
@@ -95,10 +95,10 @@ test('plan leads and research leads never show the same page twice', async ({ pa
   // A repeat action re-reads research, which now returns the plan's own page plus a fresh one.
   await page.getByRole('button', { name: 'Research these leads' }).click();
   await expect(page.getByText('Fresh page').first()).toBeVisible();
-  // The page the plan already shows is not repeated, and its column says why.
-  await expect(page.getByTestId('lead').filter({ hasText: 'Duplicate page' })).toHaveCount(0);
-  await expect(page.getByLabel('Lead graph')).toContainText('Already shown with the plan');
-  await expect(page.getByTestId('lead')).toHaveCount(1);
+  // The page the plan already shows is not repeated, and the section says why.
+  await expect(page.getByTestId('research-source').filter({ hasText: 'Duplicate page' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Research leads' })).toContainText('already shown with the plan');
+  await expect(page.getByTestId('research-source')).toHaveCount(1);
 });
 
 test('research made only of pages the plan already shows is not reported as a failure', async ({ page }) => {
@@ -124,7 +124,7 @@ test('research made only of pages the plan already shows is not reported as a fa
   // Every research page is already on the plan, so nothing new is shown and that is explained.
   await expect(region).not.toContainText('No usable leads');
   await expect(region).toContainText('already shown with the plan');
-  await expect(page.getByTestId('lead')).toHaveCount(0);
+  await expect(page.getByTestId('research-source')).toHaveCount(0);
 });
 
 test('research that truly found nothing still says so', async ({ page }) => {
@@ -139,5 +139,5 @@ test('research that truly found nothing still says so', async ({ page }) => {
 
   const region = page.getByRole('region', { name: 'Research leads' });
   await expect(region).toContainText('No usable leads');
-  await expect(region.getByLabel('Lead graph')).toHaveCount(0);
+  await expect(region.getByLabel('Research results')).toHaveCount(0);
 });
