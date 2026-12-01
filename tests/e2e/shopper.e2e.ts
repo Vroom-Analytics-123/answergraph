@@ -20,9 +20,9 @@ test('shopper clarifies, compares, inspects evidence and reranks without inferen
   await expect(page.getByTestId('top-pick')).toContainText('Sony a6700');
   await expect(page.getByTestId('top-pick')).toContainText('$1,499.99');
   await page.getByLabel('Change priority').selectOption('low_light');
-  await expect(page.getByTestId('top-pick')).toContainText('INCOMPLETE DATA');
-  await expect(page.getByTestId('top-pick')).toContainText('45% coverage');
-  await expect(page.getByText('Ranked locally · 0 model calls · $0 spend')).toBeVisible();
+  await expect(page.getByTestId('top-pick')).toContainText('SOME FACTS MISSING');
+  await expect(page.getByTestId('top-pick')).toContainText('45% known');
+  await expect(page.getByText('Ranked on this device · $0 spent · no AI needed')).toBeVisible();
 });
 
 test('shopper sees unsupported and no-match states rather than fabricated recommendations', async ({ page }) => {
