@@ -197,6 +197,8 @@ pub fn payload() -> Value {
     for gift in &GIFTS {
         let product = json!({
             "id": gift.id,
+            // Shipped with the binary; the card labels it an illustration, not a product photo.
+            "image": format!("/products/{}.jpg", gift.id),
             "name": gift.name,
             "blurb": gift.blurb,
             "price": gift.price.as_ref().map(|price| json!({

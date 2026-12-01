@@ -17,12 +17,12 @@ type Camera = {
 export type EmberInfo = { model?: string; mode?: string; purpose?: string; trace_id?: string; cost?: string | null; cost_usd?: string | null; network_attempts?: number };
 type Guide = { guide_id: string; version: number; view: Result; reason: string; render_hash: string };
 type Gift = {
-  id: string; name: string; blurb: string;
+  id: string; name: string; blurb: string; image: string;
   price: { cents: number; source: string; observed_at: string } | null;
   specs: { label: string; value: string; source: string }[];
 };
 type GiftFlow = { supported: boolean; intent: string | null };
-type GiftShelf = { observed_at: string; note: string; limit: string; categories: { name: string; flow: GiftFlow; products: Gift[] }[] };
+export type GiftShelf = { observed_at: string; note: string; limit: string; categories: { name: string; flow: GiftFlow; products: Gift[] }[] };
 type Result = {
   source_checked_at?: string; evaluated_at?: string;
   ember?: EmberInfo;
@@ -58,15 +58,16 @@ function answerCard(guide: Guide) {
 }
 const host = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return url; } };
 /** Gift candidates: every value is a manufacturer fact, and every card names the page it came from. */
-function GiftShelfView({ shelf, onSearch, onFlow }: { shelf: GiftShelf; onSearch: (query: string) => void; onFlow: (intent: string) => void }) {
+export function GiftShelfView({ shelf, onSearch, onFlow }: { shelf: GiftShelf; onSearch: (query: string) => void; onFlow: (intent: string) => void }) {
   const count = shelf.categories.reduce((total, category) => total + category.products.length, 0);
   return <section className="gifts" aria-label="Gift ideas">
     <div className="gifts-head">
       <p className="eyebrow">Gift ideas · {count} researched products</p>
       <h2>Real products. Every fact cites its page.</h2>
-      <p>{shelf.note} Prices were read {shelf.observed_at}.</p>
+      <p className="gift-note">Prices were read {shelf.observed_at} · illustrations, not product photos</p>
       {/* The flow's own limit, so the shelf never implies a comparison it cannot run. */}
       <p className="gift-limit">Ranked guides: {shelf.limit}</p>
+      <details className="gift-about"><summary>How this shelf is sourced</summary><p>{shelf.note}</p></details>
     </div>
     {shelf.categories.map(category => <div className="gift-category" key={category.name}>
       <div className="gift-category-head"><h3>{category.name}</h3>
@@ -76,6 +77,7 @@ function GiftShelfView({ shelf, onSearch, onFlow }: { shelf: GiftShelf; onSearch
       <div className="gift-grid">{category.products.map(product => {
         const sources = [...new Set([...product.specs.map(spec => spec.source), ...(product.price ? [product.price.source] : [])])];
         return <article className="gift-card" data-testid="gift-card" key={product.id}>
+          <img className="gift-photo" src={product.image} alt={`Illustration of ${product.name}`} width={1184} height={880} loading="lazy" />
           <div className="gift-top"><strong>{product.name}</strong>{product.price ? <span>{money(product.price.cents)}</span> : <span className="gift-unpriced">Price not verified</span>}</div>
           <p className="gift-blurb">{product.blurb}</p>
           <dl className="gift-specs">{product.specs.map(spec => <div key={spec.label}><dt>{spec.label}</dt><dd>{spec.value}</dd></div>)}</dl>
@@ -124,15 +126,32 @@ export function ShopperPage() {
   }
   useEffect(() => {
     let active = true;
+    // A link from the home shelf carries one query and no personal text; the address is cleaned
+    // immediately so a reload runs nothing twice.
+    const handed = new URLSearchParams(window.location.search);
+    const handedQuery = handed.get('q');
+    const handedIntent = handed.get('intent');
+    if (handedQuery || handedIntent) window.history.replaceState(null, '', '/cameras');
+
     void api('/api/research/status').then(status => { if (active) { setOperator(status.authorized); setMode(status.mode); setWritesAvailable(status.writes_available); } }).catch(() => {});
-    // Saved guides are a public read, so the gallery loads without an operator session.
-    void api('/api/find_guides?query=').then((data: { guides: Guide[] }) => { if (active) setSavedGuides(data.guides); }).catch(() => {});
+    // Saved guides are a public read, so the gallery loads without an operator session. A handed
+    // query fills the gallery itself, so the unfiltered list is skipped rather than racing it.
+    if (!handedQuery) void api('/api/find_guides?query=').then((data: { guides: Guide[] }) => { if (active) setSavedGuides(data.guides); }).catch(() => {});
     // Curated manufacturer facts: a public read with no model call.
     void api('/api/gifts').then((data: GiftShelf) => { if (active) setGifts(data); }).catch(() => {});
     const match = window.location.pathname.match(/^\/g\/([^/]+)(?:\/v\/(\d+))?\/?$/);
     if (match) void api(`/api/get_guide/${encodeURIComponent(match[1])}${match[2] ? `/v/${match[2]}` : ''}`).then((saved: Guide) => {
       if (active) { setGuide(saved); setResult(savedView(saved.view)); }
     }).catch(failure => { if (active) setError(String(failure)); });
+    if (handedQuery) {
+      setSearch(handedQuery);
+      void api(`/api/find_guides?query=${encodeURIComponent(handedQuery)}`).then((data: { guides: Guide[] }) => {
+        if (!active) return;
+        setSavedGuides(data.guides); setSearched(true);
+        window.setTimeout(() => document.querySelector('.answers')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0);
+      }).catch(() => {});
+    }
+    if (handedIntent) { setIntent(handedIntent); void compare([], handedIntent); }
     return () => { active = false; };
   }, []);
 
@@ -195,7 +214,8 @@ export function ShopperPage() {
   const ready = Boolean(ranking);
   return <main className="shopper">
     <header><a className="wordmark" href="/" aria-label="AnswerGraph home">a<span>g</span><b>AnswerGraph</b></a><span>Evidence before answers.</span><span className="offline">SOURCE-LINKED PREVIEW</span><a className="nav-link" href="/explore">Explore a product</a></header>
-    <div className="demo-notice">{guide ? `${result?.ember?.mode === 'synthetic' ? 'SYNTHETIC TEST GUIDE' : 'LIVE-SOURCED GUIDE'} · ${guide.guide_id} · source claims are not certainty` : 'Real manufacturer facts · curated source snapshot · no live AI calls'}</div>
+    {/* The banner reports the mode it is actually running in, never a promise. */}
+    <div className="demo-notice">{guide ? `${result?.ember?.mode === 'synthetic' ? 'SYNTHETIC TEST GUIDE' : 'LIVE-SOURCED GUIDE'} · ${guide.guide_id} · source claims are not certainty` : mode === 'live' ? 'LIVE · Ember + Exa · every claim linked to its source' : 'Synthetic fixtures · labelled test data'}</div>
     <section className="shopper-intro">
       <p className="eyebrow"><span /> Buying intelligence for people and agents</p>
       <h1>Expert knowledge.<br /><em>Better buying decisions.</em></h1>
