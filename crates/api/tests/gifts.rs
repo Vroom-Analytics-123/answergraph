@@ -60,6 +60,13 @@ async fn every_gift_card_cites_its_source_and_no_card_is_ranked() {
                 "{} needs at least two sourced specs",
                 product["name"]
             );
+            // The illustration ships with the app; a hotlinked or remote picture is not a fact.
+            let image = product["image"].as_str().unwrap();
+            assert!(
+                image.starts_with("/products/") && image.ends_with(".jpg"),
+                "{} needs a shipped illustration",
+                product["name"]
+            );
             for spec in specs {
                 assert!(!spec["label"].as_str().unwrap().is_empty());
                 assert!(!spec["value"].as_str().unwrap().is_empty());

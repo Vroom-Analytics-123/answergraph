@@ -9,6 +9,11 @@ test('the gift shelf shows sourced products and never a ranking', async ({ page 
   const cards = shelf.locator('[data-testid="gift-card"]');
   await expect(await cards.count()).toBeGreaterThanOrEqual(5);
 
+  // Every card carries an illustration that ships with the app, not a hotlinked photo.
+  const images = await cards.locator('img').evaluateAll(nodes => nodes.map(node => node.getAttribute('src') ?? ''));
+  expect(images).toHaveLength(5);
+  for (const src of images) expect(src).toMatch(/^\/products\/[a-z0-9-]+\.jpg$/);
+
   // Every card links to the page that states its facts, and every link is a real https page.
   const hrefs = await cards.locator('a').evaluateAll(links => links.map(link => link.getAttribute('href') ?? ''));
   expect(hrefs.length).toBeGreaterThanOrEqual(5);
