@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 
 test('the gift shelf shows sourced products and never a ranking', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/cameras');
   const shelf = page.getByLabel('Gift ideas', { exact: true });
   await expect(shelf).toBeVisible();
   await expect(shelf.getByRole('heading', { name: 'Real products. Every fact cites its page.' })).toBeVisible();
@@ -26,7 +26,7 @@ test('the gift shelf shows sourced products and never a ranking', async ({ page 
 });
 
 test('a gift card acts inside the product, and names the limit it cannot cross', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/cameras');
   const shelf = page.getByLabel('Gift ideas', { exact: true });
 
   // The shelf repeats the guide flow's own words instead of implying a comparison it cannot run.
