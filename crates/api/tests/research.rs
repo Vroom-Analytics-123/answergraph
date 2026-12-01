@@ -320,3 +320,33 @@ async fn compatibility_and_weather_safety_claims_are_held_for_human_review() {
     .await;
     assert_eq!(latest, built["guide"]);
 }
+
+#[tokio::test]
+async fn guide_search_tolerates_a_typo_and_matches_product_names() {
+    let root = tempfile::tempdir().unwrap();
+    let app = application(root.path());
+    let (status, built) = call(app.clone(), "POST", "/api/build_guide", json!({"intent":"camera for photos, image quality", "skipped":["budget"], "idempotency_key":"search-guide"}), true).await;
+    assert_eq!(status, StatusCode::OK, "{built}");
+    let id = built["guide"]["guide_id"].as_str().unwrap().to_string();
+
+    let found = |value: &Value| {
+        value["guides"].as_array().is_some_and(|guides| {
+            guides.iter().any(|guide| guide["guide_id"] == id.as_str())
+        })
+    };
+    // A misspelled category word still finds the guide instead of erroring.
+    let (_, typo) = call(app.clone(), "GET", "/api/find_guides?query=camra", Value::Null, false).await;
+    assert!(found(&typo), "{typo}");
+    // A product the guide ranks is searchable by name, typo included.
+    let (_, product) = call(app.clone(), "GET", "/api/find_guides?query=sonny", Value::Null, false).await;
+    assert!(found(&product), "{product}");
+    // Unrelated words match nothing, and a headphone model never matches a camera guide:
+    // short words stay exact, so "wh" cannot fuzzy-match its way in.
+    for query in ["blender", "Sony%20WH-1000XM5"] {
+        let (_, none) = call(app.clone(), "GET", &format!("/api/find_guides?query={query}"), Value::Null, false).await;
+        assert_eq!(none["guides"].as_array().map(Vec::len), Some(0), "{none}");
+    }
+    // The empty query still lists every saved guide.
+    let (_, all) = call(app, "GET", "/api/find_guides?query=", Value::Null, false).await;
+    assert!(found(&all), "{all}");
+}

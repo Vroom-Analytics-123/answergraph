@@ -50,8 +50,15 @@ function answerCard(guide: Guide) {
   const camera = top ? view.catalog?.[top.subject_id] : undefined;
   const constraints = view.resolution?.constraints;
   const evidence = Object.values(view.catalog ?? {}).reduce((total, item) => total + item.evidence.length, 0);
+  // The card names the whole shortlist, not only the pick, so the guide's options are visible
+  // before it is opened. Names come from the saved catalog, in the saved rank order.
+  const options = (view.ranking?.candidates ?? []).map(candidate => {
+    const item = view.catalog?.[candidate.subject_id];
+    return item ? item.label ?? item.name : candidate.subject_id;
+  });
   return {
     title: camera ? camera.label ?? camera.name : 'No cameras fit this budget',
+    options,
     meta: [constraints?.priority ? reason(constraints.priority) : 'No priority recorded', constraints?.budget_max_usd_cents == null ? 'no budget ceiling' : `budget ${money(constraints.budget_max_usd_cents)}`].join(' · '),
     facts: top ? `${top.coverage_percent}% known · ${evidence} facts` : `${view.ranking?.excluded.length ?? 0} left out with a reason`,
   };
@@ -241,6 +248,7 @@ export function ShopperPage() {
           : savedGuides.map(guide => { const card = answerCard(guide); return <a className="answer-card" key={guide.guide_id} href={`/g/${guide.guide_id}`}>
             <span className="answer-top"><span className="answer-version">v{guide.version}</span><span>{card.facts}</span></span>
             <strong>{card.title}</strong>
+            {card.options.length > 0 && <span className="answer-options">Options: {card.options.join(' · ')}</span>}
             <span className="answer-meta">{card.meta}</span>
             <span className="answer-open">Open guide <span aria-hidden="true">↗</span></span>
           </a>; })}

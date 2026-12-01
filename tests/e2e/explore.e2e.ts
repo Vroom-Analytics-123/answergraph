@@ -62,23 +62,20 @@ test('research retrieves unverified leads and replays them without new searches'
   const region = page.getByRole('region', { name: 'Research leads' });
   await expect(region).toContainText('Research complete');
   // Research never repeats a page the plan already showed, so the count depends on that overlap.
-  await expect(region.getByTestId('lead')).not.toHaveCount(0);
+  await expect(region.getByTestId('research-source')).not.toHaveCount(0);
   await expect(region.locator('[data-kind="category_metadata"]')).not.toHaveCount(0);
-  const researchCount = await region.getByTestId('lead').count();
+  const researchCount = await region.getByTestId('research-source').count();
   await expect(region.getByTestId('research-query')).toHaveCount(2);
 
-  // The graph and the readable list are two views of the same leads.
-  const graph = page.getByLabel('Lead graph');
-  const list = page.getByLabel('Leads as a list');
-  if (!(await list.isVisible())) await page.getByText('Read the leads as a list').click();
-  for (const lead of await region.getByTestId('lead').all()) {
-    await expect(lead).toContainText('unverified lead');
+  // Results land as product-anchored cards: the plan's products first, then one card per lead.
+  await expect(region.getByTestId('research-product')).toHaveCount(3);
+  for (const lead of await region.getByTestId('research-source').all()) {
+    await expect(lead).toContainText('unverified');
     await expect(lead).toContainText('sample');
     await expect(lead.locator('a')).toHaveAttribute('href', /^https:\/\//);
     await expect(lead).not.toContainText('verified fact');
-    const title = (await lead.getByTestId('lead-title').innerText()).trim();
-    await expect(graph.getByText(title, { exact: true })).toHaveCount(1);
-    await expect(list.getByText(title, { exact: true })).toHaveCount(1);
+    const title = (await lead.locator('a').first().innerText()).replace(/ ↗$/, '').trim();
+    await expect(region.getByText(title, { exact: true })).toHaveCount(1);
   }
 
   // A reload replays the saved research: same leads, no second search.
@@ -91,7 +88,7 @@ test('research retrieves unverified leads and replays them without new searches'
   await expect(replayed).toContainText('Research complete');
   await expect(replayed).toContainText('Replayed');
   await expect(replayed).toContainText('0 searches');
-  await expect(replayed.getByTestId('lead')).toHaveCount(researchCount);
+  await expect(replayed.getByTestId('research-source')).toHaveCount(researchCount);
   expect(searches).toHaveLength(0);
 });
 
@@ -120,7 +117,7 @@ test('a failed acquisition says nothing was saved and allows a later retry', asy
   const region = page.getByRole('region', { name: 'Research leads' });
   await expect(region).toContainText('Both searches failed');
   await expect(region).toContainText('Nothing was saved');
-  await expect(region.getByTestId('lead')).toHaveCount(0);
+  await expect(region.getByTestId('research-source')).toHaveCount(0);
 
   // No research event was persisted, so a reload shows the plan with the action still available.
   await page.reload();
@@ -156,9 +153,9 @@ test('the phone view keeps leads readable without sideways overflow', async ({ p
   await plan(page, CORDLESS);
   await research(page);
 
-  const list = page.getByLabel('Leads as a list');
-  await expect(list).toBeVisible();
-  await expect(list.getByRole('listitem').first()).toBeVisible();
+  const results = page.getByLabel('Research results');
+  await expect(results).toBeVisible();
+  await expect(results.getByTestId('research-source').first()).toBeVisible();
   const layout = await page.evaluate(() => ({ document: document.documentElement.scrollWidth, viewport: window.innerWidth }));
   expect(layout.document).toBeLessThanOrEqual(layout.viewport);
 });
