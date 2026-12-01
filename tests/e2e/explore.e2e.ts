@@ -26,7 +26,7 @@ test('a query becomes a typed, unverified plan before any search runs', async ({
   const region = page.getByRole('region', { name: 'Exploration plan' });
   await expect(region).toBeVisible();
   await expect(region).toContainText('Cordless vacuum');
-  await expect(region).toContainText('Synthetic plan');
+  await expect(region).toContainText('Sample plan');
 
   // Criteria say who stated them and carry their typed value.
   await expect(region.locator('[data-origin="query"]')).toHaveCount(2);
@@ -73,7 +73,7 @@ test('research retrieves unverified leads and replays them without new searches'
   if (!(await list.isVisible())) await page.getByText('Read the leads as a list').click();
   for (const lead of await region.getByTestId('lead').all()) {
     await expect(lead).toContainText('unverified lead');
-    await expect(lead).toContainText('synthetic');
+    await expect(lead).toContainText('sample');
     await expect(lead.locator('a')).toHaveAttribute('href', /^https:\/\//);
     await expect(lead).not.toContainText('verified fact');
     const title = (await lead.getByTestId('lead-title').innerText()).trim();
@@ -134,7 +134,7 @@ test('an unrecorded query is refused instead of invented', async ({ page }) => {
   await plan(page, 'espresso machine under $500');
 
   const alert = page.getByRole('alert');
-  await expect(alert).toContainText('no recorded fixture');
+  await expect(alert).toContainText('no saved example');
   await expect(page.getByRole('region', { name: 'Exploration plan' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Research these leads' })).toHaveCount(0);
 });
@@ -219,8 +219,8 @@ test('the plan shows the recorded Ember call instead of implying it was free', a
   await plan(page, CORDLESS);
   const activity = page.getByText(/muse-ember-1\.0 · planning/);
   await expect(activity).toBeVisible();
-  await expect(activity).toContainText('synthetic');
-  await expect(activity).toContainText('scripted');
+  await expect(activity).toContainText('test run');
+  await expect(activity).toContainText('test attempts');
   await expect(activity).toContainText(/simulated \$|cost unconfirmed/);
 });
 

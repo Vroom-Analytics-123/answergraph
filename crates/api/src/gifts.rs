@@ -13,6 +13,12 @@ struct Spec {
     source: &'static str,
 }
 
+/// A real photograph of the exact product, with the credit its licence requires.
+struct Photo {
+    credit: &'static str,
+    page: &'static str,
+}
+
 /// A price is recorded only with the page it was read from.
 struct Price {
     cents: u64,
@@ -25,6 +31,7 @@ struct Gift {
     name: &'static str,
     blurb: &'static str,
     price: Option<Price>,
+    photo: Option<Photo>,
     specs: &'static [Spec],
 }
 
@@ -43,6 +50,8 @@ const GIFTS: [Gift; 5] = [
         id: "sony-wh-1000xm5",
         category: "Headphones",
         name: "Sony WH-1000XM5",
+        // No freely licensed photo of this model was found, so the card shows none.
+        photo: None,
         blurb: "Closed, dynamic over-ear with adaptive noise cancelling.",
         // Sony's US page showed no price when checked, so none is recorded.
         price: None,
@@ -68,6 +77,8 @@ const GIFTS: [Gift; 5] = [
         id: "bose-quietcomfort-ultra",
         category: "Headphones",
         name: "Bose QuietComfort Ultra",
+        // Only earbud photos are licensed; a photo of the wrong product is worse than none.
+        photo: None,
         blurb: "Around-ear headphones with Bose Immersive Audio and adjustable noise cancelling.",
         price: Some(Price {
             cents: 26_900,
@@ -95,6 +106,10 @@ const GIFTS: [Gift; 5] = [
         id: "apple-airpods-max-2",
         category: "Headphones",
         name: "AirPods Max 2",
+        photo: Some(Photo {
+            credit: "Simon Waldherr · CC BY-SA 4.0",
+            page: "https://commons.wikimedia.org/wiki/File:Apple_AirPods_Max_2.jpg",
+        }),
         blurb: "Over-ear Apple headphones with Active Noise Cancellation and Spatial Audio.",
         // Apple's spec page carries no price; a reseller's figure is not a manufacturer fact.
         price: None,
@@ -120,6 +135,10 @@ const GIFTS: [Gift; 5] = [
         id: "breville-bambino",
         category: "Espresso machines",
         name: "Breville Bambino",
+        photo: Some(Photo {
+            credit: "Weirdwiki64 · CC BY-SA 4.0",
+            page: "https://commons.wikimedia.org/wiki/File:Breville_Bambino_with_bottomless_portafilter_and_scale..webp",
+        }),
         blurb: "Compact 54 mm espresso machine with a ThermoJet heater and a manual steam wand.",
         price: Some(Price {
             cents: 24_995,
@@ -147,6 +166,8 @@ const GIFTS: [Gift; 5] = [
         id: "breville-barista-express",
         category: "Espresso machines",
         name: "Breville Barista Express",
+        // No freely licensed photo of this model was found.
+        photo: None,
         blurb: "Grinds, doses and extracts in one body, with a manual steam wand.",
         price: Some(Price {
             cents: 49_995,
@@ -197,8 +218,12 @@ pub fn payload() -> Value {
     for gift in &GIFTS {
         let product = json!({
             "id": gift.id,
-            // Shipped with the binary; the card labels it an illustration, not a product photo.
-            "image": format!("/products/{}.jpg", gift.id),
+            // A real licensed photo ships with the binary; without one the card shows no photo.
+            "photo": gift.photo.as_ref().map(|photo| json!({
+                "src": format!("/products/{}.jpg", gift.id),
+                "credit": photo.credit,
+                "page": photo.page,
+            })),
             "name": gift.name,
             "blurb": gift.blurb,
             "price": gift.price.as_ref().map(|price| json!({

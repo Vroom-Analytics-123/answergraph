@@ -21,7 +21,7 @@ async function buildSavedGuide(page: import('@playwright/test').Page, intent: st
   await page.goto('/cameras');
   await page.getByLabel('Research operator token').fill('e2e-fixture-operator-token');
   await page.getByRole('button', { name: 'Enable research' }).click();
-  await expect(page.getByText('Research enabled · synthetic test mode')).toBeVisible();
+  await expect(page.getByText('Research enabled · test mode')).toBeVisible();
   await page.getByLabel('What are you looking for?').fill(intent);
   await page.getByRole('button', { name: 'Find my camera' }).click();
   await page.getByRole('combobox', { name: 'Budget', exact: true }).selectOption('skip');

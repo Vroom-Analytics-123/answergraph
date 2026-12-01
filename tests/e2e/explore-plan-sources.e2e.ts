@@ -25,7 +25,7 @@ test('a plan shows its own unverified leads with the query that found them', asy
   await expect(items).not.toHaveCount(0);
   for (const lead of await items.all()) {
     await expect(lead).toContainText('unverified');
-    await expect(lead).toContainText('synthetic');
+    await expect(lead).toContainText('sample');
     await expect(lead.locator('a')).toHaveAttribute('href', /^https:\/\//);
   }
 });
