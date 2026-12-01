@@ -37,7 +37,7 @@ test('/ turns an intent into a plan, its sources and a mind map', async ({ page 
   // The camera flow stays reachable from the entry.
   await page.getByRole('link', { name: /Compare cameras/ }).click();
   await expect(page).toHaveURL(/\/cameras$/);
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('Expert knowledge.');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Answers you can check.');
   expect(errors).toEqual([]);
 });
 

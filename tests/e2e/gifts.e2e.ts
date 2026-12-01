@@ -26,6 +26,8 @@ test('the gift shelf shows sourced products and never a ranking', async ({ page 
   await expect(shelf).toContainText('Prices were read 2026-12-01');
   // Each photo names its photographer and licence, and links back to the file it came from.
   await expect(shelf.getByText(/^Photo: .+CC BY-SA 4\.0$/)).toHaveCount(2);
+  // The other three say so in their own frame instead of showing a stand-in.
+  await expect(shelf.getByText('No free photo of this model')).toHaveCount(3);
 
   // The shelf is candidates, not a ranking: no score, coverage or best-pick language.
   await expect(shelf).not.toContainText('%');

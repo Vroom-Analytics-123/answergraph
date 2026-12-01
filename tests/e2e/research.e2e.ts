@@ -12,7 +12,7 @@ test('source research creates a durable guide, exposes Ember and evaluates a cor
   await page.getByRole('button', { name: 'Build sourced guide' }).click();
   await expect(page).toHaveURL(/\/g\/[a-z0-9-]+$/);
   await expect(page.getByLabel('Ember activity')).toContainText('muse-ember-1.0');
-  await expect(page.getByLabel('Ember activity')).toContainText('extraction');
+  await expect(page.getByLabel('Ember activity')).toContainText('reading the sources');
   await expect(page.getByLabel('Ember activity')).toContainText('test run');
   await expect(page.getByLabel('Ember activity')).toContainText('simulated $');
   await expect(page.getByLabel('Ember activity')).toContainText('test attempts');
@@ -25,7 +25,7 @@ test('source research creates a durable guide, exposes Ember and evaluates a cor
   await expect(page.getByTestId('top-pick')).toContainText('Sony a6700');
   await page.getByRole('button', { name: 'Evaluate correction' }).click();
   await expect(page.getByLabel('Correction decision')).toContainText('unsupported');
-  await expect(page.getByLabel('Correction decision')).toContainText('evaluation');
+  await expect(page.getByLabel('Correction decision')).toContainText('checking a correction');
   await expect(page.getByText('Saved guide · version 1', { exact: true })).toBeVisible();
   await page.getByLabel('Search saved guides').fill('camera');
   await page.getByRole('button', { name: 'Search guides', exact: true }).click();
