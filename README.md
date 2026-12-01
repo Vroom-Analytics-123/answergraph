@@ -10,6 +10,8 @@ The [submission checklist](docs/submission-checklist.md) tracks the remaining re
 
 AnswerGraph combines a Rust/Axum evidence engine with a React shopper UI. The shopper supports a curated comparison, versioned research guides, source inspection, correction evaluation, a separate product-exploration flow that turns a generic query into a saved plan and unverified discovery leads, and an MCP endpoint. The review portal, CI and exploration demos use synthetic mode; live research and live discovery require explicit budget approval and provider gates.
 
+For the runtime map — components, request flows, the model and search boundaries, persistence, trust boundaries and the cost model — see [Under the hood](docs/under-the-hood.md).
+
 ## How a guide is built
 
 The guide path is not a crawler or a general search engine. A guide starts from a fixed, reviewed source set and is built by one model with a narrow job; deterministic Rust decides what is accepted and how candidates rank.
@@ -101,7 +103,7 @@ Live model work — exploration planning, extraction and source assessment — u
 
 Current correction support is deliberately bounded: community-only ordinary proposals return `unsupported` without changing the guide; compatibility/weather claims require `human_review`. Authoritative accepted corrections and disputed-version publication are **not implemented** in this slice. A saved guide has an immutable `/g/<id>/v/<version>` link; preference re-ranking does not mutate that version.
 
-The Cloudflare package has been built and exercised locally: a Linux/amd64 image, the Worker-to-container path and 20 checks covering saved-guide reads plus denied writes and trace access, without credentials. It is **not deployed**; public HTTPS, a public `/mcp` endpoint and a signed-in Claude session remain open.
+The Cloudflare package has been built and exercised locally: a Linux/amd64 image, the Worker-to-container path and 20 checks covering saved-guide reads plus denied writes and trace access, without credentials. It is **not deployed**; public HTTPS, a public `/mcp` endpoint and a signed-in Claude session remain open. A hosting agent should start from [docs/deployment-handoff.md](docs/deployment-handoff.md) for entry points, state, the single-ledger requirement and acceptance checks.
 
 ### Claude Free and other MCP clients
 

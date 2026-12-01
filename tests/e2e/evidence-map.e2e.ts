@@ -18,7 +18,7 @@ type GuideView = {
 };
 
 async function buildSavedGuide(page: import('@playwright/test').Page, intent: string) {
-  await page.goto('/');
+  await page.goto('/cameras');
   await page.getByLabel('Research operator token').fill('e2e-fixture-operator-token');
   await page.getByRole('button', { name: 'Enable research' }).click();
   await expect(page.getByText('Research enabled · synthetic test mode')).toBeVisible();

@@ -12,6 +12,9 @@ type Plan = {
   local_offers: { status: string; offers: unknown[]; note: string };
   limits: Record<string, number>;
   ember?: EmberInfo;
+  sources?: Lead[];
+  sources_status?: { outcome: string; query: string; returned: number; detail?: string | null };
+  search_requests?: number;
 };
 type Lead = {
   source_id: string; kind: 'category_metadata' | 'product_evidence'; query: string; title: string; url: string;
@@ -80,7 +83,7 @@ function typed(criterion: Criterion) {
 }
 
 /** The saved plan is the only source of the lead graph: a column exists only for a recorded lead kind. */
-function LeadGraph({ category, leads }: { category: string; leads: Lead[] }) {
+function LeadGraph({ category, leads, hidden, hiddenNote }: { category: string; leads: Lead[]; hidden?: Set<string>; hiddenNote?: string }) {
   const canvas = useRef<HTMLDivElement>(null);
   const nodes = useRef(new Map<string, HTMLElement>());
   const [paths, setPaths] = useState<{ key: string; d: string }[]>([]);
@@ -143,7 +146,9 @@ function LeadGraph({ category, leads }: { category: string; leads: Lead[] }) {
           return <div className="map-column" key={column.kind}>
             <p className="map-column-label">{column.label}</p>
             {items.length === 0
-              ? <div className="map-node map-node--gap"><span className="map-node-kind">No lead</span><span className="map-node-meta">This search returned nothing usable.</span></div>
+              ? hidden?.has(column.kind)
+                ? <div className="map-node map-node--gap"><span className="map-node-kind">On the plan</span><span className="map-node-meta">{hiddenNote}</span></div>
+                : <div className="map-node map-node--gap"><span className="map-node-kind">No lead</span><span className="map-node-meta">This search returned nothing usable.</span></div>
               : items.map(lead => <div className="map-node map-node--source" data-testid="lead-node" key={lead.source_id} ref={register(lead.source_id)}>
                 <span className="map-node-kind">{KIND[lead.kind]}</span>
                 <strong>{lead.title}</strong>
@@ -214,6 +219,9 @@ export function ExplorePage() {
 
   useEffect(() => {
     let active = true;
+    // Read once and clear, so the private intent never lingers in this tab.
+    const handed = sessionStorage.getItem('answergraph:intent');
+    if (handed) { sessionStorage.removeItem('answergraph:intent'); setQuery(handed); }
     void call('/api/research/status').then(status => {
       if (!active) return;
       const authorized = Boolean(status.data.authorized);
@@ -300,6 +308,27 @@ export function ExplorePage() {
     }
   }
 
+  // Research returns the canonical union, which includes pages saved with the plan; this filters
+  // them out for display so one page is never shown twice, and remembers what was filtered.
+  const planLeads = [...new Map((plan?.sources ?? []).map(lead => [lead.url, lead])).values()];
+  const planUrls = new Set(planLeads.map(lead => lead.url));
+  const researchLeads = (research?.sources ?? []).filter(lead => !planUrls.has(lead.url));
+  const hidden = (research?.sources ?? []).filter(lead => planUrls.has(lead.url));
+  // The columns say "category"/"product" while leads say category_metadata/product_evidence.
+  const hiddenKinds = new Set(hidden.flatMap(lead => lead.kind === 'product_evidence' ? ['product', 'product_evidence'] : ['category', 'category_metadata']));
+  const hiddenNote = hidden.length > 0 ? 'Already shown with the plan; not repeated here.' : undefined;
+
+  const planLeadsStatus = (() => {
+    const status = plan?.sources_status;
+    if (!status) return '';
+    const found = planLeads.length;
+    const replay = plan?.replayed ? ' · Replayed from the saved plan · 0 searches' : '';
+    if (status.outcome === 'ok') return `${found} unverified ${found === 1 ? 'lead' : 'leads'} for “${status.query}”${replay}`;
+    if (status.outcome === 'empty') return `No leads for this query yet — the search ran and returned nothing${replay}`;
+    if (status.outcome === 'no_usable_results') return `The search returned records but no usable lead, so none is shown${replay}`;
+    return `Plan search failed · ${word(status.outcome)}. Research can try again${replay}`;
+  })();
+
   const statusWord = research ? { complete: 'Research complete', partial: 'Research partial', empty: 'Research empty' }[research.status] : '';
   const narrow = typeof window !== 'undefined' && window.matchMedia('(max-width: 700px)').matches;
 
@@ -352,6 +381,22 @@ export function ExplorePage() {
         <div><h4>Assumptions</h4><ul>{plan.plan.assumptions.map(note => <li key={note}>{note}</li>)}</ul></div>
         <div><h4>Still unknown</h4><ul>{plan.plan.unknowns.map(note => <li key={note}>{note}</li>)}</ul></div>
       </div>
+      {plan.sources_status && <div className="plan-leads" role="region" aria-label="Plan leads">
+        <p className="eyebrow">Plan leads · one search of the plan's first query</p>
+        <p className={`research-status${plan.sources_status.outcome === 'ok' ? '' : plan.sources_status.outcome === 'empty' || plan.sources_status.outcome === 'no_usable_results' ? ' plan-leads-status--empty' : ' plan-leads-status--failed'}`} data-testid="plan-leads-status">{planLeadsStatus}</p>
+        {planLeads.length > 0 && <ul className="local-leads">
+          {planLeads.map(lead => <li key={lead.source_id} data-testid="plan-lead">
+            <span className="origin origin--unverified">unverified lead</span>
+            {lead.synthetic && <span className="origin origin--synthetic">synthetic</span>}
+            <strong>{lead.title}</strong>
+            <p>{lead.excerpt}</p>
+            <p className="lead-meta">Plan lead · observed {lead.observed_at}</p>
+            <a href={lead.url} target="_blank" rel="noreferrer">Open source · {host(lead.url)}</a>
+          </li>)}
+        </ul>}
+        <p className="micro">A lead is a dated search result, not a confirmed fact, price or stock level. Research can look further.</p>
+      </div>}
+
       <p className="micro">Searches queued for this plan: {plan.plan.search_queries.map(word).join(' · ')}. Local offers are not part of this preview; {plan.local_offers.note.toLowerCase()}</p>
       <button type="button" disabled={busy || !operator} onClick={() => void retrieve()}>Research these leads</button>
       <p className="micro">Retrieval runs at most two free searches, one for category context and one for product evidence. It makes no model call and sends no location. Later visits replay the saved leads.</p>
@@ -372,14 +417,17 @@ export function ExplorePage() {
       <ul className="explore-queries">{research.queries.map(entry => <li key={`${entry.kind}:${entry.query}`} data-testid="research-query">{word(entry.kind)} · {entry.query} · {word(entry.outcome)} · {entry.returned} returned</li>)}</ul>
       {research.errors.some(entry => entry.detail) && <ul className="explore-errors">{research.errors.map(entry => <li key={`${entry.kind}:${entry.query}`} data-testid="research-error">Search error: {word(entry.kind)}{entry.detail ? ` · ${entry.detail}` : ''}</li>)}</ul>}
 
-      {research.sources.length === 0
-        ? <p className="explore-alert" role="status">No usable leads. This is not a success: the searches ran and returned nothing worth showing.</p>
+      {researchLeads.length === 0
+        ? hiddenNote
+          // Everything research returned is already on the plan: not a failure, and not new evidence.
+          ? <p className="local-empty" role="status">Every page this research returned is already shown with the plan above; there is nothing new to show.</p>
+          : <p className="explore-alert" role="status">No usable leads. This is not a success: the searches ran and returned nothing worth showing.</p>
         : <>
-          <LeadGraph category={plan?.plan.category.label ?? research.exploration_id} leads={research.sources} />
+          <LeadGraph category={plan?.plan.category.label ?? research.exploration_id} leads={researchLeads} hidden={hiddenKinds} hiddenNote={hiddenNote} />
           <details className="map-list" open={narrow}>
             <summary>Read the leads as a list</summary>
             <ul aria-label="Leads as a list">
-              {research.sources.map(lead => <li key={lead.source_id} data-testid="lead" data-kind={lead.kind}>
+              {researchLeads.map(lead => <li key={lead.source_id} data-testid="lead" data-kind={lead.kind}>
                 <span className="origin origin--unverified">unverified lead</span>
                 {lead.synthetic && <span className="origin origin--synthetic">synthetic</span>}
                 <strong data-testid="lead-title">{lead.title}</strong>

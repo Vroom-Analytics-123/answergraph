@@ -1,10 +1,11 @@
 # Discovery API: product exploration planning, research and local offers
 
-`POST /api/explore/plan` turns a free-form shopping query into a saved exploration plan.
+`POST /api/explore/plan` turns a free-form shopping query into a saved exploration plan, then runs
+one bounded free search for its first query and keeps up to five unverified leads with it.
 `POST /api/explore/{id}/research` then runs two free web searches for a saved plan and persists
-the unverified leads. `POST /api/explore/{id}/local-offers` is a separate, explicit local search
-that uses a coarse city/postcode and is never stored. Planning and research retrieve no accepted
-prices or offers; every lead stays unverified.
+further unverified leads. `POST /api/explore/{id}/local-offers` is a separate, explicit local
+search that uses a coarse city/postcode and is never stored. Planning and research retrieve no
+accepted prices or offers; every lead stays unverified.
 
 ## Contract
 
@@ -31,21 +32,32 @@ Response: see `docs/demos/discovery-api.gif` for the exact rendered shape. The i
   Ember proposed it) and always `verified: false`. `price_max` carries `amount_cents` and a
   three-letter `currency`; `numeric_min`/`numeric_max` carry `number` and `unit`; `use_case` and
   `feature` carry `text`.
-- `plan.search_queries[]` — at most five bounded queries for the research stage.
-- `sources` — always `[]` in the plan response. Leads are acquired only by the research stage
-  below, and nothing in a plan is presented as Wikipedia-researched or otherwise sourced.
+- `plan.search_queries[]` — at most five bounded queries; the first is searched once during
+  planning and the rest remain available to research.
+- `sources[]` — up to five unverified leads from one free search of the plan's first query. Each
+  carries `source_id`, `kind: "product_evidence"`, the `query`, `title`, `url`, a bounded `excerpt`,
+  `observed_at` (the search receipt time), `unverified: true`, and `synthetic`. There are no price,
+  stock or rating fields: a retailer or marketplace page is an unverified dated lead, never
+  confirmed stock or price and never an authority ranking.
+- `sources_status` — the typed outcome of that one search: `{"outcome", "query", "returned",
+  "detail"}`. `ok` means usable leads; `empty` means a valid empty result set; `no_usable_results`
+  means records arrived but none could be shown; `rate_limited`, `timeout`, `http_status`,
+  `malformed_response`, `service_error`, `tool_error`, `response_too_large` and `transport` mean
+  the search failed. A failed search still returns HTTP 200 with `sources: []`.
+- `search_requests` — `1` when the plan was created; `0` on a replay, which runs no search.
 - `local_offers` — always `{"status":"not_requested","offers":[]}`. The endpoint accepts no
   location; location is a separate, explicit local-offer action.
 - `ember` — `model`, `purpose`, `mode`, `trace_id`, `cost_usd`, `network_attempts`, `retried`,
   `replayed`, `ok`. `mode: "synthetic"` means a recorded fixture replaced the model; it is not a
   live Ember result.
-- `limits` — `max_model_requests: 1` counts logical planning requests; `max_network_attempts: 2`
-  allows the existing client's one timeout/unreachable retry; plus the product/criteria/query/source
-  bounds. `ember.network_attempts` reports what actually happened.
+- `limits` — `max_model_requests: 1` counts logical planning requests; `max_network_attempts: 3`
+  allows the existing client's one timeout/unreachable retry plus the single plan-time search; plus
+  the product/criteria/query/source bounds. `ember.network_attempts` reports what actually
+  happened.
 
-`GET /api/explore/{exploration_id}` returns the same shape with `replayed: true`. Both routes, and
-the MCP tool `plan_exploration`, require the operator credential; a production snapshot without one
-refuses them.
+`GET /api/explore/{exploration_id}` returns the same shape with `replayed: true` and
+`search_requests: 0`; it never searches again. Both routes, and the MCP tool `plan_exploration`,
+require the operator credential; a production snapshot without one refuses them.
 
 ## Research stage
 
@@ -59,8 +71,13 @@ Exactly two free searches run, never a model call and never a location:
 1. the category query `"<category label> Wikipedia"`;
 2. the plan's first `search_queries` entry (or `"<category label> review"` when the plan has none).
 
-At most five leads are kept. Category leads are reserved first (at most two), then product leads
-fill the budget; duplicate URLs are dropped. Each lead carries `source_id`, `kind`
+At most five leads are kept. Category leads are reserved first (at most two), then the plan's saved
+leads, then new product leads fill the budget; URLs are deduplicated, so one page never appears
+twice. This makes `research.sources` the canonical API view, keeping saved plan evidence alongside
+new research. The shipped UI shows `plan.sources` in its own plan-leads section with the typed
+`sources_status` outcome and hides any research lead whose URL is already on the plan, so the same
+page is not shown twice; research made only of plan pages reads as "nothing new to show", not a
+failed search. Each lead carries `source_id`, `kind`
 (`category_metadata` or `product_evidence`), the `query`, `title`, `url`, a bounded `excerpt`,
 `observed_at` (the search receipt time, not the page's date), `unverified: true`, and `synthetic`.
 There are no price, stock or rating fields. A record with a blank title or excerpt is dropped
@@ -163,12 +180,16 @@ serialized by the existing research lock: the first persists, the others replay.
 
 Fake mode is the default and serves only recorded fixture queries
 (`cordless vacuum for pet hair under $300`, `dyson v15 detect vs shark stratos cordless vacuum`,
-`robot vacuum under $400 for pet hair`, `cordless vacuum with no usable snippets`). Any other
-fake-mode query returns
-`422 synthetic_fixture_unavailable` with no model call. Fake-mode research also runs a synthetic
-search transport through the real parser, so every lead is marked `synthetic: true` and no request
-reaches Exa. Live mode uses the existing traced `EmberClient` and the free keyless search
-dependency; it was not exercised for this slice.
+`robot vacuum under $400 for pet hair`, `cordless vacuum with no usable snippets`,
+`cordless vacuum with no search leads`). Any other fake-mode query returns
+`422 synthetic_fixture_unavailable` with no model call. Fake-mode planning and research also run a
+synthetic search transport through the real parser, so every lead is marked `synthetic: true` and
+no request reaches Exa. Live mode uses the existing traced `EmberClient` and the free keyless
+search dependency; it was not exercised for this slice.
+
+The plan's one search is a single attempt with no retry; its typed outcome is saved in
+`sources_status` with the plan, so a replay never searches again. Old saved plans without
+`sources`, `sources_status` or `search_requests` still read and research correctly.
 
 The client allows one logical request but may retry a timeout or unreachable endpoint once, within
 its own reservation. `ember.network_attempts` reports the actual attempts, so a retry is visible

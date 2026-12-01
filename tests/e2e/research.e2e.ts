@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 
 test('source research creates a durable guide, exposes Ember and evaluates a correction', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/cameras');
   await page.getByLabel('Research operator token').fill('e2e-fixture-operator-token');
   await page.getByRole('button', { name: 'Enable research' }).click();
   await expect(page.getByText('Research enabled · synthetic test mode')).toBeVisible();
