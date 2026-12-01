@@ -1,9 +1,9 @@
 name: Deploy to Fly
 
-# Deploys answergraph-vroomanalytics from main. Requires the FLY_API_TOKEN
-# repository secret (a Fly App Deploy Token for this app).
+# Deploys answergraph-vroomanalytics when main changes — with branch
+# protection requiring a PR, that means merged PRs only. Requires the
+# FLY_API_TOKEN repository secret (a Fly App Deploy Token for this app).
 on:
-  workflow_dispatch:
   push:
     branches: [main]
 
