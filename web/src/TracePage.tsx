@@ -133,7 +133,7 @@ export function TracePage() {
         )}
       </section>
       <footer>
-        <span>Real requests are traced before use. Synthetic test attempts are labeled. Exports omit prompt text.</span>
+        <span>Real requests are traced before use. Test attempts are marked as tests. Exports omit prompt text.</span>
         <a href="/">Home</a>
       </footer>
     </main>

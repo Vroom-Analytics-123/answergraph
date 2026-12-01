@@ -65,7 +65,7 @@ export function DiscoveryMap({ plan, research }: { plan: Plan; research: Researc
     </svg>
     <div className="dm-grid">
       <div className="dm-hub" ref={bind('hub')}>
-        <p className="dm-kind">Intent</p>
+        <p className="dm-kind">You asked for</p>
         <p className="dm-intent">{plan.query}</p>
         {plan.plan.criteria.length > 0 && <div className="dm-chips">
           {plan.plan.criteria.map(criterion => {
@@ -75,25 +75,25 @@ export function DiscoveryMap({ plan, research }: { plan: Plan; research: Researc
             return <span className="dm-chip" data-origin={criterion.origin} key={criterion.id}>{repeats ? criterion.label : `${criterion.label}${detail ? ` · ${detail}` : ''}`}</span>;
           })}
         </div>}
-        {plan.plan.unknowns.length > 0 && <p className="dm-unknown">Still unknown: {plan.plan.unknowns.join(' · ')}</p>}
+        {plan.plan.unknowns.length > 0 && <p className="dm-unknown">We still don't know: {plan.plan.unknowns.join(' · ')}</p>}
       </div>
 
       <div className="dm-col">
-        <p className="dm-label">Products · proposed, unverified</p>
+        <p className="dm-label">Products worth a look · not checked yet</p>
         <div className="dm-stack">
           {plan.plan.products.map((candidate, index) => <div className="dm-node dm-node--product" ref={bind(`product-${index}`)} key={candidate.title}>
-            <span className="dm-kind">Candidate</span>
+            <span className="dm-kind">Product</span>
             <strong>{candidate.title}</strong>
-            <span className="dm-meta">{candidate.kind === 'named_model' ? 'Named model' : 'Category example'} · unverified</span>
+            <span className="dm-meta">{candidate.kind === 'named_model' ? 'Exact model' : 'Type of product'} · not checked yet</span>
           </div>)}
         </div>
 
-        <p className="dm-label">Sources · retrieved, unverified</p>
+        <p className="dm-label">Sources we found · open one to check</p>
         <div className="dm-stack">
           {leads.length === 0
-            ? <p className="dm-empty">{research ? 'No source was retrieved for this query.' : 'Sources load with the research step.'}</p>
+            ? <p className="dm-empty">{research ? 'We found no source for this search.' : 'Sources appear once the search finishes.'}</p>
             : leads.map((lead, index) => <div className="dm-node dm-node--source" ref={bind(`source-${index}`)} key={lead.source_id}>
-              <span className="dm-kind">{lead.kind === 'category_metadata' ? 'Category source' : 'Product source'}</span>
+              <span className="dm-kind">{lead.kind === 'category_metadata' ? 'About the type of product' : 'About this product'}</span>
               <a href={lead.url} target="_blank" rel="noreferrer">{lead.title} ↗</a>
               <span className="dm-meta">{host(lead.url)} · unverified excerpt</span>
             </div>)}
