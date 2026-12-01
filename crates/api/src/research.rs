@@ -121,6 +121,22 @@ fn guide_matches(query: &str, haystack: &str) -> bool {
         })
 }
 
+/// Everything a guide search can match against: the guide id, its constraints, the
+/// category word, and the names of the products it ranks — so "sony" finds the guides
+/// that rank one.
+fn guide_search_text(guide: &guides::GuideVersion) -> String {
+    let mut products: Vec<&str> = vec![];
+    if let Some(catalog) = guide.view["catalog"].as_object() {
+        for camera in catalog.values() {
+            if let Some(name) = camera["label"].as_str().or_else(|| camera["name"].as_str()) {
+                products.push(name);
+            }
+        }
+    }
+    let searchable = json!({"guide_id":guide.guide_id,"constraints":guide.view["resolution"]["constraints"],"category":"camera cameras","products":products});
+    searchable.to_string().to_lowercase()
+}
+
 pub(super) async fn execute(
     state: Arc<super::Operator>,
     name: &str,
@@ -191,15 +207,10 @@ pub(super) async fn execute(
                 .and_then(Value::as_str)
                 .unwrap_or("")
                 .to_lowercase();
-            let guides: Vec<_> = guides::list(&state.store).map_err(internal)?.into_iter()
-                .filter(|guide| {
-                    // Product names are searchable too, so "sony" finds the guides that rank one.
-                    let products: Vec<&str> = guide.view["catalog"].as_object()
-                        .map(|catalog| catalog.values().filter_map(|camera| camera["label"].as_str().or_else(|| camera["name"].as_str())).collect())
-                        .unwrap_or_default();
-                    let haystack = json!({"guide_id":guide.guide_id,"constraints":guide.view["resolution"]["constraints"],"category":"camera cameras","products":products}).to_string().to_lowercase();
-                    guide_matches(&query, &haystack)
-                })
+            let all = guides::list(&state.store).map_err(internal)?;
+            let guides: Vec<_> = all
+                .into_iter()
+                .filter(|guide| guide_matches(&query, &guide_search_text(guide)))
                 .collect();
             Ok(json!({"guides":guides}))
         }
