@@ -69,18 +69,18 @@ test('evidence map draws intent, criteria, products, sources and honest gaps fro
   // Missing specs and offers stay visible as gaps; nothing invents a value.
   const missingIbis = Object.values(view.catalog).filter(camera => camera.ibis_stops === null).length;
   await expect(map.locator('[data-node-kind="gap"][data-gap="ibis"]')).toHaveCount(missingIbis);
-  await expect(map.getByRole('button', { name: /^Gap IBIS stops/ }).first()).toContainText('No comparable rating');
+  await expect(map.getByRole('button', { name: /^Still missing IBIS stops/ }).first()).toContainText('No comparable rating');
   const missingOffer = Object.values(view.catalog).filter(camera => camera.price_cents === null || camera.price_source === null).length;
   await expect(map.locator('[data-node-kind="gap"][data-gap="offer"]')).toHaveCount(missingOffer);
   await expect(map.getByText(/\$\d/)).toHaveCount(0);
   await expect(map).toContainText('Coverage is not confidence');
-  await expect(map).toContainText('Source-supported is not verified truth');
+  await expect(map).toContainText('a page saying something is not proof');
 
   // The top-ranked candidate is the initial selection, with its coverage stated as coverage.
   const detail = map.getByRole('region', { name: 'Node detail' });
   const top = view.ranking.candidates[0];
   await expect(detail).toContainText(view.catalog[top.subject_id].label!);
-  await expect(detail).toContainText(`${top.coverage_percent}% coverage`);
+  await expect(detail).toContainText(`${top.coverage_percent}% known`);
 
   // Keyboard selection: Enter and Space both activate a focused node.
   const sony = map.getByRole('button', { name: /^Product Sony a6700/ });
@@ -96,7 +96,7 @@ test('evidence map draws intent, criteria, products, sources and honest gaps fro
 
   // Selecting evidence shows the recorded excerpt and its original source link.
   const fact = view.catalog['sony-a6700-body'].evidence[0];
-  const factNode = map.getByRole('button', { name: /^Evidence Weight Sony a6700/ });
+  const factNode = map.getByRole('button', { name: /^Fact Weight Sony a6700/ });
   await factNode.focus();
   await page.keyboard.press('Enter');
   await expect(detail).toContainText(fact.summary);
@@ -146,5 +146,5 @@ test('evidence map stays inside a 390px phone and keeps nodes keyboard-selectabl
   const node = map.locator('[data-node-kind="product"]').first();
   await node.focus();
   await page.keyboard.press('Enter');
-  await expect(map.getByRole('region', { name: 'Node detail' })).toContainText('% coverage');
+  await expect(map.getByRole('region', { name: 'Node detail' })).toContainText('% known');
 });

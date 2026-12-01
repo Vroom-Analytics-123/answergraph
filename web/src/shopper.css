@@ -249,7 +249,7 @@
 .gifts-head > p:not(.eyebrow) { color: #6b675f; font-size: 13px; line-height: 1.65; max-width: 760px; margin: 6px 0 0; }
 .gift-category { margin-top: 22px; }
 .gift-category h3 { font-size: 11px; letter-spacing: 1px; text-transform: uppercase; color: #6b675f; margin: 0 0 10px; }
-.gift-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(238px, 1fr)); gap: 14px; }
+.gift-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(238px, 1fr)); gap: 14px; align-items: start; }
 .gift-card { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 16px 18px; border: 1px solid #e7e2d9; border-radius: 10px; background: #ffffff; }
 .gift-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
 .gift-top strong { font-size: 16px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
@@ -367,7 +367,7 @@
   .demo-notice { border-radius: 14px; padding: 10px 14px; }
 }
 /* AI-native entry: one intent, phone-first, no invented activity. */
-.home { max-width: 720px; }
+.home { max-width: 1080px; }
 .home-hero { padding: 26px 0 8px; justify-content: flex-start; }
 .ai-hero { border-radius: 22px; padding: 26px 22px; color: #fff; background: linear-gradient(135deg, #0e9f8a 0%, #0ea5e9 38%, #7c5cff 72%, #ec4899 100%); }
 .ai-eyebrow { margin: 0; font-size: 10px; font-weight: 800; letter-spacing: 1.4px; text-transform: uppercase; color: #eafdf9; }
@@ -386,7 +386,7 @@
 .ai-note { margin: 14px 0 0; font-size: 12px; line-height: 1.6; color: #f0fdfa; }
 /* The shelf sits between the intent entry and the two hand-off cards. */
 .home .gifts { padding: 24px 0 10px; }
-.home .gift-grid { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+.home .gift-grid { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
 /* The home page is not .shopper, so the card action states its own pill here. */
 .home .gift-actions button { min-height: 44px; border: 0; border-radius: 999px; padding: 10px 16px; font: inherit; font-size: 12px;
   font-weight: 700; background: #171512; color: #fff; cursor: pointer; }
@@ -408,7 +408,10 @@
 
 /* === Home: the live flow, the discovery map, and the shelf photos === */
 /* The illustration is capped wherever the shelf renders, not only on the home page. */
-.gift-photo { display: block; width: 100%; height: 132px; object-fit: cover; border-radius: 12px; background: #f2f1ec; }
+/* One square frame for every card: portraits and squares both fill it, and the grid stays even. */
+.gift-photo { display: block; width: 100%; aspect-ratio: 1 / 1; height: auto; object-fit: cover; object-position: center 32%; border-radius: 12px; background: #f5f3ef; }
+/* A product with no licensed photo says so in its own frame; it is never a broken image or a stand-in. */
+.gift-photo-none { margin: 0; padding: 9px 12px; border: 1px dashed #ded8cd; border-radius: 12px; background: #faf9f6; color: #857f74; font-size: 10px; line-height: 1.4; letter-spacing: .5px; text-align: center; text-transform: uppercase; }
 .gift-note { font-size: 11px; color: #6b675f; margin: 8px 0 0; }
 .gift-about { margin-top: 6px; font-size: 11px; color: #6b675f; }
 .gift-about summary { cursor: pointer; color: #0a6b5a; }
@@ -453,7 +456,7 @@
 @media (max-width: 700px) {
   .dm-grid { grid-template-columns: 1fr; gap: 12px; }
   .dm-edges { display: none; }
-  .home .gift-photo { height: 150px; }
+  .home .gift-photo { aspect-ratio: 4 / 3; }
 }
 
 /* A real photo needs its credit on the card, and the shelf note says whose it is. */

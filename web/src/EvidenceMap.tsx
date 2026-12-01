@@ -25,9 +25,9 @@ type MapNode = { id: string; kind: Kind; title: string; meta?: string; lines?: s
 type MapEdge = { from: string; to: string; state: 'known' | 'unknown' };
 type Map = { columns: MapNode[][]; edges: MapEdge[]; products: { node: MapNode; camera?: Camera; evidence: MapNode[]; gaps: MapNode[] }[]; sources: MapNode[]; defaultId: string };
 
-const KIND_LABEL: Record<Kind, string> = { intent: 'Intent', criterion: 'Criterion', product: 'Product', evidence: 'Evidence', gap: 'Gap', source: 'Source' };
+const KIND_LABEL: Record<Kind, string> = { intent: 'You asked', criterion: 'What you compared', product: 'Product', evidence: 'Fact', gap: 'Still missing', source: 'Source' };
 const PREDICATES: Record<string, string> = { weight: 'Weight', sensor_megapixels: 'Sensor', max_video_fps4k: '4K frame rate', ibis_stops: 'IBIS stops' };
-const COLUMN_LABEL = ['Intent', 'Criteria and guide gaps', 'Products', 'Evidence and gaps', 'Sources'];
+const COLUMN_LABEL = ['What you asked', 'What you compared', 'Cameras', 'Facts and what is missing', 'Sources'];
 const SPEC_FIELDS: [keyof Camera, string][] = [['weight_g', 'Weight'], ['megapixels', 'Sensor'], ['fps_4k', '4K frame rate'], ['ibis_stops', 'IBIS stops']];
 const reason = (value: string) => value.replaceAll('_', ' ');
 const host = (url: string) => { try { return new URL(url).hostname; } catch { return url; } };
@@ -40,7 +40,7 @@ function buildMap(view: EvidenceMapView & { ranking: NonNullable<EvidenceMapView
   const catalog = view.catalog ?? {};
   const constraints = view.resolution.constraints;
   const intent: MapNode = {
-    id: 'intent', kind: 'intent', title: 'Shopping intent',
+    id: 'intent', kind: 'intent', title: 'What you asked for',
     meta: [constraints?.priority ? `${reason(constraints.priority)} priority` : null, constraints?.budget_max_usd_cents ? `budget ${money(constraints.budget_max_usd_cents)}` : 'no budget ceiling'].filter(Boolean).join(' · '),
     lines: [
       ...view.resolution.assumptions.map(assumption => assumption.note),
@@ -53,14 +53,14 @@ function buildMap(view: EvidenceMapView & { ranking: NonNullable<EvidenceMapView
     const node: MapNode = {
       id: `criterion:${weight.criterion}`, kind: 'criterion', title: reason(weight.criterion),
       meta: `${weight.weight_percent}% weight`,
-      lines: ['A ranking weight from this saved guide, not a product claim.'],
+      lines: ['How much this counts in this saved guide.'],
     };
     columns[1].push(node);
     edges.push({ from: intent.id, to: node.id, state: 'known' });
   }
   // Guide-level gaps belong to the intent: no product has evidence for them yet.
   for (const unknown of view.coverage?.unknowns ?? []) {
-    const node: MapNode = { id: `gap:guide:${unknown}`, kind: 'gap', gap: 'guide', title: unknown, meta: 'unknown, not filled in', lines: ['Recorded as unknown by this guide; it is not filled in from anywhere else.'] };
+    const node: MapNode = { id: `gap:guide:${unknown}`, kind: 'gap', gap: 'guide', title: unknown, meta: 'not known', lines: ['This was never known, and it was not guessed.'] };
     columns[1].push(node);
     edges.push({ from: intent.id, to: node.id, state: 'known' });
   }
@@ -77,8 +77,8 @@ function buildMap(view: EvidenceMapView & { ranking: NonNullable<EvidenceMapView
     const article = listed?.subject_id ? catalog[listed.subject_id]?.label ?? listed.subject_id : null;
     const node: MapNode = {
       id: `source:${url}`, kind: 'source', title: article ? `${article} article` : listed?.publisher ?? host(url), href: url,
-      meta: [listed?.publisher ?? host(url), listed?.license ? `License ${listed.license}` : 'License not recorded', listed?.retrieved_at ? `retrieved ${listed.retrieved_at}` : null].filter(Boolean).join(' · '),
-      lines: ['A global evidence source recorded with this guide. It supports the excerpts above; it is not proof of correctness.'],
+      meta: [listed?.publisher ?? host(url), listed?.license ? `License ${listed.license}` : 'License not recorded', listed?.retrieved_at ? `read ${listed.retrieved_at}` : null].filter(Boolean).join(' · '),
+      lines: ['One of the pages this guide used. It backs the facts above, and it can still be wrong.'],
     };
     sourceIndex.set(url, node);
     columns[4].push(node);
@@ -95,14 +95,14 @@ function buildMap(view: EvidenceMapView & { ranking: NonNullable<EvidenceMapView
     const name = camera?.label ?? camera?.name ?? subject;
     const node: MapNode = {
       id: `product:${subject}`, kind: 'product', title: name,
-      meta: candidate ? `${candidate.coverage_percent}% coverage · fit ${(candidate.score / 100).toFixed(1)}/100` : 'ranked out',
+      meta: candidate ? `${candidate.coverage_percent}% known · match ${(candidate.score / 100).toFixed(1)}/100` : 'left out',
       href: camera?.spec_source,
       lines: [
         ...(candidate ? [
-          `Coverage ${candidate.coverage_percent}% counts which weighted criteria have accepted evidence; it is not confidence.`,
-          ...candidate.criteria.map(entry => `${reason(entry.criterion)}: ${entry.known ? 'accepted evidence' : 'no accepted evidence'}`),
+          `We know ${candidate.coverage_percent}% of what this guide compares. That is not the same as being sure.`,
+          ...candidate.criteria.map(entry => `${reason(entry.criterion)}: ${entry.known ? 'we have a source' : 'no source yet'}`),
         ] : [`Left out: ${reason(excludedReason ?? '')}`]),
-        'Source-supported specifications are not verified truth.',
+        'A page saying something does not make it true.',
       ],
     };
     columns[2].push(node);
@@ -116,7 +116,7 @@ function buildMap(view: EvidenceMapView & { ranking: NonNullable<EvidenceMapView
       const fact: MapNode = {
         id: `evidence:${subject}:${item.predicate}`, kind: 'evidence',
         title: PREDICATES[item.predicate] ?? reason(item.predicate), meta: item.summary,
-        lines: [saved ? 'Recorded excerpt; the source is linked, not independently verified.' : 'Curated specification summary; the source is linked, not independently verified.'], href: item.source_url ?? camera?.spec_source,
+        lines: [saved ? 'Copied from the source. We link it and did not check it separately.' : 'A hand-checked summary. We link the source and did not check it separately.'], href: item.source_url ?? camera?.spec_source,
       };
       columns[3].push(fact);
       evidence.push(fact);
@@ -133,8 +133,8 @@ function buildMap(view: EvidenceMapView & { ranking: NonNullable<EvidenceMapView
     for (const [field, label] of SPEC_FIELDS) {
       if (camera && camera[field] == null) {
         gap(field, field === 'ibis_stops' ? 'ibis' : 'spec', label,
-          field === 'ibis_stops' ? 'No comparable rating' : 'No accepted evidence',
-          ['Recorded as unknown, not zero: no accepted source excerpt covers this field for this product.']);
+          field === 'ibis_stops' ? 'No comparable rating' : 'No source yet',
+          ['Left unknown, not zero: no page we trust says this about this camera.']);
       }
     }
     if (!camera || camera.price_cents === null || camera.price_source === null) {
@@ -203,7 +203,7 @@ export function EvidenceMap({ view, saved }: { view: EvidenceMapView; saved: boo
   if (!map) return null;
   const active = map.columns.flat().find(node => node.id === selected) ?? map.columns.flat().find(node => node.id === map.defaultId) ?? map.columns[0][0];
   return <section className="evidence-map" aria-label="Evidence map">
-    <div className="map-head"><div><p className="eyebrow">03 / Evidence map</p><h2>{saved ? 'Follow the evidence from intent to source.' : 'See how this comparison is assembled.'}</h2><p className="map-caveat">{saved ? '' : 'Curated specification facts and their links, not retrieved page excerpts. '}Arrows follow recorded provenance. Coverage is not confidence. Source-supported is not verified truth, and missing values stay gaps.</p><p className="map-legend"><span className="map-legend-solid" /> accepted evidence <span className="map-legend-dash" /> no accepted evidence <span className="map-legend-gap" /> gap</p></div>
+    <div className="map-head"><div><p className="eyebrow">03 / Where this came from</p><h2>{saved ? 'Follow every claim back to its page.' : 'See how this comparison is put together.'}</h2><p className="map-caveat">{saved ? '' : 'Hand-checked facts and their links, not copied page text. '}Arrows show what came from what. Coverage is not confidence, a page saying something is not proof, and a missing value stays missing.</p><p className="map-legend"><span className="map-legend-solid" /> we found a source <span className="map-legend-dash" /> no source yet <span className="map-legend-gap" /> still missing</p></div>
       {view.ember?.mode === 'synthetic' && <p className="map-fixture">Sample guide · test data</p>}</div>
     <div className="map-scroll" data-testid="evidence-map-scroll">
       <div className="map-canvas" ref={canvas}>
@@ -238,19 +238,19 @@ export function EvidenceMap({ view, saved }: { view: EvidenceMapView; saved: boo
     <details className="map-list" open={narrow}>
       <summary>Read the map as a list</summary>
       <div aria-label="Evidence map as a list">
-        <p><strong>Intent:</strong> {map.columns[0][0].meta}. {map.columns[0][0].lines?.join(' ')}</p>
-        <p><strong>Criteria:</strong> {(view.ranking?.weights ?? []).map(weight => `${reason(weight.criterion)} ${weight.weight_percent}%`).join(' · ')}</p>
+        <p><strong>You asked:</strong> {map.columns[0][0].meta}. {map.columns[0][0].lines?.join(' ')}</p>
+        <p><strong>What you compared:</strong> {(view.ranking?.weights ?? []).map(weight => `${reason(weight.criterion)} ${weight.weight_percent}%`).join(' · ')}</p>
         {map.products.map(product => <div key={product.node.id}>
           <h4>{product.node.title}</h4>
           <ul>
             <li>{product.node.meta}. {product.node.lines?.[0]}</li>
-            {product.evidence.map(item => <li key={item.id}>Evidence · {item.title}: {item.meta} — source: {item.href ? host(item.href) : 'not recorded'}.</li>)}
-            {product.gaps.map(item => <li key={item.id}>Gap · {item.title}: {item.meta}.</li>)}
+            {product.evidence.map(item => <li key={item.id}>Fact · {item.title}: {item.meta} — source: {item.href ? host(item.href) : 'not recorded'}.</li>)}
+            {product.gaps.map(item => <li key={item.id}>Still missing · {item.title}: {item.meta}.</li>)}
           </ul>
         </div>)}
         <h4>Sources</h4>
         <ul>{map.sources.map(source => <li key={source.id}>{source.title} · <a href={source.href} target="_blank" rel="noreferrer">{source.href}</a> · {source.meta}</li>)}</ul>
-        <h4>Guide gaps</h4>
+        <h4>Never known</h4>
         <ul>{map.columns[1].filter(node => node.kind === 'gap').map(node => <li key={node.id}>{node.title}: {node.meta}.</li>)}</ul>
       </div>
     </details>

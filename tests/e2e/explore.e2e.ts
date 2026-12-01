@@ -217,7 +217,7 @@ test('a read-only host offers no planning action and says so accurately', async 
 test('the plan shows the recorded Ember call instead of implying it was free', async ({ page }) => {
   await signIn(page);
   await plan(page, CORDLESS);
-  const activity = page.getByText(/muse-ember-1\.0 · planning/);
+  const activity = page.getByText(/muse-ember-1\.0 · reading your request/);
   await expect(activity).toBeVisible();
   await expect(activity).toContainText('test run');
   await expect(activity).toContainText('test attempts');
@@ -247,5 +247,5 @@ test('a fractional budget keeps its cents instead of rounding', async ({ page })
   const region = page.getByRole('region', { name: 'Exploration plan' });
   await expect(region).toContainText('$300.49');
   await expect(region).not.toContainText('$300.00');
-  await expect(page.getByText(/muse-ember-1\.0 · planning/)).toContainText('simulated $0.000123');
+  await expect(page.getByText(/muse-ember-1\.0 · reading your request/)).toContainText('simulated $0.000123');
 });
