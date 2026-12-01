@@ -25,6 +25,21 @@ test('the gift shelf shows sourced products and never a ranking', async ({ page 
   await expect(shelf).not.toContainText('Best');
 });
 
+test('the home page shows real sourced products before any sign-in, and hands a card over', async ({ page }) => {
+  await page.goto('/');
+  const shelf = page.getByLabel('Gift ideas', { exact: true });
+  await expect(shelf).toBeVisible();
+  await expect(shelf.getByTestId('gift-card')).toHaveCount(5);
+  await expect(shelf).toContainText('Real products. Every fact cites its page.');
+  await expect(shelf).toContainText('Price not verified');
+
+  // A card hands the query to the page that holds the saved answers instead of relinking a retailer.
+  await shelf.getByTestId('gift-card').first().getByRole('button', { name: 'Search saved guides' }).click();
+  await expect(page).toHaveURL(/\/cameras$/);
+  await expect(page.getByLabel('Saved answers')).toContainText('No saved guides match');
+  await expect(page.locator('.saved-search input')).toHaveValue('Sony WH-1000XM5');
+});
+
 test('a gift card acts inside the product, and names the limit it cannot cross', async ({ page }) => {
   await page.goto('/cameras');
   const shelf = page.getByLabel('Gift ideas', { exact: true });

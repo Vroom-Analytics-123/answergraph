@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { GiftShelfView, type GiftShelf } from './ShopperPage.tsx';
 
 const EXAMPLES = [
   'cordless vacuum for pet hair under $300',
@@ -8,6 +9,17 @@ const EXAMPLES = [
 /** The AI-native entry: one intent, then the typed plan and its unverified leads. */
 export function HomePage() {
   const [intent, setIntent] = useState('');
+  const [gifts, setGifts] = useState<GiftShelf | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    // Curated manufacturer facts are a public read with no model call, so the entry page can show
+    // real products with their sources before anyone signs in.
+    void fetch('/api/gifts').then(response => (response.ok ? response.json() : null))
+      .then((shelf: GiftShelf | null) => { if (active && shelf) setGifts(shelf); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   return <main className="home">
     <header>
@@ -37,6 +49,13 @@ export function HomePage() {
         <p className="ai-note">You get a typed plan first, then leads you can inspect with their sources. Plans and leads stay unverified, and a supporting excerpt is judged by the trust policy rather than accepted on its own.</p>
       </div>
     </section>
+
+    {/* Real products, real sources: the visitor sees what the evidence looks like before signing in. */}
+    {gifts && <GiftShelfView
+      shelf={gifts}
+      onSearch={query => window.location.assign(`/cameras?q=${encodeURIComponent(query)}`)}
+      onFlow={nextIntent => window.location.assign(`/cameras?intent=${encodeURIComponent(nextIntent)}`)}
+    />}
 
     <section className="home-next">
       <a className="home-card" href="/cameras">
