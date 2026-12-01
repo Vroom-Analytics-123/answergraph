@@ -24,7 +24,7 @@ export type Research = {
 const EXAMPLES = ['cordless vacuum for pet hair under $300', 'robot vacuum under $400 for pet hair'];
 
 const MESSAGE: Record<string, string> = {
-  synthetic_fixture_unavailable: 'This preview has no recorded fixture for that query, so nothing was planned.',
+  synthetic_fixture_unavailable: 'There is no saved example for that search, so nothing was planned.',
   personal_data_not_storable: 'That query looks like an email address or phone number, and this store keeps no personal data.',
   operator_sign_in_required: 'Planning needs the research token.',
   invalid_arguments: 'That request could not be planned.',
@@ -111,20 +111,21 @@ export function HomePage() {
     <section className="home-hero">
       <div className="ai-hero">
         {/* The chip states the mode actually running, so the entry never promises a live call. */}
-        <p className="ai-eyebrow">AnswerGraph · intent to evidence
-          {mode && <span className="ai-mode" data-mode={mode}>{mode === 'live' ? 'LIVE' : 'SYNTHETIC PREVIEW'}</span>}
+        <p className="ai-eyebrow">AnswerGraph
+          {mode && <span className="ai-mode" data-mode={mode}>{mode === 'live' ? 'Live' : 'Sample data'}</span>}
         </p>
-        <h1>What are you deciding?</h1>
+        <h1>Search for whatever you want.</h1>
+        <p className="ai-lead">We build a guide backed by evidence.</p>
         <form className="intent" onSubmit={event => { event.preventDefault(); void explore(); }}>
-          <label>Describe what you are deciding
+          <label>What do you want to find?
             <textarea value={query} onChange={event => setQuery(event.target.value)} placeholder="A cordless vacuum for pet hair under $300" rows={2} required />
           </label>
           <div className="intent-row">
             {EXAMPLES.map(example => <button type="button" key={example} onClick={() => setQuery(example)}>{example}</button>)}
           </div>
-          <button type="submit" disabled={busy || !query.trim()}>{stage === 'planning' ? 'Ember is reading…' : stage === 'sources' ? 'Exa is checking…' : 'Explore this'}</button>
+          <button type="submit" disabled={busy || !query.trim()}>{stage === 'planning' ? 'Reading your words…' : stage === 'sources' ? 'Checking sources…' : 'Build my guide'}</button>
         </form>
-        <p className="ai-note">Ember turns your words into products and criteria. Exa finds the pages. Every lead stays linked to its source and marked unverified until you read it.</p>
+        <p className="ai-note">We read your words, suggest products worth a look, and link every claim to the page it came from. Nothing counts as checked until you open the source.</p>
       </div>
     </section>
 
@@ -138,10 +139,10 @@ export function HomePage() {
 
     {plan && <section className="live-flow" aria-label="Live evidence flow">
       <ol className="flow-steps">
-        <li data-state={step(1)}><span>1</span>Intent</li><li data-state={step(2)}><span>2</span>Ember plan</li><li data-state={step(3)}><span>3</span>Exa sources</li>
+        <li data-state={step(1)}><span>1</span>Your search</li><li data-state={step(2)}><span>2</span>Products we found</li><li data-state={step(3)}><span>3</span>Sources we found</li>
       </ol>
       <DiscoveryMap plan={plan} research={research} />
-      <p className="micro flow-note">{plan.synthetic ? 'Synthetic plan from a recorded fixture · ' : 'Live · '}{plan.plan.category.label} · {plan.plan.products.length} candidates · {research ? `${research.sources.length} sources` : 'no sources yet'} · nothing here is a verified fact yet.</p>
+      <p className="micro flow-note">{plan.synthetic ? 'Sample data · ' : 'Live · '}{plan.plan.category.label} · {plan.plan.products.length} products · {research ? `${research.sources.length} sources` : 'no sources yet'} · nothing is checked yet.</p>
     </section>}
 
     {gifts && <GiftShelfView

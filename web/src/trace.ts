@@ -51,7 +51,7 @@ export function statusLine(view: TraceView): string {
   if (view.mode === 'live') return `Live mode · ${view.calls.length} traced attempts`;
   const requests = view.test_counter?.requests ?? 0;
   const calls = requests === 1 ? 'request' : 'requests';
-  return `Test mode · ${requests} synthetic ${calls} · no real Ember calls, no spend`;
+  return `Test mode · ${requests} test ${calls} · no real Ember calls, no spend`;
 }
 
 /** Outstanding or uncertain money is always shown, never folded into a total. */
