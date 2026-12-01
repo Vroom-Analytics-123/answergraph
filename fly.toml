@@ -22,8 +22,8 @@ primary_region = "iad"
   # Public visitors may plan, search and generate; the trace stays operator-only.
   ANSWERGRAPH_PUBLIC_WRITES = "1"
   TRACE_DB = "/app/data/trace.db"
-  # Switch to the custom domain after DNS is configured; headerless MCP clients don't need it.
-  PUBLIC_ORIGIN = "https://answergraph-vroomanalytics.fly.dev"
+  # Browser MCP clients send an Origin header, so it must be the public custom domain.
+  PUBLIC_ORIGIN = "https://answergraph.vroomanalytics.com"
 
 # One volume holds guides.db, trace.db and the spend ledger. Never mount it in two Machines.
 [mounts]

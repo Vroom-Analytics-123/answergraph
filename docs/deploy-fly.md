@@ -198,10 +198,10 @@ record, set SSL/TLS to **Full (strict)**, enable **Always Use HTTPS**, and leave
 so MCP clients and `curl` are not challenged. DNS names are case-insensitive: use lowercase
 `answergraph`.
 
-Until DNS is ready, use `https://answergraph-vroomanalytics.fly.dev`. `PUBLIC_ORIGIN` starts at
-that address for browser MCP requests. After custom-domain TLS validates, change it to
-`https://answergraph.vroomanalytics.com` and redeploy (or set that non-secret environment value
-on Fly). Ordinary same-origin REST requests work on either hostname.
+`PUBLIC_ORIGIN` in `fly.toml` is `https://answergraph.vroomanalytics.com`, the domain browser MCP
+clients send in their `Origin` header. The `fly.dev` hostname still serves the app, but a browser
+MCP call from it is refused until `PUBLIC_ORIGIN` names it. Headerless clients such as the `curl`
+below and most MCP SDKs are unaffected.
 
 ## 7. Verify
 
