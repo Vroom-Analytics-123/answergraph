@@ -12,7 +12,7 @@ test('the gift shelf shows sourced products and never a ranking', async ({ page 
   // Photos are real photographs of the exact product, shipped with the app and credited on the card.
   // A product with no freely licensed photo shows none rather than a generated stand-in.
   const images = await cards.locator('img').evaluateAll(nodes => nodes.map(node => node.getAttribute('src') ?? ''));
-  expect(images).toHaveLength(2);
+  expect(images).toHaveLength(4);
   for (const src of images) expect(src).toMatch(/^\/products\/[a-z0-9-]+\.jpg$/);
 
   // Every card links to the page that states its facts, and every link is a real https page.
@@ -25,9 +25,11 @@ test('the gift shelf shows sourced products and never a ranking', async ({ page 
   // Prices that are shown carry the date they were read.
   await expect(shelf).toContainText('Prices were read 2026-12-01');
   // Each photo names its photographer and licence, and links back to the file it came from.
-  await expect(shelf.getByText(/^Photo: .+CC BY-SA 4\.0$/)).toHaveCount(2);
-  // The other three say so in their own frame instead of showing a stand-in.
-  await expect(shelf.getByText('No free photo of this model')).toHaveCount(3);
+  await expect(shelf.getByText(/^Photo: .+CC BY/)).toHaveCount(4);
+  // A no-derivatives photo is shown whole rather than cropped to the frame.
+  await expect(cards.locator('img[style*="contain"]')).toHaveCount(1);
+  // The product with no licensed photo says so in its own frame instead of showing a stand-in.
+  await expect(shelf.getByText('No free photo of this model')).toHaveCount(1);
 
   // The shelf is candidates, not a ranking: no score, coverage or best-pick language.
   await expect(shelf).not.toContainText('%');

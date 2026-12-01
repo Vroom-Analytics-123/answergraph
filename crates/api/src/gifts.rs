@@ -17,6 +17,8 @@ struct Spec {
 struct Photo {
     credit: &'static str,
     page: &'static str,
+    /// How the card frames it: a no-derivatives licence is shown whole rather than cropped.
+    fit: &'static str,
 }
 
 /// A price is recorded only with the page it was read from.
@@ -50,8 +52,12 @@ const GIFTS: [Gift; 5] = [
         id: "sony-wh-1000xm5",
         category: "Headphones",
         name: "Sony WH-1000XM5",
-        // No freely licensed photo of this model was found, so the card shows none.
-        photo: None,
+        // CC BY-ND forbids derivatives, so this one is framed whole and never cropped.
+        photo: Some(Photo {
+            credit: "TheBetterDay · CC BY-ND 2.0",
+            page: "https://www.flickr.com/photos/94977883@N08/52436753209",
+            fit: "contain",
+        }),
         blurb: "Closed, dynamic over-ear with adaptive noise cancelling.",
         // Sony's US page showed no price when checked, so none is recorded.
         price: None,
@@ -109,6 +115,7 @@ const GIFTS: [Gift; 5] = [
         photo: Some(Photo {
             credit: "Simon Waldherr · CC BY-SA 4.0",
             page: "https://commons.wikimedia.org/wiki/File:Apple_AirPods_Max_2.jpg",
+            fit: "cover",
         }),
         blurb: "Over-ear Apple headphones with Active Noise Cancellation and Spatial Audio.",
         // Apple's spec page carries no price; a reseller's figure is not a manufacturer fact.
@@ -138,6 +145,7 @@ const GIFTS: [Gift; 5] = [
         photo: Some(Photo {
             credit: "Weirdwiki64 · CC BY-SA 4.0",
             page: "https://commons.wikimedia.org/wiki/File:Breville_Bambino_with_bottomless_portafilter_and_scale..webp",
+            fit: "cover",
         }),
         blurb: "Compact 54 mm espresso machine with a ThermoJet heater and a manual steam wand.",
         price: Some(Price {
@@ -166,8 +174,11 @@ const GIFTS: [Gift; 5] = [
         id: "breville-barista-express",
         category: "Espresso machines",
         name: "Breville Barista Express",
-        // No freely licensed photo of this model was found.
-        photo: None,
+        photo: Some(Photo {
+            credit: "coffee-rank · CC BY 2.0",
+            page: "https://www.flickr.com/photos/189612330@N06/50698316717",
+            fit: "cover",
+        }),
         blurb: "Grinds, doses and extracts in one body, with a manual steam wand.",
         price: Some(Price {
             cents: 49_995,
@@ -223,6 +234,7 @@ pub fn payload() -> Value {
                 "src": format!("/products/{}.jpg", gift.id),
                 "credit": photo.credit,
                 "page": photo.page,
+                "fit": photo.fit,
             })),
             "name": gift.name,
             "blurb": gift.blurb,
