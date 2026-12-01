@@ -17,6 +17,11 @@
  */
 import { setTimeout as wait } from 'node:timers/promises';
 
+// Same .env the dev server reads, so one file configures both halves of a live run.
+if (typeof process.loadEnvFile === 'function') {
+  try { process.loadEnvFile('.env'); } catch { /* no .env: the shell supplies the variables */ }
+}
+
 export type Client = { post: (path: string, body: unknown) => Promise<Response>; get: (path: string) => Promise<Response> };
 
 /** Real intents, not fixture keys: each one is planned, sourced and saved on its own. */
