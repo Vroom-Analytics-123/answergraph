@@ -1,0 +1,158 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="700" viewBox="0 0 1200 700" role="img" aria-labelledby="title desc">
+  <title id="title">AnswerGraph runtime</title>
+  <desc id="desc">One Rust process serves the shopper UI and MCP. Ember plans and proposes; deterministic Rust validates, ranks and stores. Reads and re-ranking make no model calls.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#94a3b8"/>
+    </marker>
+    <style>
+      .bg { fill: #fbfbfa; }
+      .title { font: 700 25px ui-sans-serif, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #0f172a; }
+      .subtitle { font: 400 14px ui-sans-serif, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #64748b; }
+      .lane { font: 600 11.5px ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .14em; fill: #64748b; }
+      .box { fill: #ffffff; stroke: #e2e8f0; stroke-width: 1.5; }
+      .box-model { fill: #fffbeb; stroke: #f59e0b; stroke-width: 1.5; }
+      .box-det { fill: #f0fdfa; stroke: #14b8a6; stroke-width: 1.5; }
+      .box-ext { fill: #f8fafc; stroke: #cbd5e1; stroke-width: 1.5; }
+      .box-store { fill: #f8fafc; stroke: #94a3b8; stroke-width: 1.5; }
+      .panel { fill: #f1f5f9; stroke: #e2e8f0; stroke-width: 1.5; }
+      .kicker { font: 600 9.5px ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .1em; }
+      .k-model { fill: #b45309; }
+      .k-det { fill: #0f766e; }
+      .k-plain { fill: #64748b; }
+      .label { font: 600 14.5px ui-sans-serif, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #0f172a; }
+      .note { font: 400 12px ui-sans-serif, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #475569; }
+      .micro { font: 400 11.5px ui-monospace, "SF Mono", Menlo, monospace; fill: #64748b; }
+      .wire { stroke: #94a3b8; stroke-width: 1.5; fill: none; }
+      .wire-dash { stroke: #cbd5e1; stroke-width: 1.5; fill: none; stroke-dasharray: 4 4; }
+    </style>
+  </defs>
+
+  <rect class="bg" width="1200" height="700"/>
+
+  <text class="title" x="40" y="46">How AnswerGraph answers</text>
+  <text class="subtitle" x="40" y="70">One Rust process · one model · deterministic gates between the model and anything published</text>
+
+  <!-- Entry row -->
+  <g>
+    <rect class="box" x="40" y="98" width="300" height="58" rx="10"/>
+    <text class="label" x="58" y="122">Shopper UI · React</text>
+    <text class="micro" x="58" y="142">home · camera guides · explore · trace</text>
+
+    <rect class="box" x="40" y="168" width="300" height="58" rx="10"/>
+    <text class="label" x="58" y="192">MCP clients · Claude, ChatGPT…</text>
+    <text class="micro" x="58" y="212">same tools over stateless HTTP</text>
+
+    <rect class="box" x="392" y="120" width="236" height="84" rx="10"/>
+    <text class="label" x="410" y="148">Axum API</text>
+    <text class="micro" x="410" y="168">HTTP + MCP dispatcher</text>
+    <text class="micro" x="410" y="186">public writes or operator auth</text>
+
+    <rect class="panel" x="690" y="98" width="470" height="106" rx="10"/>
+    <text class="kicker k-plain" x="708" y="120">TRUST BOUNDARY</text>
+    <text class="note" x="708" y="144">Model output is a proposal, never a fact.</text>
+    <text class="note" x="708" y="166">Only the excerpt gate accepts a value.</text>
+    <text class="note" x="708" y="188">A read-only snapshot refuses every write.</text>
+  </g>
+  <path class="wire" d="M 340 127 H 384" marker-end="url(#arrow)"/>
+  <path class="wire" d="M 340 197 H 366 V 178 H 384" marker-end="url(#arrow)"/>
+  <path class="wire" d="M 510 204 V 238 H 24 V 322 H 34" marker-end="url(#arrow)"/>
+
+  <!-- Camera lane -->
+  <text class="lane" x="40" y="264">CAMERA GUIDE · SUPPORTED TODAY</text>
+  <g>
+    <rect class="box" x="40" y="276" width="196" height="92" rx="10"/>
+    <text class="kicker k-plain" x="56" y="298">STEP 1</text>
+    <text class="label" x="56" y="320">Fixed source set</text>
+    <text class="note" x="56" y="340">3 reviewed Wikipedia</text>
+    <text class="note" x="56" y="356">articles, allowlisted</text>
+
+    <rect class="box-model" x="262" y="276" width="196" height="92" rx="10"/>
+    <text class="kicker k-model" x="278" y="298">MUSE-EMBER-1.0</text>
+    <text class="label" x="278" y="320">Propose facts</text>
+    <text class="note" x="278" y="340">numbers, units and</text>
+    <text class="note" x="278" y="356">the quote behind them</text>
+
+    <rect class="box-det" x="484" y="276" width="196" height="92" rx="10"/>
+    <text class="kicker k-det" x="500" y="298">DETERMINISTIC RUST</text>
+    <text class="label" x="500" y="320">Excerpt gate</text>
+    <text class="note" x="500" y="340">quote · subject · unit ·</text>
+    <text class="note" x="500" y="356">scope must all match</text>
+
+    <rect class="box-det" x="706" y="276" width="196" height="92" rx="10"/>
+    <text class="kicker k-det" x="722" y="298">DETERMINISTIC RUST</text>
+    <text class="label" x="722" y="320">Ranking + coverage</text>
+    <text class="note" x="722" y="340">fixed weights; missing</text>
+    <text class="note" x="722" y="356">data stays unknown</text>
+
+    <rect class="box" x="928" y="276" width="232" height="92" rx="10"/>
+    <text class="kicker k-plain" x="944" y="298">OUTPUT</text>
+    <text class="label" x="944" y="320">Saved guide v1</text>
+    <text class="note" x="944" y="340">immutable /g/id/v/1 · sources,</text>
+    <text class="note" x="944" y="356">hashes, gaps and dates</text>
+  </g>
+  <path class="wire" d="M 236 322 H 254" marker-end="url(#arrow)"/>
+  <path class="wire" d="M 458 322 H 476" marker-end="url(#arrow)"/>
+  <path class="wire" d="M 680 322 H 698" marker-end="url(#arrow)"/>
+  <path class="wire" d="M 902 322 H 920" marker-end="url(#arrow)"/>
+
+  <!-- Exploration lane -->
+  <text class="lane" x="40" y="424">PRODUCT EXPLORATION · LEADS ONLY, NEVER GUIDE FACTS</text>
+  <g>
+    <rect class="box-model" x="40" y="436" width="226" height="86" rx="10"/>
+    <text class="kicker k-model" x="56" y="458">MUSE-EMBER-1.0</text>
+    <text class="label" x="56" y="480">Plan the search</text>
+    <text class="note" x="56" y="500">category, products, criteria,</text>
+    <text class="note" x="56" y="514">queries — all unverified</text>
+
+    <rect class="box-ext" x="292" y="436" width="226" height="86" rx="10"/>
+    <text class="kicker k-plain" x="308" y="458">EXA · FREE KEYLESS</text>
+    <text class="label" x="308" y="480">Bounded web search</text>
+    <text class="note" x="308" y="500">≤ 2 searches · ≤ 5 leads</text>
+    <text class="note" x="308" y="514">result URLs never fetched</text>
+
+    <rect class="box" x="544" y="436" width="226" height="86" rx="10"/>
+    <text class="kicker k-plain" x="560" y="458">OUTPUT</text>
+    <text class="label" x="560" y="480">Unverified leads</text>
+    <text class="note" x="560" y="500">title, URL, excerpt, receipt</text>
+    <text class="note" x="560" y="514">time · no price or stock</text>
+
+    <rect class="box-ext" x="796" y="436" width="200" height="86" rx="10"/>
+    <text class="kicker k-plain" x="812" y="458">REOPEN</text>
+    <text class="label" x="812" y="480">Replay, not re-search</text>
+    <text class="note" x="812" y="500">stored plan and leads</text>
+    <text class="note" x="812" y="514">replay with 0 searches</text>
+  </g>
+  <path class="wire" d="M 266 479 H 284" marker-end="url(#arrow)"/>
+  <path class="wire" d="M 518 479 H 536" marker-end="url(#arrow)"/>
+  <path class="wire-dash" d="M 770 479 H 788" marker-end="url(#arrow)"/>
+  <text class="note" x="40" y="542">Optional local offers need consent and a coarse place.</text>
+
+  <!-- Storage band -->
+  <text class="lane" x="40" y="566">STATE · LOCAL SQLITE · APPEND-ONLY</text>
+  <g>
+    <rect class="box-store" x="40" y="578" width="352" height="66" rx="10"/>
+    <text class="label" x="58" y="602">Event store</text>
+    <text class="micro" x="58" y="622">guides, plans, leads · revisions · idempotency</text>
+
+    <rect class="box-store" x="408" y="578" width="352" height="66" rx="10"/>
+    <text class="label" x="426" y="602">Trace ledger</text>
+    <text class="micro" x="426" y="622">reserve → call → record cost, before use</text>
+
+    <rect class="box-det" x="776" y="578" width="384" height="66" rx="10"/>
+    <text class="label" x="794" y="602">Reads and re-ranking</text>
+    <text class="micro" x="794" y="622">0 model calls · $0 spend · version unchanged</text>
+  </g>
+  <path class="wire-dash" d="M 1044 368 V 554 H 24 V 611 H 34" marker-end="url(#arrow)"/>
+
+  <!-- Legend -->
+  <g transform="translate(40, 672)">
+    <circle cx="5" cy="5" r="5" fill="#f59e0b"/>
+    <text class="note" x="18" y="9">Model call</text>
+    <circle cx="118" cy="5" r="5" fill="#14b8a6"/>
+    <text class="note" x="131" y="9">Deterministic Rust</text>
+    <circle cx="268" cy="5" r="5" fill="#cbd5e1"/>
+    <text class="note" x="281" y="9">External service</text>
+    <text class="note" x="430" y="9">No fallback model, no second provider, no embeddings service.</text>
+  </g>
+</svg>
