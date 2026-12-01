@@ -134,7 +134,7 @@ impl SearchTransport for HttpSearchTransport {
             .build()
             .map_err(|error| SearchError::Transport(error.to_string()))?;
         let response = client
-            .post(ENDPOINT)
+            .post(loopback_endpoint())
             .header(reqwest::header::CONTENT_TYPE, "application/json")
             .header(
                 reqwest::header::ACCEPT,
@@ -178,6 +178,27 @@ impl SearchTransport for HttpSearchTransport {
             content_type,
             body,
         })
+    }
+}
+
+/// A stub on this machine may stand in for the fixed endpoint; anything else is ignored, so a
+/// search can never be redirected off-host. Production leaves the variable unset.
+fn loopback_endpoint() -> String {
+    let Ok(raw) = std::env::var("EXA_ENDPOINT") else {
+        return ENDPOINT.to_owned();
+    };
+    let raw = raw.trim();
+    let Some(rest) = raw.strip_prefix("http://") else {
+        return ENDPOINT.to_owned();
+    };
+    let authority = rest.split(['/', '?']).next().unwrap_or_default();
+    let host = authority
+        .rsplit_once(':')
+        .map(|(host, _)| host)
+        .unwrap_or(authority);
+    match host {
+        "127.0.0.1" | "localhost" | "[::1]" => raw.to_owned(),
+        _ => ENDPOINT.to_owned(),
     }
 }
 
