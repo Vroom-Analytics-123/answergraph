@@ -1,5 +1,10 @@
 import { spawn, spawnSync } from 'node:child_process';
 
+// The API reads credentials from its environment, so the root .env is loaded here, once, for every child.
+if (typeof process.loadEnvFile === 'function') {
+  try { process.loadEnvFile('.env'); } catch { /* no .env is the normal case: the shell supplies the variables */ }
+}
+
 const build = spawnSync(process.execPath, ['node_modules/vite/bin/vite.js', 'build', 'web'], { stdio: 'inherit' });
 if (build.status !== 0) process.exit(build.status ?? 1);
 const children = [
