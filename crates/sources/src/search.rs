@@ -140,6 +140,19 @@ impl SearchTransport for HttpSearchTransport {
                 reqwest::header::ACCEPT,
                 "application/json, text/event-stream",
             )
+            .headers(match exa_key(std::env::var("EXA_API_KEY").ok()) {
+                Some(key) => {
+                    let mut headers = reqwest::header::HeaderMap::new();
+                    headers.insert(
+                        "x-api-key",
+                        reqwest::header::HeaderValue::from_str(&key).map_err(|_| {
+                            SearchError::Transport("invalid EXA_API_KEY".to_owned())
+                        })?,
+                    );
+                    headers
+                }
+                None => reqwest::header::HeaderMap::new(),
+            })
             .body(request.body)
             .send()
             .await
@@ -200,6 +213,12 @@ fn loopback_endpoint() -> String {
         "127.0.0.1" | "localhost" | "[::1]" => raw.to_owned(),
         _ => ENDPOINT.to_owned(),
     }
+}
+
+/// A trimmed, non-empty Exa API key. Absent or blank means keyless, which stays rate-limited.
+fn exa_key(raw: Option<String>) -> Option<String> {
+    raw.map(|key| key.trim().to_owned())
+        .filter(|key| !key.is_empty())
 }
 
 pub struct SearchClient<T = HttpSearchTransport> {
@@ -505,4 +524,20 @@ fn now_rfc3339() -> String {
         .map(|elapsed| elapsed.as_millis() as i64)
         .unwrap_or(0);
     text::rfc3339(ms)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::exa_key;
+
+    #[test]
+    fn a_blank_key_stays_keyless_and_a_real_key_is_trimmed() {
+        assert_eq!(exa_key(None), None);
+        assert_eq!(exa_key(Some(String::new())), None);
+        assert_eq!(exa_key(Some("   ".to_owned())), None);
+        assert_eq!(
+            exa_key(Some("  exa-test-key  ".to_owned())),
+            Some("exa-test-key".to_owned())
+        );
+    }
 }

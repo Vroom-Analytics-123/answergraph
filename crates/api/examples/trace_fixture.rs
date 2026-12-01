@@ -37,6 +37,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         mode: Mode::Fake,
         ledger: Arc::new(Ledger::open(&database)?),
         operator_token: Some("e2e-fixture-operator-token".into()),
+        caps: answergraph_providers::spend_guard::Caps::published(),
+        public_writes: false,
         trace_dir: root.path().into(),
         // Keep the curated shopper snapshot current in deterministic offline browser tests.
         clock: Arc::new(|| 1_795_995_600),

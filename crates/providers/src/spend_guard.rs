@@ -16,10 +16,13 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-/// The whole hackathon allowance across every bucket, including experiments.
+/// The default whole hackathon allowance across every bucket, including experiments.
 pub const TOTAL_CAP: &str = "10.00";
-/// The guide-building envelope inside the total cap.
+/// The default guide-building envelope inside the total cap.
 pub const GUIDE_CAP: &str = "7.00";
+/// The largest total the hosted app may publish. The default stays `$10`; a hosted deployment
+/// must opt in explicitly and can raise it to this bound.
+pub const HOSTED_TOTAL_CAP_MAX: &str = "25.00";
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS reservations (
@@ -101,16 +104,29 @@ impl Caps {
         })
     }
 
-    /// The published caps. Reserved from the defaults whatever the credential provides it.
+    /// The default published caps: `$10` total and the `$7` guide envelope inside it.
     pub fn published() -> Self {
         Self::new(TOTAL_CAP, GUIDE_CAP).expect("published caps parse")
     }
 
-    /// A request's own tighter ceiling: the published caps or the request's, whichever is lower.
-    /// A request can never widen `$10` or `$7`, it can only spend less than them.
+    /// An explicit hosted allowance. The total must stay at or below [`HOSTED_TOTAL_CAP_MAX`]
+    /// and the guide envelope must fit inside the total, so the advertised total is reachable.
+    pub fn hosted(total: &str, guide: &str) -> Option<Self> {
+        let caps = Self::new(total, guide)?;
+        let max = Micros::parse(HOSTED_TOTAL_CAP_MAX)?;
+        (caps.total <= max && caps.guide <= caps.total).then_some(caps)
+    }
+
+    /// A request's own tighter ceiling inside the published caps: whichever is lower. A request
+    /// can never widen the published total or its guide envelope, it can only spend less.
     pub fn tighten(total: &str, guide: &str) -> Option<Self> {
+        Self::tighten_within(&Self::published(), total, guide)
+    }
+
+    /// The same tightening against an explicit published allowance, so a hosted process validates
+    /// its request ceiling against its own published caps instead of the `$10` default.
+    pub fn tighten_within(published: &Caps, total: &str, guide: &str) -> Option<Self> {
         let requested = Self::new(total, guide)?;
-        let published = Self::published();
         Some(Self {
             total: requested.total.min(published.total),
             guide: requested.guide.min(published.guide),
@@ -191,12 +207,13 @@ impl<'a> ReservationRequest<'a> {
                 limit: Pricing::MAX_INPUT_TOKENS,
             });
         }
-        // A caller's cap may only tighten the published ceilings, never widen them.
-        let published = Caps::published();
-        if caps.total() > published.total() || caps.guide() > published.guide() {
+        // A caller's cap may only tighten the absolute allowance, never widen it. The default
+        // published cap is `$10`; a hosted process may publish up to `HOSTED_TOTAL_CAP_MAX`.
+        let absolute = Micros::parse(HOSTED_TOTAL_CAP_MAX).expect("hosted max parses");
+        if caps.total() > absolute || caps.guide() > absolute {
             return Err(Refusal::Cap {
                 bucket: bucket.to_owned(),
-                cap: published.total(),
+                cap: absolute,
                 committed: Micros::ZERO,
                 worst_case: pricing.worst_case(input_bound, max_output_tokens),
             });

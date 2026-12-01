@@ -24,6 +24,8 @@ fn app_with_web() -> (axum::Router, tempfile::TempDir) {
         mode: trace::Mode::Fake,
         ledger,
         operator_token: None,
+        caps: answergraph_providers::spend_guard::Caps::published(),
+        public_writes: false,
         trace_dir: root.path().into(),
         clock: Arc::new(|| 1_795_995_600),
     });

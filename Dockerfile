@@ -19,12 +19,17 @@ RUN cargo build --release --locked -p answergraph-api --bin answergraph-api
 
 FROM debian:bookworm-slim
 WORKDIR /app
-RUN useradd --uid 10001 --create-home answergraph && mkdir /app/data && chown answergraph /app/data
+RUN useradd --uid 10001 --create-home answergraph \
+  && mkdir -p /app/data /app/seed \
+  && chown answergraph /app/data
 COPY --from=api /build/target/release/answergraph-api /app/answergraph-api
 COPY --from=web /build/web/dist /app/web/dist
-COPY --chown=answergraph:answergraph deploy/cloudflare/snapshot/guides.db /app/data/guides.db
+# The seed lives outside the volume mount so a mounted /app/data cannot hide it.
+COPY --chown=answergraph:answergraph deploy/cloudflare/snapshot/guides.db /app/seed/guides.db
 COPY --from=web /build/web/dist/third-party-notices.txt /app/THIRD_PARTY_NOTICES.md
+COPY deploy/fly/entrypoint.sh /usr/local/bin/entrypoint.sh
+RUN chmod 755 /usr/local/bin/entrypoint.sh
 ENV BIND_ADDRESS=0.0.0.0 PORT=3000 ANSWERGRAPH_PRODUCTION=1 EMBER_MODE=live ALLOW_LIVE_EMBER=0 TRACE_DB=/app/data/trace.db
-USER answergraph
 EXPOSE 3000
-CMD ["/app/answergraph-api"]
+# The entrypoint fixes volume ownership, seeds guides.db once, then drops to uid 10001.
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]

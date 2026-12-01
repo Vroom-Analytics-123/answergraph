@@ -44,6 +44,11 @@ pub struct Config {
     pub ledger: Arc<answergraph_providers::spend_guard::Ledger>,
     /// The operator credential. `None` denies every operator route.
     pub operator_token: Option<String>,
+    /// The published allowance this process enforces: `$10` by default, or an explicit hosted cap.
+    pub caps: answergraph_providers::spend_guard::Caps,
+    /// Public visitors may plan, search and build without the operator credential. The trace and
+    /// its export stay operator-only.
+    pub public_writes: bool,
     /// Where the sanitized export is written.
     pub trace_dir: PathBuf,
     /// The clock the session and token cache use, in UNIX seconds.
@@ -61,6 +66,8 @@ pub fn app(config: Config) -> Router {
         mode: config.mode,
         ledger: config.ledger,
         token: config.operator_token,
+        caps: config.caps,
+        public_writes: config.public_writes,
         trace_dir: config.trace_dir,
         clock: config.clock,
         sessions: Mutex::new(HashMap::new()),
@@ -146,6 +153,8 @@ pub fn app_from_env() -> Result<Router, String> {
         operator_token: std::env::var("OPERATOR_TOKEN")
             .ok()
             .filter(|token| !token.is_empty()),
+        caps: hosted_caps()?,
+        public_writes: std::env::var("ANSWERGRAPH_PUBLIC_WRITES").as_deref() == Ok("1"),
         trace_dir,
         clock: Arc::new(|| {
             std::time::SystemTime::now()
@@ -160,11 +169,37 @@ pub fn app_from_env() -> Result<Router, String> {
     })
 }
 
+/// The published allowance for this process. Absent configuration keeps the `$10`/`$7` default;
+/// an explicit hosted total may raise it to `HOSTED_TOTAL_CAP_MAX`, with a guide envelope that
+/// fits inside it so the advertised total is actually reachable.
+fn hosted_caps() -> Result<answergraph_providers::spend_guard::Caps, String> {
+    use answergraph_providers::spend_guard::{Caps, HOSTED_TOTAL_CAP_MAX};
+    let Ok(total) = std::env::var("ANSWERGRAPH_HOSTED_BUDGET_USD") else {
+        return Ok(Caps::published());
+    };
+    let total = total.trim();
+    if total.is_empty() {
+        return Ok(Caps::published());
+    }
+    let guide = std::env::var("ANSWERGRAPH_HOSTED_GUIDE_USD")
+        .ok()
+        .filter(|guide| !guide.trim().is_empty())
+        .unwrap_or_else(|| total.to_owned());
+    Caps::hosted(total, guide.trim()).ok_or_else(|| {
+        format!(
+            "ANSWERGRAPH_HOSTED_BUDGET_USD must be between 0 and {HOSTED_TOTAL_CAP_MAX}, \
+             and ANSWERGRAPH_HOSTED_GUIDE_USD must not exceed the total"
+        )
+    })
+}
+
 struct Operator {
     web: PathBuf,
     mode: trace::Mode,
     ledger: Arc<answergraph_providers::spend_guard::Ledger>,
     token: Option<String>,
+    caps: answergraph_providers::spend_guard::Caps,
+    public_writes: bool,
     trace_dir: PathBuf,
     clock: Arc<dyn Fn() -> u64 + Send + Sync>,
     /// Session id -> expiry.
@@ -245,9 +280,11 @@ async fn research_status(State(state): State<Arc<Operator>>, request: Request) -
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.strip_prefix("Bearer "));
     Json(json!({"authorized":state.authorized(&request,bearer),
-        "writes_available":state.token.is_some(),
+        "writes_available":state.token.is_some() || state.public_writes,
+        "public_writes":state.public_writes,
         "mode":if state.mode.is_fake() {"synthetic"} else {"live"},
         "model":answergraph_providers::ember_client::MODEL,
+        "caps":{"total":state.caps.total().to_string(),"guide":state.caps.guide().to_string()},
         "mcp_path":"/mcp"}))
 }
 
@@ -266,6 +303,12 @@ struct SignIn {
 impl Operator {
     fn now(&self) -> u64 {
         (self.clock)()
+    }
+
+    /// Whether this caller may use the research surface. The hosted app can open it to public
+    /// visitors without handing out the operator credential; the trace never uses this.
+    fn writes_allowed(&self, authorized: bool) -> bool {
+        authorized || self.public_writes
     }
 
     /// A bearer token matches only an exactly equal credential; a page session matches a live
@@ -417,7 +460,7 @@ async fn sign_in(
 }
 
 async fn operator_trace(State(operator): State<Arc<Operator>>) -> Json<Value> {
-    let mut view = trace::summary(&operator.ledger, operator.mode);
+    let mut view = trace::summary(&operator.ledger, operator.mode, &operator.caps);
     if operator.mode.is_fake()
         && let Value::Object(map) = &mut view
     {
