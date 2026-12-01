@@ -182,3 +182,100 @@ fn concurrent_operators_of_one_ledger_use_disjoint_shares_and_remaining_budget()
         "durable across handles"
     );
 }
+
+/// A hosted process may publish up to $25, but the default stays $10/$7 and nothing can widen
+/// past the absolute maximum.
+#[test]
+fn hosted_caps_reach_the_full_advertised_total_and_never_exceed_it() {
+    let hosted = Caps::hosted("25.00", "25.00").expect("the hosted maximum parses");
+    assert_eq!(hosted.total().to_string(), "25.000000");
+    assert_eq!(hosted.guide().to_string(), "25.000000");
+    assert!(
+        Caps::hosted("25.000001", "25.00").is_none(),
+        "above the max"
+    );
+    assert!(
+        Caps::hosted("25.00", "25.000001").is_none(),
+        "guide above the max"
+    );
+    assert!(
+        Caps::hosted("20.00", "25.00").is_none(),
+        "a guide envelope above the total would make the advertised total unreachable"
+    );
+
+    // The default request cap still clamps to $10 and the $7 guide envelope.
+    let tightened = Caps::tighten("100.00", "100.00").unwrap();
+    assert_eq!(tightened.total().to_string(), "10.000000");
+    assert_eq!(tightened.guide().to_string(), "7.000000");
+    // A hosted process tightens against its own published caps instead.
+    let hosted_tightened = Caps::tighten_within(&hosted, "100.00", "100.00").unwrap();
+    assert_eq!(hosted_tightened.total().to_string(), "25.000000");
+    assert_eq!(hosted_tightened.guide().to_string(), "25.000000");
+}
+
+/// The advertised hosted total must be reachable in the bucket the app actually uses. A guide
+/// reservation above the old $7 envelope fits under the hosted $25 and is refused under $10/$7.
+#[test]
+fn the_guide_bucket_can_use_the_hosted_total_instead_of_the_old_seven_dollar_sublimit() {
+    let dir = tempfile::tempdir().unwrap();
+    let ledger = Ledger::open(dir.path().join("trace.db")).unwrap();
+    // 16M output tokens at $0.50/M = $8.00, above $7 and below $25.
+    assert!(matches!(
+        ledger.reserve("planning", "guide", 0, 16_000_000, &pricing(), &caps()),
+        Err(Refusal::Cap { .. })
+    ));
+    let hosted = Caps::hosted("25.00", "25.00").unwrap();
+    let reservation = ledger
+        .reserve("planning", "guide", 0, 16_000_000, &pricing(), &hosted)
+        .expect("the hosted total is reachable in the guide bucket");
+    assert_eq!(reservation.worst_case.to_string(), "8.000000");
+}
+
+/// Concurrent reservations under the hosted $25 serialise on the ledger, and a restart keeps
+/// both the settled reservations and the reduced remaining budget.
+#[test]
+fn hosted_reservations_serialise_concurrently_and_survive_a_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("trace.db");
+    let ledger = Arc::new(Ledger::open(&path).unwrap());
+    let hosted = Caps::hosted("25.00", "25.00").unwrap();
+    // Each worst case is 8M output tokens at $0.50/M = $4.00; six fit under $25, two do not.
+    let workers: Vec<_> = (0..8)
+        .map(|_| {
+            let ledger = Arc::clone(&ledger);
+            let caps = hosted.clone();
+            std::thread::spawn(move || {
+                ledger.reserve("planning", "guide", 0, 8_000_000, &pricing(), &caps)
+            })
+        })
+        .collect();
+    let outcomes: Vec<_> = workers
+        .into_iter()
+        .map(|worker| worker.join().unwrap())
+        .collect();
+    assert_eq!(
+        outcomes.iter().filter(|outcome| outcome.is_ok()).count(),
+        6,
+        "the hosted total admits exactly six concurrent $4 worst cases"
+    );
+    assert_eq!(ledger.totals().reserved().to_string(), "24.000000");
+
+    let reopened = Ledger::open(&path).unwrap();
+    assert_eq!(
+        reopened.totals().reserved().to_string(),
+        "24.000000",
+        "a restart keeps outstanding reservations"
+    );
+    assert!(
+        matches!(
+            reopened.reserve("planning", "guide", 0, 4_000_000, &pricing(), &hosted),
+            Err(Refusal::Cap { .. })
+        ),
+        "only $1 remains, so a $2 worst case is refused after the restart"
+    );
+    assert_eq!(
+        reopened.totals().reserved().to_string(),
+        "24.000000",
+        "a refusal reserves nothing"
+    );
+}

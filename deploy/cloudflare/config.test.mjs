@@ -26,7 +26,13 @@ test('image includes only explicit snapshot, no operational ledger or credential
   assert.equal(ignore[0], '**');
   assert(ignore.includes('!deploy/cloudflare/snapshot/guides.db'));
   assert(!ignore.some(line => line.startsWith('!data')));
-  assert.match(docker, /COPY --chown=answergraph:answergraph deploy\/cloudflare\/snapshot\/guides.db \/app\/data\/guides.db/);
+  assert.match(docker, /COPY --chown=answergraph:answergraph deploy\/cloudflare\/snapshot\/guides.db \/app\/seed\/guides.db/);
+  assert(ignore.includes('!deploy/fly/entrypoint.sh'), 'volume initialization must enter the image');
+  assert.match(docker, /ENTRYPOINT \["\/usr\/local\/bin\/entrypoint.sh"\]/);
+  const entrypoint = read('../fly/entrypoint.sh');
+  assert.match(entrypoint, /if \[ ! -f "\$data\/guides.db" \]/, 'an existing volume must not be reseeded');
+  assert.match(entrypoint, /cp \/app\/seed\/guides.db "\$data\/guides.db"/);
+  assert.match(entrypoint, /exec setpriv --reuid=10001 --regid=10001 --init-groups/);
   // Without the automatic JSX runtime the built SPA throws "React is not defined" at load.
   assert(ignore.includes('!tsconfig.json'), 'the web stage reads tsconfig.json from the build context');
   assert.match(docker, /^COPY tsconfig\.json tsconfig\.json$/m);

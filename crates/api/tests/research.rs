@@ -15,6 +15,8 @@ fn application(root: &std::path::Path) -> Router {
         mode: Mode::Fake,
         ledger: Arc::new(Ledger::open(root.join("trace.db")).unwrap()),
         operator_token: Some("test-operator".into()),
+        caps: answergraph_providers::spend_guard::Caps::published(),
+        public_writes: false,
         trace_dir: root.into(),
         clock: Arc::new(|| 1_795_995_600),
     })
@@ -56,6 +58,8 @@ async fn public_snapshot_disables_writes_without_disabling_guide_reads() {
         mode: Mode::Production,
         ledger: Arc::new(Ledger::open(root.path().join("trace.db")).unwrap()),
         operator_token: None,
+        caps: answergraph_providers::spend_guard::Caps::published(),
+        public_writes: false,
         trace_dir: root.path().into(),
         clock: Arc::new(|| 1_795_995_600),
     });
