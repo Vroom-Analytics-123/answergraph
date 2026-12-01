@@ -17,7 +17,7 @@ use std::sync::{Arc, Mutex};
 use tower::ServiceExt;
 
 /// Both cases point the process-wide endpoint variables at their own stub, so they take turns.
-static ENV_LOCK: Mutex<()> = Mutex::new(());
+static ENV_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 const OPERATOR: &str = "stub-operator-token";
 const API_KEY: &str = "stub-key-123";
@@ -39,8 +39,15 @@ fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
         .position(|window| window == needle)
 }
 
+/// One request as it arrived over the wire.
+struct Wire {
+    path: String,
+    headers: Vec<(String, String)>,
+    body: String,
+}
+
 /// Reads one HTTP/1.1 request: request line, lower-cased headers and the declared body.
-fn read_http(stream: &mut TcpStream) -> Option<(String, Vec<(String, String)>, String)> {
+fn read_http(stream: &mut TcpStream) -> Option<Wire> {
     let mut buffer = Vec::new();
     let mut chunk = [0_u8; 8192];
     loop {
@@ -74,7 +81,11 @@ fn read_http(stream: &mut TcpStream) -> Option<(String, Vec<(String, String)>, S
             }
             body.extend_from_slice(&chunk[..read]);
         }
-        return Some((path, headers, String::from_utf8_lossy(&body).to_string()));
+        return Some(Wire {
+            path,
+            headers,
+            body: String::from_utf8_lossy(&body).to_string(),
+        });
     }
 }
 
@@ -147,7 +158,12 @@ fn stub_server(fail_searches: bool) -> (String, Arc<Mutex<Vec<Seen>>>) {
     std::thread::spawn(move || {
         for stream in listener.incoming() {
             let Ok(mut stream) = stream else { continue };
-            let Some((path, headers, body)) = read_http(&mut stream) else {
+            let Some(Wire {
+                path,
+                headers,
+                body,
+            }) = read_http(&mut stream)
+            else {
                 continue;
             };
             record.lock().unwrap().push(Seen {
@@ -160,7 +176,10 @@ fn stub_server(fail_searches: bool) -> (String, Arc<Mutex<Vec<Seen>>>) {
             });
             let (status, payload) = if path.starts_with("/v1/responses") {
                 if body.contains("boom") {
-                    (500, json!({"error": {"message": "stub failure"}}).to_string())
+                    (
+                        500,
+                        json!({"error": {"message": "stub failure"}}).to_string(),
+                    )
                 } else {
                     (200, ember_body())
                 }
@@ -182,7 +201,11 @@ fn stub_server(fail_searches: bool) -> (String, Arc<Mutex<Vec<Seen>>>) {
 fn live_app(root: &tempfile::TempDir) -> axum::Router {
     let web = root.path().join("web");
     std::fs::create_dir_all(&web).unwrap();
-    std::fs::write(web.join("index.html"), "<!doctype html><title>fixture</title>").unwrap();
+    std::fs::write(
+        web.join("index.html"),
+        "<!doctype html><title>fixture</title>",
+    )
+    .unwrap();
     app(Config {
         web,
         // Production is the live mode: `is_fake()` is false, so the provider path is the socket one.
@@ -211,7 +234,7 @@ fn post(path: &str, cookie: Option<&str>, body: &str) -> Request<Body> {
 
 #[tokio::test]
 async fn a_live_app_sends_the_ember_plan_and_exa_searches_and_returns_their_answer() {
-    let _guard = ENV_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let _guard = ENV_LOCK.lock().await;
     let (origin, seen) = stub_server(false);
     // The live gates, and the loopback stand-ins for both provider endpoints.
     unsafe {
@@ -229,12 +252,19 @@ async fn a_live_app_sends_the_ember_plan_and_exa_searches_and_returns_their_answ
     // The status the chip renders from must say live, not synthetic.
     let status = router
         .clone()
-        .oneshot(Request::get("/api/research/status").body(Body::empty()).unwrap())
+        .oneshot(
+            Request::get("/api/research/status")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
     assert_eq!(status.status(), StatusCode::OK);
     let status = body_json(status).await;
-    assert_eq!(status["mode"], "live", "the chip reads live only from this field");
+    assert_eq!(
+        status["mode"], "live",
+        "the chip reads live only from this field"
+    );
     assert_eq!(status["authorized"], false);
 
     let signed = router
@@ -277,7 +307,10 @@ async fn a_live_app_sends_the_ember_plan_and_exa_searches_and_returns_their_answ
     assert_eq!(plan["plan"]["criteria"][1]["kind"], "price_max");
     assert_eq!(plan["plan"]["criteria"][2]["value"]["number"], 30.0);
     assert_eq!(plan["plan"]["criteria"][2]["value"]["unit"], "cm");
-    assert_eq!(plan["plan"]["unknowns"][0], "No stub price or stock was verified.");
+    assert_eq!(
+        plan["plan"]["unknowns"][0],
+        "No stub price or stock was verified."
+    );
     // Every candidate and criterion is still flagged unverified for the UI.
     assert_eq!(plan["plan"]["products"][0]["verified"], false);
     assert_eq!(plan["plan"]["criteria"][0]["verified"], false);
@@ -298,11 +331,13 @@ async fn a_live_app_sends_the_ember_plan_and_exa_searches_and_returns_their_answ
             "the plan request must name the only model"
         );
         assert!(
-            ember.body.contains("a quiet espresso machine for a small kitchen"),
+            ember
+                .body
+                .contains("a quiet espresso machine for a small kitchen"),
             "the plan request must carry the shopper's intent"
         );
         assert!(
-            ember.body            .contains("product_exploration_plan"),
+            ember.body.contains("product_exploration_plan"),
             "the plan request must carry the structured schema"
         );
     }
@@ -318,7 +353,10 @@ async fn a_live_app_sends_the_ember_plan_and_exa_searches_and_returns_their_answ
         let search: Value = serde_json::from_str(&searches[0].body).unwrap();
         assert_eq!(search["method"], "tools/call");
         assert_eq!(search["params"]["name"], "web_search_exa");
-        assert_eq!(search["params"]["arguments"]["query"], "stub espresso machine review");
+        assert_eq!(
+            search["params"]["arguments"]["query"],
+            "stub espresso machine review"
+        );
     }
 
     // The research action sends the categorised searches and returns the stub's leads unmodified.
@@ -343,8 +381,14 @@ async fn a_live_app_sends_the_ember_plan_and_exa_searches_and_returns_their_answ
         .iter()
         .filter_map(|source| source["url"].as_str())
         .collect();
-    assert!(urls.contains(&SOURCE_A), "the stub's lead must survive unchanged");
-    assert!(urls.contains(&SOURCE_B), "the stub's second lead must survive unchanged");
+    assert!(
+        urls.contains(&SOURCE_A),
+        "the stub's lead must survive unchanged"
+    );
+    assert!(
+        urls.contains(&SOURCE_B),
+        "the stub's second lead must survive unchanged"
+    );
     assert!(sources.iter().all(|source| source["unverified"] == true));
 
     {
@@ -353,13 +397,16 @@ async fn a_live_app_sends_the_ember_plan_and_exa_searches_and_returns_their_answ
             .iter()
             .filter(|call| call.path.starts_with("/mcp"))
             .count();
-        assert_eq!(searches, 3, "one plan search plus the two research searches");
+        assert_eq!(
+            searches, 3,
+            "one plan search plus the two research searches"
+        );
     }
 }
 
 #[tokio::test]
 async fn provider_failures_surface_as_errors_and_never_as_invented_data() {
-    let _guard = ENV_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let _guard = ENV_LOCK.lock().await;
     let (origin, _seen) = stub_server(true);
     unsafe {
         std::env::set_var("EMBER_MODE", "live");
@@ -410,7 +457,9 @@ async fn provider_failures_surface_as_errors_and_never_as_invented_data() {
     let refused = body_json(refused).await;
     assert!(refused.get("plan").is_none(), "no plan may be invented");
     assert!(
-        refused["error"].as_str().is_some_and(|error| !error.is_empty()),
+        refused["error"]
+            .as_str()
+            .is_some_and(|error| !error.is_empty()),
         "the failure must name itself"
     );
 
