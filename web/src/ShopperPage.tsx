@@ -17,7 +17,7 @@ type Camera = {
 export type EmberInfo = { model?: string; mode?: string; purpose?: string; trace_id?: string; cost?: string | null; cost_usd?: string | null; network_attempts?: number };
 type Guide = { guide_id: string; version: number; view: Result; reason: string; render_hash: string };
 type Gift = {
-  id: string; name: string; blurb: string; photo: { src: string; credit: string; page: string } | null;
+  id: string; name: string; blurb: string; photo: { src: string; credit: string; page: string; fit: 'cover' | 'contain' } | null;
   price: { cents: number; source: string; observed_at: string } | null;
   specs: { label: string; value: string; source: string }[];
 };
@@ -78,7 +78,7 @@ export function GiftShelfView({ shelf, onSearch, onFlow }: { shelf: GiftShelf; o
         const sources = [...new Set([...product.specs.map(spec => spec.source), ...(product.price ? [product.price.source] : [])])];
         return <article className="gift-card" data-testid="gift-card" key={product.id}>
           {product.photo
-            ? <img className="gift-photo" src={product.photo.src} alt={`Photo of ${product.name}`} width={960} height={960} loading="lazy" />
+            ? <img className="gift-photo" src={product.photo.src} alt={`Photo of ${product.name}`} width={960} height={960} loading="lazy" style={{ objectFit: product.photo.fit }} />
             : <p className="gift-photo-none">No free photo of this model</p>}
           <div className="gift-top"><strong>{product.name}</strong>{product.price ? <span>{money(product.price.cents)}</span> : <span className="gift-unpriced">Price not verified</span>}</div>
           <p className="gift-blurb">{product.blurb}</p>
