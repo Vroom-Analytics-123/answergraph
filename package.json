@@ -3,7 +3,9 @@
   "private": true,
   "type": "module",
   "packageManager": "pnpm@10.34.9",
-  "engines": { "node": ">=24" },
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "dev": "node scripts/dev.ts",
     "build": "tsc --noEmit && vite build web",
@@ -13,7 +15,8 @@
     "e2e": "node scripts/run-suite.ts e2e",
     "red:check": "node scripts/red-check.ts",
     "demo": "node scripts/demo.ts",
-    "pr:evidence": "node scripts/pr-evidence.ts"
+    "pr:evidence": "node scripts/pr-evidence.ts",
+    "guides:batch": "node scripts/guides-batch.ts"
   },
   "dependencies": {
     "react": "19.3.1",
