@@ -26,6 +26,8 @@ fn application(root: &std::path::Path) -> Router {
         mode: Mode::Fake,
         ledger: Arc::new(Ledger::open(root.join("trace.db")).unwrap()),
         operator_token: Some(TOKEN.into()),
+        caps: answergraph_providers::spend_guard::Caps::published(),
+        public_writes: false,
         trace_dir: root.into(),
         clock: Arc::new(|| 1_795_995_600),
     })
@@ -37,6 +39,23 @@ fn public_snapshot(root: &std::path::Path) -> Router {
         mode: Mode::Production,
         ledger: Arc::new(Ledger::open(root.join("trace.db")).unwrap()),
         operator_token: None,
+        caps: answergraph_providers::spend_guard::Caps::published(),
+        public_writes: false,
+        trace_dir: root.into(),
+        clock: Arc::new(|| 1_795_995_600),
+    })
+}
+
+/// The hosted shape: a private operator credential for the trace, an explicit `$25` published
+/// cap, and the research surface open to visitors without that credential.
+fn hosted_public(root: &std::path::Path) -> Router {
+    app(Config {
+        web: root.join("web"),
+        mode: Mode::Fake,
+        ledger: Arc::new(Ledger::open(root.join("trace.db")).unwrap()),
+        operator_token: Some(TOKEN.into()),
+        caps: answergraph_providers::spend_guard::Caps::hosted("25.00", "25.00").unwrap(),
+        public_writes: true,
         trace_dir: root.into(),
         clock: Arc::new(|| 1_795_995_600),
     })
@@ -125,6 +144,71 @@ async fn exploration_writes_and_reads_require_operator_authorization() {
     .await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     assert_eq!(model_calls(application(root.path())).await, 0);
+}
+
+#[tokio::test]
+async fn public_visitors_plan_without_the_operator_credential_and_the_trace_stays_private() {
+    let root = tempfile::tempdir().unwrap();
+    let app = hosted_public(root.path());
+    let (status, body) = call(
+        app.clone(),
+        "GET",
+        "/api/research/status",
+        Value::Null,
+        false,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["authorized"], false, "not an operator session");
+    assert_eq!(body["public_writes"], true);
+    assert_eq!(body["writes_available"], true);
+    assert_eq!(
+        body["caps"]["total"], "25.000000",
+        "the advertised hosted total is the configured one"
+    );
+    assert_eq!(
+        body["caps"]["guide"], "25.000000",
+        "the guide envelope does not hide the hosted total"
+    );
+
+    // Planning and source research work without the operator credential.
+    let (status, plan) = call(
+        app.clone(),
+        "POST",
+        "/api/explore/plan",
+        json!({"query":VACUUM}),
+        false,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{plan}");
+    assert_eq!(plan["synthetic"], true);
+    let id = plan["exploration_id"].as_str().unwrap().to_owned();
+    let (status, saved) = call(
+        app.clone(),
+        "GET",
+        &format!("/api/explore/{id}"),
+        Value::Null,
+        false,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    let (status, research) = call(
+        app.clone(),
+        "POST",
+        &format!("/api/explore/{id}/research"),
+        json!({}),
+        false,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{research}");
+
+    // The trace and its export never become public, even when writes do.
+    let (status, _) = call(app.clone(), "GET", "/api/trace", Value::Null, false).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, trace) = call(app, "GET", "/api/trace", Value::Null, true).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(trace["totals"]["total_cap"], "25.000000");
+    assert_eq!(trace["totals"]["guide_cap"], "25.000000");
 }
 
 #[tokio::test]

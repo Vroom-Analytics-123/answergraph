@@ -10,7 +10,7 @@
 //! evaluated at the network boundary on every attempt.
 
 use crate::ember_cost::Pricing;
-use crate::spend_guard::{Caps, Claim, GUIDE_CAP, Ledger, Refusal, Usage};
+use crate::spend_guard::{Caps, Claim, Ledger, Refusal, Usage};
 use serde_json::{Value, json};
 use std::sync::Mutex;
 
@@ -44,8 +44,8 @@ pub struct Request<'a> {
     /// Identifies the logical call. Repeating the identical request under it replays the first
     /// result without a network call or new spend.
     pub call_key: &'a str,
-    /// The request's own conservative dollar ceiling; `$10` and `$7` always apply, and a cap may
-    /// only tighten them.
+    /// The request's own conservative dollar ceiling; the published caps always apply, and a cap
+    /// may only tighten them.
     pub cap: &'a str,
     /// What the caller believes it is allowed to do. The client never widens it: a network
     /// transport always needs [`Approval::Live`] and the live environment gates.
@@ -272,6 +272,8 @@ pub struct EmberClient<T: Transport> {
     pricing: Pricing,
     redactor: Redactor,
     key: Option<String>,
+    /// The published allowance this process enforces. Defaults to the `$10`/`$7` hackathon caps.
+    published: Caps,
 }
 
 impl<T: Transport> EmberClient<T> {
@@ -286,7 +288,15 @@ impl<T: Transport> EmberClient<T> {
             pricing,
             redactor,
             key: Some(key.to_owned()),
+            published: Caps::published(),
         }
+    }
+
+    /// A hosted process publishes its own allowance (up to `$25`); every request is still
+    /// tightened against it, so this never widens a request beyond the configured caps.
+    pub fn with_published(mut self, published: Caps) -> Self {
+        self.published = published;
+        self
     }
 
     /// The spend guard this client actually uses; the operator trace reads its totals.
@@ -334,7 +344,8 @@ impl<T: Transport> EmberClient<T> {
         if let Err(error) = self.boundary(request.bucket, request.approval) {
             return Outcome::stopped(error, None);
         }
-        let caps = match Caps::tighten(request.cap, GUIDE_CAP) {
+        let guide = self.published.guide().to_string();
+        let caps = match Caps::tighten_within(&self.published, request.cap, &guide) {
             Some(caps) => caps,
             None => return Outcome::stopped("budget_exhausted", None),
         };
