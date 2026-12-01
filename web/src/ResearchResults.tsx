@@ -78,7 +78,7 @@ export function ResearchResults({ plan, research }: { plan: ResearchPlan; resear
       : <div className="rr-grid">
         {leads.map(lead => <article className="rr-card" data-testid="research-source" data-kind={lead.kind} key={lead.source_id}>
           <span className="rr-kind">{lead.kind === 'category_metadata' ? 'About the type of product' : 'About this product'} · unverified</span>
-          <a className="rr-name" href={lead.url} target="_blank" rel="noreferrer">{lead.title} ↗</a>
+          <a className="rr-name" href={lead.url} target="_blank" rel="noreferrer"><span>{lead.title}</span> ↗</a>
           <p className="rr-reason">{lead.excerpt}</p>
           <p className="rr-meta">{host(lead.url)} · observed {lead.observed_at}{lead.synthetic ? ' · sample' : ''}</p>
         </article>)}
