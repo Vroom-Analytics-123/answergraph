@@ -19,7 +19,7 @@ Built for the [Muse Ember Hackathon](https://cerebralvalley.ai/e/muse-ember-hack
 ## What it does
 
 - **Ask in plain words.** A shopper query becomes a camera comparison, or a saved exploration plan with unverified leads.
-- **See the evidence.** Every accepted fact opens its source excerpt, retrieval date and license. Missing data stays a visible gap.
+- **See the evidence.** Inspect accepted facts and their source excerpts; saved guides also show source retrieval dates and licenses. Missing data stays a visible gap.
 - **Re-rank without inference.** Changing priorities re-scores the shortlist in Rust with 0 model calls and $0.
 - **Correct carefully.** Ember assesses whether a submitted excerpt supports a value; deterministic policy decides what may change. Nothing is published by the model.
 - **Use it from an agent.** Ten MCP tools expose the same reads and writes over stateless HTTP.
@@ -39,7 +39,7 @@ Open the [live app](https://answergraph.vroomanalytics.com) and ask for a camera
 }
 ```
 
-Anonymous reads work. In the hosted shape, writes are open to visitors (`ANSWERGRAPH_PUBLIC_WRITES=1`) while the trace stays private behind the operator token. See [current merged behavior](docs/deployment-handoff.md#current-merged-behavior) for auth and write boundaries; OAuth is not implemented.
+Anonymous reads work. In the hosted shape, writes are open to visitors (`ANSWERGRAPH_PUBLIC_WRITES=1`) while the trace requires the operator token. See [current merged behavior](docs/deployment-handoff.md#current-merged-behavior) for auth and write boundaries; OAuth is not implemented.
 
 ## How a guide is built
 
