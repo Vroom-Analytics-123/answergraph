@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 
 test('shopper clarifies, compares, inspects evidence and reranks without inference', async ({ page }) => {
   await page.goto('/cameras');
-  await expect(page.getByText('Real manufacturer facts · curated source snapshot · no live AI calls')).toBeVisible();
+  await expect(page.getByText('Synthetic fixtures · labelled test data')).toBeVisible();
   await page.getByLabel('What are you looking for?').fill('camera for travel');
   await page.getByRole('button', { name: 'Find my camera' }).click();
   await page.getByRole('combobox', { name: 'Budget', exact: true }).selectOption('skip');
