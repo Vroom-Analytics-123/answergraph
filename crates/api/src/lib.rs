@@ -21,6 +21,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use subtle::ConstantTimeEq;
+use tower_http::compression::CompressionLayer;
 use tower_http::services::ServeDir;
 
 /// The operator session cookie. The token is never stored in it: it holds per-session random ids.
@@ -106,6 +107,8 @@ pub fn app(config: Config) -> Router {
         .route("/g/{id}/v/{version}", get(guide_page))
         .fallback_service(ServeDir::new(config.web))
         .with_state(state)
+        // The bundle and guide JSON are text: compress them instead of shipping ~250 KB raw.
+        .layer(CompressionLayer::new())
 }
 
 /// The production app: mode, operator credential and trace path all come from the environment.

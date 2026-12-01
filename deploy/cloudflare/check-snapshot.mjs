@@ -15,7 +15,7 @@ assert.equal(sql("SELECT count(*) FROM events WHERE type != 'guide_version_publi
 assert.equal(sql('SELECT count(*) FROM private_identities;'), '0');
 assert(Number(sql('SELECT count(*) FROM events;')) > 0, 'Refusing an empty public snapshot.');
 const tables = sql("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name;").split('\n');
-assert.deepEqual(tables, ['assertions', 'claims', 'commands', 'dependencies', 'events', 'private_identities']);
+assert.deepEqual(tables, ['assertions', 'claims', 'commands', 'content_markers', 'dependencies', 'events', 'private_identities']);
 assert.equal(sql("SELECT count(*) FROM events WHERE json_extract(payload, '$.view.synthetic') IS NOT 0;"), '0',
   'Production bundles only real saved guides, not synthetic or unlabeled views.');
 console.log(`Public snapshot OK: ${sql('SELECT count(*) FROM events;')} published guide versions; no operational tables/events.`);
