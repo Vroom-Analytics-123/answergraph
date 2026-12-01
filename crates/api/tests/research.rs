@@ -330,9 +330,9 @@ async fn guide_search_tolerates_a_typo_and_matches_product_names() {
     let id = built["guide"]["guide_id"].as_str().unwrap().to_string();
 
     let found = |value: &Value| {
-        value["guides"].as_array().is_some_and(|guides| {
-            guides.iter().any(|guide| guide["guide_id"] == id.as_str())
-        })
+        value["guides"]
+            .as_array()
+            .is_some_and(|guides| guides.iter().any(|guide| guide["guide_id"] == id.as_str()))
     };
     // A misspelled category word still finds the guide instead of erroring.
     let (_, typo) = call(
