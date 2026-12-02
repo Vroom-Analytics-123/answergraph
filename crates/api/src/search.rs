@@ -361,6 +361,13 @@ async fn gift_or_unsupported(app: &App, query: &str, started: Instant) -> Value 
 /// labelled as the saved index rather than a live result for this exact search.
 fn fallback(query: &str, reason: &str, read_ms: u128, search_ms: u128, mode: &str) -> Value {
     let draft = gift::fallback(query, reason);
+    if draft.products.len() < 3 {
+        // A real saved product that names the words is a labelled fallback; a bestseller
+        // picked to fill the grid is unrelated, so the page says so instead of showing it.
+        return unsupported(&format!(
+            "No live product pages for \"{query}\" right now ({reason}), and no saved guide names those words. Try the search again shortly, or open a saved gift guide below."
+        ));
+    }
     let count = draft.products.len();
     let filters = gift::keys(&draft.products).len();
     let steps = json!([
@@ -962,9 +969,29 @@ mod tests {
     }
 
     #[test]
-    fn a_failed_live_search_still_returns_a_labelled_guide() {
+    fn a_failed_live_search_never_shows_unrelated_products() {
         let map = super::fallback(
             "insoles for flat feet",
+            "the free live search is rate limited",
+            2,
+            50,
+            "live",
+        );
+        assert_eq!(map["supported"], false);
+        assert!(map["products"].is_null());
+        assert!(
+            map["note"]
+                .as_str()
+                .unwrap()
+                .contains("No live product pages")
+        );
+        assert!(!map["categories"].as_array().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_failed_live_search_still_returns_a_labelled_guide() {
+        let map = super::fallback(
+            "instax mini 13",
             "the free live search is rate limited",
             2,
             50,

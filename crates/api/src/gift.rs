@@ -234,32 +234,6 @@ pub fn closest(query: &str, limit: usize) -> Vec<SeedProduct> {
         .collect()
 }
 
-/// The saved products shoppers bought most, one per brand so a guide does not repeat itself.
-pub fn popular(limit: usize) -> Vec<SeedProduct> {
-    let mut products: Vec<&SeedProduct> = all()
-        .iter()
-        .flat_map(|guide| guide.products.iter())
-        .collect();
-    products.sort_by(|a, b| {
-        b.sales
-            .unwrap_or(0)
-            .cmp(&a.sales.unwrap_or(0))
-            .then_with(|| b.reviews.unwrap_or(0).cmp(&a.reviews.unwrap_or(0)))
-            .then_with(|| a.price_cents.cmp(&b.price_cents))
-    });
-    let mut seen = std::collections::HashSet::new();
-    let mut popular = Vec::new();
-    for product in products {
-        if popular.len() == limit {
-            break;
-        }
-        if seen.insert(product.brand.to_lowercase()) {
-            popular.push(product.clone());
-        }
-    }
-    popular
-}
-
 /// When no live product page can be read, answer with real saved products and say exactly
 /// what they are: a labelled fallback, never an error page and never an invented product.
 pub fn fallback(query: &str, reason: &str) -> Draft {
@@ -278,18 +252,8 @@ pub fn fallback(query: &str, reason: &str) -> Draft {
             })
             .map_or_else(Vec::new, |guide| guide.products.clone());
     }
-    if products.len() < 3 {
-        products = popular(6);
-    } else {
-        for product in popular(6) {
-            if products.len() == 6 {
-                break;
-            }
-            if !products.iter().any(|kept| kept.url == product.url) {
-                products.push(product);
-            }
-        }
-    }
+    // Never pad with bestsellers: a meat thermometer is not an answer to "toddler socks".
+    // A search the saved index cannot fill is reported by the caller, not widened here.
     let count = products.len();
     Draft {
         blurb: format!(
@@ -721,40 +685,34 @@ mod tests {
     }
 
     #[test]
-    fn a_fallback_keeps_real_saved_products_and_says_so() {
-        let draft = fallback(
-            "insoles for flat feet",
-            "the free live search is rate limited",
+    fn a_fallback_never_answers_with_unrelated_bestsellers() {
+        let draft = fallback("toddler socks", "the free live search is rate limited");
+        assert!(
+            draft.products.is_empty(),
+            "no saved product names toddler socks: {:?}",
+            draft.products.iter().map(|p| &p.name).collect::<Vec<_>>()
         );
-        assert!(draft.products.len() >= 3);
         assert!(draft.fallback.is_some());
         assert!(draft.blurb.contains("saved index"));
-        for product in &draft.products {
-            assert!(product.price_cents > 0);
-            assert!(product.url.starts_with("https://www.amazon.com/"));
-        }
     }
 
     #[test]
-    fn a_fallback_fills_a_full_guide_from_the_saved_index() {
-        let draft = fallback(
-            "kitten heel sandals",
-            "no priced product pages were returned",
-        );
-        assert_eq!(draft.products.len(), 6);
+    fn a_fallback_keeps_only_products_that_name_the_search() {
+        let draft = fallback("instax mini 13", "no priced product pages were returned");
+        assert!(draft.products.len() >= 3);
         assert!(draft.fallback.is_some());
+        // Only the products that name the search answer; no bestseller is padded in.
+        assert!(
+            draft
+                .products
+                .iter()
+                .all(|product| product.brand == "Fujifilm")
+        );
         assert!(
             draft
                 .products
                 .iter()
                 .all(|product| product.url.starts_with("https://www.amazon.com/dp/"))
-        );
-        // The guide named by "sandal" beats the bestsellers.
-        assert!(
-            draft
-                .products
-                .iter()
-                .any(|product| product.brand == "Coach")
         );
     }
 
