@@ -83,7 +83,8 @@ pub(super) fn spent() -> f64 {
         .iter()
         .filter_map(|built| built.map["ember"]["cost"].as_str())
         .filter_map(|cost| cost.parse::<f64>().ok())
-        .sum()
+        .sum::<f64>()
+        .max(0.0)
 }
 
 pub(super) fn calls() -> usize {
@@ -118,7 +119,8 @@ pub(super) struct Scraped {
 }
 
 /// Build one guide with Ember: read the sentence, verify the supplied facts, return the map.
-/// The endpoint is public and bounded by the same ledger; each call reserves at most `$0.05`.
+/// The endpoint is public and bounded by the same ledger; each call reserves its worst-case
+/// token cost, and the `$25` published allowance is the hard cap.
 pub(super) async fn build(
     State(app): State<Arc<App>>,
     Json(request): Json<BuildRequest>,
@@ -225,7 +227,6 @@ pub(super) async fn build(
             max_output_tokens: 1200,
             reasoning_effort: Some("minimal"),
             call_key,
-            cap: "0.05",
         },
     )
     .await;
