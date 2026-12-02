@@ -254,8 +254,7 @@ pub fn guides_json() -> Value {
     let total: usize = CATEGORIES.iter().map(|guide| guide.products.len()).sum();
     json!({
         "total": total,
-        "saved_guides": total,
-        "note": "One saved guide per product, built from the same curated catalog. Prices are manufacturer list prices in USD; they are not live quotes.",
+        "note": "Four saved guides, one per category, built from the same curated catalog. Prices are manufacturer list prices in USD; they are not live quotes.",
         "categories": CATEGORIES
             .iter()
             .map(|guide| json!({
@@ -264,7 +263,6 @@ pub fn guides_json() -> Value {
                 "blurb": guide.blurb,
                 "products": guide.products.len(),
                 "filters": guide.filters.len(),
-                "saved_guides": guide.products.len(),
             }))
             .collect::<Vec<_>>(),
     })
