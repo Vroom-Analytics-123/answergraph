@@ -268,16 +268,13 @@ pub fn fallback(query: &str, reason: &str) -> Draft {
     let mut products = closest(query, 6);
     if products.len() < 3 {
         // A guide named by the query's subject ("sandal" ends Coach Margot Sandal) is closer
-        // than the bestsellers; a word buried mid-label ("first") is not.
+        // than the bestsellers; "flat" in "flat feet" must not pick a flats guide.
+        let subject = words.last();
         products = all()
             .iter()
             .find(|guide| {
                 let label = tokens(&guide.label);
-                label
-                    .first()
-                    .into_iter()
-                    .chain(label.last())
-                    .any(|word| words.contains(word))
+                subject.is_some_and(|word| label.contains(word))
             })
             .map_or_else(Vec::new, |guide| guide.products.clone());
     }
