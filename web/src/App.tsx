@@ -14,14 +14,14 @@ type Ember = {
   cost: string | null; network_attempts: number; note: string;
 };
 type GuideCard = { id: string; label: string; blurb: string; products: number; filters: number };
-type GiftCard = GuideCard & { trend: boolean };
+type GiftCard = GuideCard & { trend: boolean; built?: boolean; cost?: string | null; trace?: string | null; store?: string };
 type MapData = {
   supported: true; query: string; title: string; category: string; category_label: string; blurb: string;
   parsed: { by: string; subject: string; priorities: string[]; budget_cents: number | null };
   filters: FilterDef[]; products: Product[]; steps: Step[]; ember: Ember;
 };
 type Unsupported = { supported: false; note: string; categories: GuideCard[] };
-type GuideIndex = { total: number; note: string; categories: GuideCard[]; gift?: GiftCard[]; gift_total?: number; gift_source?: string; gift_built?: string };
+type GuideIndex = { total: number; note: string; categories: GuideCard[]; gift?: GiftCard[]; gift_total?: number; gift_source?: string; gift_built?: string; ember_guides?: GiftCard[]; ember_guides_total?: number; ember_guides_spent?: string; ember_guides_calls?: number };
 type Status = { mode: string; model: string; caps: { total: string; guide: string }; spent: string; searches: number };
 
 const EXAMPLES = [
@@ -132,6 +132,16 @@ export function App() {
     return needle ? all.filter(card => card.label.toLowerCase().includes(needle)) : all;
   }, [index, guideFilter]);
   const budget = map?.parsed.budget_cents ?? null;
+  const emberGuides = index?.ember_guides ?? [];
+  const emberTotal = index?.ember_guides_total ?? 0;
+  const emberSpent = index?.ember_guides_spent ?? '0';
+  const emberCalls = index?.ember_guides_calls ?? 0;
+  const emberAverage = emberTotal > 0 ? Number(emberSpent) / emberTotal : 0;
+  const emberSpentText = `$${Number(emberSpent).toFixed(4)}`;
+  const emberAverageText = `$${emberAverage.toFixed(6).replace(/0+$/, '').replace(/\.$/, '')}`;
+  const capTotal = status?.caps.total ? `$${Number(status.caps.total).toFixed(0)}` : '$25';
+  const emberShare = status && Number(status.caps.total) > 0 ? (Number(emberSpent) / Number(status.caps.total)) * 100 : 0;
+  const emberShareText = `${emberShare.toFixed(2)}%`;
   const found = useMemo(() => (map ? map.products.filter(product => budget === null || product.price_cents <= budget) : []), [map, budget]);
   const leftOut = map ? map.products.length - found.length : 0;
   const bounds = useMemo(() => {
@@ -188,6 +198,7 @@ export function App() {
       </form>
       <div className="chips">{EXAMPLES.map(example => <button type="button" key={example} onClick={() => setQuery(example)}>{example}</button>)}</div>
       <p className="micro">Four curated guides, 200 gift guides and a live guide for anything else. Every price, rating and review count links the product page it came from.</p>
+      {emberTotal > 0 && <p className="ember-blurb" data-testid="ember-blurb">Ember built {emberTotal} new guides for {emberSpentText} — about {emberAverageText} per guide. Reopening one costs nothing.</p>}
     </section>
 
     {loading && <section className="steps" data-testid="search-steps" aria-busy="true" aria-label="Search in progress">
@@ -240,11 +251,24 @@ export function App() {
       {giftList.length === 0 && <p className="micro">No saved guide matches “{guideFilter}”. Search above to build one.</p>}
     </section>}
 
+    {!map && !unsupported && !loading && emberGuides.length > 0 && <section className="ember-guides" aria-label="Guides built with Ember">
+      <div className="guides-head">
+        <p className="eyebrow">Trending Google searches and holiday gifts · {emberTotal} guides</p>
+        <h2>Every guide here was built by Ember.</h2>
+        <p>One small Ember call per guide: it read the search and verified each product fact from a live Amazon product page. Each card opens the saved guide with no new model call.</p>
+      </div>
+      <div className="gift-grid">{emberGuides.map(card => <button type="button" key={card.id} className="gift-card" data-testid="ember-guide" onClick={() => open(card)}>
+        <span className="gift-label">{card.label}</span>
+        <span className="guide-meta">{card.products} products · {card.filters} filters</span>
+        <span className="ember-badge">Built with Ember{card.cost ? ` · $${card.cost}` : ''}</span>
+      </button>)}</div>
+    </section>}
+
     {map && <section className="map" data-testid="map" aria-label="Guide mind map">
       <div className="map-head">
         <p className="eyebrow">Title · the product you searched · {found.length} found{leftOut > 0 ? ` · ${leftOut} left out over ${money(budget ?? 0)}` : ''}</p>
         <p className="map-tag">{map.category === 'gift'
-          ? (map.parsed.by === 'guide' ? 'Saved gift guide · no model call' : map.parsed.by === 'fallback' ? 'Fallback guide · saved products, no model call' : 'New guide · built from product pages')
+          ? (map.parsed.by === 'guide' ? 'Saved gift guide · no model call' : map.parsed.by === 'ember' ? 'Built with Ember · no model call to reopen' : map.parsed.by === 'fallback' ? 'Fallback guide · saved products, no model call' : 'New guide · built from product pages')
           : map.parsed.by === 'ember' ? 'Ember read your words' : map.parsed.by === 'guide' ? 'Saved guide, no model call' : 'Rules read your words'}{map.parsed.priorities.length > 0 ? ` · ${map.parsed.priorities.filter(key => key !== 'price').map(key => map.filters.find(filter => filter.key === key)?.label).filter(Boolean).join(' · ')}` : ''}</p>
         <button type="button" className="quiet" onClick={reset}>New search</button>
       </div>
@@ -329,13 +353,15 @@ export function App() {
       </section>
     </section>}
 
-    <section className="ember" aria-label="About Ember">
-      <p className="eyebrow">Why this is cheap to run</p>
-      <h2>The power of Ember: one small call, then plain code.</h2>
-      <p>Ember does the one job that needs judgement — reading a sentence into a guide and a short list of priorities, as strict JSON with no prose. That is one call per search, capped per call and by a hard ledger.</p>
-      <p>Everything after the parse — {index?.total ?? 200} products, five filters, the scores, the winners and every green, amber or red highlight — is deterministic code. No second model call and no AI re-ranking, so Ember stays inexpensive but effective: the judgement is small, and the arithmetic is exact.</p>
-      <p>{index?.gift_total ?? 200} gift guides skip the model entirely: their subject and filters are plain rules, and every price, rating and review count comes from the linked product page. A live guide costs no inference and says it was built that way.</p>
-      <p className="ember-stats">Model {status?.model ?? 'muse-ember-1.0'} · {status?.mode === 'synthetic' ? 'sample mode, no model is called' : 'live mode'} · ceiling {status?.caps.total ?? '$10'} · spent {status?.spent ?? '$0'} · {status?.searches ?? 0} searches · {index?.gift_total ?? 200} gift guides.</p>
+    <section className="ember" aria-label="How cheap Ember was">
+      <p className="eyebrow">How cheap Ember was</p>
+      {emberTotal > 0 ? <>
+        <h2>{emberTotal} new guides, one small Ember call each.</h2>
+        <p>Building every trending-search and holiday-gift guide on this page cost <strong>{emberSpentText}</strong> in {emberCalls} Ember calls — about {emberAverageText} per guide. That is {emberShareText} of the {capTotal} allowance; the running ledger is ${status?.spent ? Number(status.spent).toFixed(4) : '0'} across {status?.searches ?? 0} calls.</p>
+        <p>Ember's role is the judgement: it reads one sentence into a subject and priorities, and verifies which live product facts are complete. Everything after the call — the filters, scores, winners and highlights — is deterministic code. Reopening a built guide makes no model call; only a new search spends.</p>
+      </> : <h2>The power of Ember: one small call, then plain code.</h2>}
+      <p>The 200 saved gift guides still open without a model call, and a search that names no saved guide correctly falls back to the saved index and says so. Every price, rating and review count links the product page it came from.</p>
+      <p className="ember-stats">Model {status?.model ?? 'muse-ember-1.0'} · {status?.mode === 'synthetic' ? 'sample mode, no model is called' : 'live mode'} · ceiling {capTotal} · spent ${status?.spent ? Number(status.spent).toFixed(4) : '0'} · {status?.searches ?? 0} searches · {index?.gift_total ?? 200} saved gift guides.</p>
       {map && <p className="ember-stats">{map.ember.note}{map.ember.trace_id ? ` Trace ${map.ember.trace_id}.` : ''}{map.ember.cost ? ` Cost ${map.ember.cost}.` : ''}</p>}
     </section>
 

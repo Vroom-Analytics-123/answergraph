@@ -318,7 +318,7 @@ pub fn keys(products: &[SeedProduct]) -> Vec<&'static str> {
 }
 
 /// The filter weights the shopper's words move, always totalling 100.
-fn weights(keys: &[&str], budget: bool, priorities: &[&str]) -> Vec<f64> {
+pub(super) fn weights(keys: &[&str], budget: bool, priorities: &[&str]) -> Vec<f64> {
     let mut raw: Vec<f64> = keys
         .iter()
         .map(|key| match *key {
@@ -471,7 +471,7 @@ pub fn response(
     })
 }
 
-fn product_json(product: &SeedProduct, keys: &[&str]) -> Value {
+pub(super) fn product_json(product: &SeedProduct, keys: &[&str]) -> Value {
     let mut values = Map::new();
     values.insert("price".to_owned(), json!(product.price_cents as f64));
     if keys.contains(&"rating") {
@@ -494,7 +494,7 @@ fn product_json(product: &SeedProduct, keys: &[&str]) -> Value {
     })
 }
 
-fn meta(
+pub(super) fn meta(
     key: &str,
 ) -> (
     &'static str,

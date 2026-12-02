@@ -3,7 +3,7 @@
 
 use crate::App;
 use crate::catalog::{self, Category, FilterDef};
-use crate::{gift, live};
+use crate::{ember_guides, gift, live};
 use answergraph_providers::ember_client::{Approval, EmberClient, HttpTransport, MODEL, Request};
 use answergraph_providers::ember_cost::Pricing;
 use answergraph_providers::spend_guard::{Caps, Ledger};
@@ -164,6 +164,9 @@ pub(super) async fn search(
         return invalid("That search is longer than 280 characters.");
     }
     if let Some(id) = request.category.as_deref() {
+        if let Some(built) = ember_guides::find(id) {
+            return Json(built.map.clone()).into_response();
+        }
         if let Some(guide) = catalog::find(id) {
             return Json(preset(guide, &query)).into_response();
         }
@@ -592,9 +595,23 @@ fn ember_stopped(error: &str) -> Value {
     })
 }
 
-/// The one model call: a small JSON parse, capped per call and inside the ledger's ceiling.
-async fn ask_ember(app: Arc<App>, query: String, key: String) -> Result<(Value, Value), Value> {
-    if let Err(error) = Approval::Live.check("guide") {
+/// A structured call with the shared gates, ledger, pricing and client. Each caller supplies
+/// its schema; only this function reaches the endpoint, and every call is capped.
+pub(crate) struct Ask {
+    pub purpose: &'static str,
+    pub bucket: &'static str,
+    pub instructions: &'static str,
+    pub input: String,
+    pub schema_name: &'static str,
+    pub schema: Value,
+    pub max_output_tokens: u32,
+    pub reasoning_effort: Option<&'static str>,
+    pub call_key: String,
+    pub cap: &'static str,
+}
+
+pub(crate) async fn ask(app: Arc<App>, key: String, spec: Ask) -> Result<(Value, Value), Value> {
+    if let Err(error) = Approval::Live.check(spec.bucket) {
         return Err(ember_stopped(error));
     }
     let Some(ceiling) = std::env::var("EMBER_TOTAL_CEILING")
@@ -613,18 +630,17 @@ async fn ask_ember(app: Arc<App>, query: String, key: String) -> Result<(Value, 
     ledger.set_clock(move || clock());
     let published = app.caps.clone();
     let call = tokio::task::spawn_blocking(move || -> Result<(Value, Value), Value> {
-        let call_key = format!("map-search:{PARSE_REVISION}:{query}");
         let request = Request {
-            purpose: "search",
-            bucket: "guide",
-            instructions: INSTRUCTIONS,
-            input: &query,
-            schema_name: "map_parse",
-            schema: schema(),
-            max_output_tokens: 2000,
-            reasoning_effort: Some("minimal"),
-            call_key: &call_key,
-            cap: "0.05",
+            purpose: spec.purpose,
+            bucket: spec.bucket,
+            instructions: spec.instructions,
+            input: &spec.input,
+            schema_name: spec.schema_name,
+            schema: spec.schema,
+            max_output_tokens: spec.max_output_tokens,
+            reasoning_effort: spec.reasoning_effort,
+            call_key: &spec.call_key,
+            cap: spec.cap,
             approval: Approval::Live,
         };
         let Some(pricing) = Pricing::new("0.10", "0.004", "0.50") else {
@@ -675,6 +691,28 @@ async fn ask_ember(app: Arc<App>, query: String, key: String) -> Result<(Value, 
         Ok(result) => result,
         Err(_) => Err(ember_stopped("worker_failed")),
     }
+}
+
+/// The curated guide parse: one small JSON call with the map's own schema.
+async fn ask_ember(app: Arc<App>, query: String, key: String) -> Result<(Value, Value), Value> {
+    let call_key = format!("map-search:{PARSE_REVISION}:{query}");
+    ask(
+        app,
+        key,
+        Ask {
+            purpose: "search",
+            bucket: "guide",
+            instructions: INSTRUCTIONS,
+            input: query,
+            schema_name: "map_parse",
+            schema: schema(),
+            max_output_tokens: 2000,
+            reasoning_effort: Some("minimal"),
+            call_key,
+            cap: "0.05",
+        },
+    )
+    .await
 }
 
 fn rules(query: &str) -> Rules {
@@ -840,7 +878,7 @@ fn better(filter: &FilterDef) -> &'static str {
 }
 
 /// The largest stated amount wins ("$500 to $1,200" means $1,200), in cents.
-fn parse_budget(text: &str) -> Option<u64> {
+pub(super) fn parse_budget(text: &str) -> Option<u64> {
     let lower = text.to_lowercase();
     let bytes = lower.as_bytes();
     let mut ceiling: Option<u64> = None;
