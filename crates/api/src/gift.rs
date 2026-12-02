@@ -207,6 +207,8 @@ pub fn closest(query: &str, limit: usize) -> Vec<SeedProduct> {
     if words.is_empty() {
         return Vec::new();
     }
+    // Two shared words for a multi-word search: "flat" alone must not match a flat iron.
+    let needed = if words.len() == 1 { 1 } else { 2 };
     let mut matches: Vec<(usize, &SeedProduct)> = Vec::new();
     for guide in all() {
         for product in &guide.products {
@@ -215,7 +217,7 @@ pub fn closest(query: &str, limit: usize) -> Vec<SeedProduct> {
             }
             let haystack = tokens(&format!("{} {}", product.name, product.brand));
             let hits = words.iter().filter(|word| haystack.contains(word)).count();
-            if hits > 0 {
+            if hits >= needed {
                 matches.push((hits, product));
             }
         }
@@ -265,12 +267,17 @@ pub fn fallback(query: &str, reason: &str) -> Draft {
     let words = tokens(query);
     let mut products = closest(query, 6);
     if products.len() < 3 {
-        // A saved guide whose label shares a word ("sandal") is closer than the bestsellers.
+        // A guide named by the query's subject ("sandal" ends Coach Margot Sandal) is closer
+        // than the bestsellers; a word buried mid-label ("first") is not.
         products = all()
             .iter()
             .find(|guide| {
                 let label = tokens(&guide.label);
-                words.iter().any(|word| label.contains(word))
+                label
+                    .first()
+                    .into_iter()
+                    .chain(label.last())
+                    .any(|word| words.contains(word))
             })
             .map_or_else(Vec::new, |guide| guide.products.clone());
     }
@@ -658,7 +665,7 @@ fn id_from_url(url: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{all, fallback, keys, match_query, tokens};
+    use super::{all, closest, fallback, keys, match_query, tokens};
 
     #[test]
     fn the_saved_seed_holds_two_hundred_gift_guides() {
@@ -727,6 +734,18 @@ mod tests {
                 .iter()
                 .all(|product| product.url.starts_with("https://www.amazon.com/dp/"))
         );
+        // The guide named by "sandal" beats the bestsellers.
+        assert!(
+            draft
+                .products
+                .iter()
+                .any(|product| product.brand == "Coach")
+        );
+    }
+
+    #[test]
+    fn one_shared_word_does_not_fill_a_fallback() {
+        assert!(closest("insoles for flat feet", 6).is_empty());
     }
 
     #[test]
