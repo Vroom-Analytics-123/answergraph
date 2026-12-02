@@ -49,6 +49,8 @@ pub struct Draft {
     pub blurb: String,
     pub products: Vec<SeedProduct>,
     pub saved: bool,
+    /// Set when a live search was unavailable and the saved index answered instead.
+    pub fallback: Option<String>,
 }
 
 fn seed() -> Option<&'static SeedFile> {
@@ -101,6 +103,7 @@ pub fn saved_response(guide: &SeedGuide, mode: &str) -> Value {
         blurb: blurb(&guide.label, &guide.products),
         products: guide.products.clone(),
         saved: true,
+        fallback: None,
     };
     let count = draft.products.len();
     let filters = keys(&draft.products).len();
@@ -133,22 +136,40 @@ pub fn saved_response(guide: &SeedGuide, mode: &str) -> Value {
 /// search that names no saved guide still gets a guide without reaching the web.
 pub fn match_query(query: &str) -> Option<Draft> {
     let words = tokens(query);
-    let head = words.first()?;
-    if let Some(guide) = all()
+    if words.is_empty() {
+        return None;
+    }
+    // A guide's label names it when it carries at least two of the words (one for a
+    // one-word search). A single stray word such as "first" cannot pull in a chair guide.
+    let needed = words.len().min(2);
+    let mut named: Vec<(usize, &SeedGuide)> = all()
         .iter()
-        .find(|guide| tokens(&guide.label).iter().any(|word| word == head))
-    {
+        .map(|guide| {
+            let label = tokens(&guide.label);
+            (
+                words.iter().filter(|word| label.contains(word)).count(),
+                guide,
+            )
+        })
+        .filter(|(score, _)| *score > 0 && *score >= needed)
+        .collect();
+    named.sort_by_key(|(score, _)| std::cmp::Reverse(*score));
+    if let Some((_, guide)) = named.first() {
         return Some(Draft {
             label: guide.label.clone(),
             blurb: blurb(&guide.label, &guide.products),
             products: guide.products.clone(),
             saved: false,
+            fallback: None,
         });
     }
     let mut products: Vec<SeedProduct> = Vec::new();
     for guide in all() {
         for product in &guide.products {
-            let named = tokens(&product.name).iter().any(|word| word == head);
+            let name = tokens(&product.name);
+            // Every content word must name the product; one shared generic word such as
+            // "first" or "time" would otherwise pull in toys and first-aid kits.
+            let named = words.iter().all(|word| name.contains(word));
             if named && !products.iter().any(|kept| kept.url == product.url) {
                 products.push(product.clone());
             }
@@ -164,6 +185,7 @@ pub fn match_query(query: &str) -> Option<Draft> {
         label,
         products,
         saved: false,
+        fallback: None,
     })
 }
 
@@ -175,6 +197,104 @@ pub fn draft(query: &str, products: Vec<SeedProduct>) -> Draft {
         label,
         products,
         saved: false,
+        fallback: None,
+    }
+}
+
+/// Saved products that name any of the shopper's words, best match first.
+pub fn closest(query: &str, limit: usize) -> Vec<SeedProduct> {
+    let words = tokens(query);
+    if words.is_empty() {
+        return Vec::new();
+    }
+    let mut matches: Vec<(usize, &SeedProduct)> = Vec::new();
+    for guide in all() {
+        for product in &guide.products {
+            if matches.iter().any(|(_, kept)| kept.url == product.url) {
+                continue;
+            }
+            let haystack = tokens(&format!("{} {}", product.name, product.brand));
+            let hits = words.iter().filter(|word| haystack.contains(word)).count();
+            if hits > 0 {
+                matches.push((hits, product));
+            }
+        }
+    }
+    matches.sort_by(|a, b| {
+        b.0.cmp(&a.0)
+            .then_with(|| b.1.reviews.unwrap_or(0).cmp(&a.1.reviews.unwrap_or(0)))
+            .then_with(|| a.1.price_cents.cmp(&b.1.price_cents))
+    });
+    matches
+        .into_iter()
+        .take(limit)
+        .map(|(_, product)| product.clone())
+        .collect()
+}
+
+/// The saved products shoppers bought most, one per brand so a guide does not repeat itself.
+pub fn popular(limit: usize) -> Vec<SeedProduct> {
+    let mut products: Vec<&SeedProduct> = all()
+        .iter()
+        .flat_map(|guide| guide.products.iter())
+        .collect();
+    products.sort_by(|a, b| {
+        b.sales
+            .unwrap_or(0)
+            .cmp(&a.sales.unwrap_or(0))
+            .then_with(|| b.reviews.unwrap_or(0).cmp(&a.reviews.unwrap_or(0)))
+            .then_with(|| a.price_cents.cmp(&b.price_cents))
+    });
+    let mut seen = std::collections::HashSet::new();
+    let mut popular = Vec::new();
+    for product in products {
+        if popular.len() == limit {
+            break;
+        }
+        if seen.insert(product.brand.to_lowercase()) {
+            popular.push(product.clone());
+        }
+    }
+    popular
+}
+
+/// When no live product page can be read, answer with real saved products and say exactly
+/// what they are: a labelled fallback, never an error page and never an invented product.
+pub fn fallback(query: &str, reason: &str) -> Draft {
+    let label = label_of(query);
+    let words = tokens(query);
+    let mut products = closest(query, 6);
+    if products.len() < 3 {
+        // A saved guide whose label shares a word ("sandal") is closer than the bestsellers.
+        products = all()
+            .iter()
+            .find(|guide| {
+                let label = tokens(&guide.label);
+                words.iter().any(|word| label.contains(word))
+            })
+            .map_or_else(Vec::new, |guide| guide.products.clone());
+    }
+    if products.len() < 3 {
+        products = popular(6);
+    } else {
+        for product in popular(6) {
+            if products.len() == 6 {
+                break;
+            }
+            if !products.iter().any(|kept| kept.url == product.url) {
+                products.push(product);
+            }
+        }
+    }
+    let count = products.len();
+    Draft {
+        blurb: format!(
+            "{label}: live product pages were unavailable ({reason}), so this guide shows {count} real products from the saved index. They are not a live result for this exact search; every price, rating and review count is the one its product page listed."
+        ),
+        label,
+        products,
+        saved: false,
+        fallback: Some(reason.to_owned()),
     }
 }
 
@@ -292,6 +412,18 @@ pub fn response(
             "network_attempts": 0,
             "note": "A saved gift guide opens without a model call.",
         })
+    } else if let Some(reason) = &draft.fallback {
+        json!({
+            "mode": mode,
+            "model": MODEL,
+            "by": "none",
+            "trace_id": null,
+            "cost": null,
+            "network_attempts": 0,
+            "note": format!(
+                "No model call: the live product search was unavailable ({reason}); this guide uses the saved product index."
+            ),
+        })
     } else {
         json!({
             "mode": mode,
@@ -315,7 +447,13 @@ pub fn response(
         "category_label": draft.label,
         "blurb": draft.blurb,
         "parsed": {
-            "by": if draft.saved { "guide" } else { "rules" },
+            "by": if draft.saved {
+                "guide"
+            } else if draft.fallback.is_some() {
+                "fallback"
+            } else {
+                "rules"
+            },
             "subject": draft.label,
             "priorities": priorities,
             "raw_priorities": [],
@@ -520,7 +658,7 @@ fn id_from_url(url: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{all, keys, match_query, tokens};
+    use super::{all, fallback, keys, match_query, tokens};
 
     #[test]
     fn the_saved_seed_holds_two_hundred_gift_guides() {
@@ -546,6 +684,49 @@ mod tests {
     #[test]
     fn a_search_about_something_else_has_no_saved_match() {
         assert!(match_query("diapers for babies under 1 year").is_none());
+    }
+
+    #[test]
+    fn a_stray_word_does_not_misfile_a_search_into_a_product_guide() {
+        assert!(match_query("gift for a first-time father").is_none());
+    }
+
+    #[test]
+    fn two_words_can_name_a_product_guide() {
+        let draft = match_query("robot vacuum").expect("a robot vacuum guide");
+        assert!(draft.label.to_lowercase().contains("robot"));
+        assert!(draft.products.len() >= 2);
+    }
+
+    #[test]
+    fn a_fallback_keeps_real_saved_products_and_says_so() {
+        let draft = fallback(
+            "insoles for flat feet",
+            "the free live search is rate limited",
+        );
+        assert!(draft.products.len() >= 3);
+        assert!(draft.fallback.is_some());
+        assert!(draft.blurb.contains("saved index"));
+        for product in &draft.products {
+            assert!(product.price_cents > 0);
+            assert!(product.url.starts_with("https://www.amazon.com/"));
+        }
+    }
+
+    #[test]
+    fn a_fallback_fills_a_full_guide_from_the_saved_index() {
+        let draft = fallback(
+            "kitten heel sandals",
+            "no priced product pages were returned",
+        );
+        assert_eq!(draft.products.len(), 6);
+        assert!(draft.fallback.is_some());
+        assert!(
+            draft
+                .products
+                .iter()
+                .all(|product| product.url.starts_with("https://www.amazon.com/dp/"))
+        );
     }
 
     #[test]
