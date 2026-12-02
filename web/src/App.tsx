@@ -35,7 +35,7 @@ const EXAMPLES = [
 
 const PHASES = [
   'Reading your words',
-  'Choosing one of the four guides',
+  'Choosing a guide or building one',
   'Loading cited values',
   'Setting your filters',
 ];
@@ -176,9 +176,9 @@ export function App() {
     </header>
 
     <section className="hero">
-      <p className="eyebrow">One search · four guides · every value cited</p>
+      <p className="eyebrow">One search · 200 gift guides · every value cited</p>
       <h1>{map ? map.parsed.subject || map.title : 'Search anything you want to buy.'}</h1>
-      <p className="lede">{map ? map.blurb : 'We read your words, pick one of four guides, and draw the trade-offs as a map you can weigh yourself.'}</p>
+      <p className="lede">{map ? map.blurb : 'We read your words, open a saved guide or build a new one, and draw the trade-offs as a map you can weigh yourself.'}</p>
       <form onSubmit={event => { event.preventDefault(); void run({ query: query.trim() }); }}>
         <label htmlFor="query">What are you looking for?</label>
         <div className="search-row">
@@ -244,7 +244,7 @@ export function App() {
       <div className="map-head">
         <p className="eyebrow">Title · the product you searched · {found.length} found{leftOut > 0 ? ` · ${leftOut} left out over ${money(budget ?? 0)}` : ''}</p>
         <p className="map-tag">{map.category === 'gift'
-          ? (map.parsed.by === 'guide' ? 'Saved gift guide · no model call' : 'New guide · built from product pages')
+          ? (map.parsed.by === 'guide' ? 'Saved gift guide · no model call' : map.parsed.by === 'fallback' ? 'Fallback guide · saved products, no model call' : 'New guide · built from product pages')
           : map.parsed.by === 'ember' ? 'Ember read your words' : map.parsed.by === 'guide' ? 'Saved guide, no model call' : 'Rules read your words'}{map.parsed.priorities.length > 0 ? ` · ${map.parsed.priorities.filter(key => key !== 'price').map(key => map.filters.find(filter => filter.key === key)?.label).filter(Boolean).join(' · ')}` : ''}</p>
         <button type="button" className="quiet" onClick={reset}>New search</button>
       </div>
