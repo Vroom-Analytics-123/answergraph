@@ -74,6 +74,8 @@ test('evidence map draws intent, criteria, products, sources and honest gaps fro
   await expect(map.locator('[data-node-kind="gap"][data-gap="offer"]')).toHaveCount(missingOffer);
   await expect(map.getByText(/\$\d/)).toHaveCount(0);
   await expect(map).toContainText('Coverage is not confidence');
+  // A source licence is its short name, not the long URL that used to spill out of the card.
+  await expect(map.locator('[data-node-kind="source"]').first()).not.toContainText('https://');
   await expect(map).toContainText('a page saying something is not proof');
 
   // The top-ranked candidate is the initial selection, with its coverage stated as coverage.
@@ -130,6 +132,9 @@ test('evidence map stays inside a 390px phone and keeps nodes keyboard-selectabl
   const list = map.getByLabel('Evidence map as a list');
   await expect(list).toBeVisible();
   await expect(list.getByRole('listitem').first()).toBeVisible();
+
+  // The sideways scroll is announced, so a cut-off column never looks like a lost one.
+  await expect(map.getByText(/Swipe the map sideways/)).toBeVisible();
 
   const layout = await page.evaluate(() => {
     const box = document.querySelector<HTMLElement>('[data-testid="evidence-map-scroll"]');
