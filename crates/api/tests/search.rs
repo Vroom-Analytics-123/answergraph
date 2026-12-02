@@ -4,7 +4,7 @@ use answergraph_providers::trace::Mode;
 use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::http::{Request, StatusCode, header};
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::sync::Arc;
 use tower::ServiceExt;
 
@@ -217,4 +217,39 @@ async fn a_too_long_search_is_refused() {
     let body = format!(r#"{{"query":"{}"}}"#, "a".repeat(281));
     let (status, _) = post("/api/search", &body).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+#[tokio::test]
+async fn the_index_lists_guides_that_a_real_ember_call_built() {
+    let (status, index) = get("/api/guides").await;
+    assert_eq!(status, StatusCode::OK);
+    let built = index["ember_guides"].as_array().unwrap();
+    assert!(built.len() >= 40, "expected a batch, got {}", built.len());
+    assert_eq!(built.len() as u64, index["ember_guides_total"]);
+    for card in built {
+        assert!(card["products"].as_u64().unwrap() >= 3);
+        assert!(card["trace"].as_str().is_some());
+        assert!(card["cost"].as_str().is_some());
+    }
+}
+
+#[tokio::test]
+async fn a_built_guide_opens_its_saved_ember_response() {
+    let (_, index) = get("/api/guides").await;
+    let id = index["ember_guides"][0]["id"].as_str().unwrap().to_owned();
+    let (status, map) = post("/api/search", &json!({ "category": id }).to_string()).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(map["parsed"]["by"], "ember");
+    assert_eq!(map["ember"]["by"], "ember");
+    assert!(map["ember"]["trace_id"].as_str().is_some());
+    assert!(map["products"].as_array().unwrap().len() >= 3);
+    for product in map["products"].as_array().unwrap() {
+        assert!(product["name"].as_str().unwrap().split_whitespace().count() > 1);
+        assert!(
+            product["price_source"]
+                .as_str()
+                .unwrap()
+                .starts_with("https://www.amazon.com/dp/")
+        );
+    }
 }
