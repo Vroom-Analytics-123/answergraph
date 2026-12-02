@@ -1,9 +1,9 @@
 mod spend_guard;
 
 use answergraph_providers::ember_client::{
-    Approval, EmberClient, Request, Transport, TransportError,
+    Approval, EmberClient, Outcome, Request, Transport, TransportError,
 };
-use answergraph_providers::spend_guard::{Ledger, Usage};
+use answergraph_providers::spend_guard::{Claim, Ledger, Usage};
 use serde_json::{Value, json};
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -103,6 +103,79 @@ impl Transport for Script {
             }),
         }
     }
+}
+
+#[test]
+fn a_stale_refusal_is_retried_instead_of_replayed() {
+    let (_dir, path) = temp_trace();
+    let ledger = open(&path, 1_767_000_000);
+    let request = request("1.00", "stale-refusal");
+    let fingerprint = format!(
+        "{}|{}",
+        request.call_key,
+        EmberClient::<Arc<Script>>::body(&request)
+    );
+    let Claim::Started { call_id } = ledger.claim(&fingerprint).unwrap() else {
+        panic!("the first claim wins the call");
+    };
+    let trace_id = ledger
+        .refused(&call_id, request.purpose, request.bucket)
+        .unwrap();
+    // Simulate the old ledger's bug: a refusal was stored as if it were a result.
+    let stale = Outcome {
+        ok: false,
+        error: Some("budget_exhausted".to_owned()),
+        trace_id: Some(trace_id.clone()),
+        output: None,
+        network_attempts: 0,
+        network_free_retries: 0,
+        refused: true,
+        replayed: false,
+        retried: false,
+        cache_write_failed: false,
+    };
+    ledger
+        .remember(
+            &call_id,
+            &fingerprint,
+            &trace_id,
+            &serde_json::to_string(&stale).unwrap(),
+        )
+        .unwrap();
+
+    let script = replies(vec![Reply::Ok(success())]);
+    let outcome = client_at(&path, Arc::clone(&script)).send(&request);
+    assert!(
+        outcome.ok && !outcome.replayed,
+        "the stale refusal is not an answer: {outcome:?}"
+    );
+    assert_eq!(calls(&script), 1, "the subject is sent for real");
+    assert_ne!(
+        outcome.trace_id.as_deref(),
+        Some(trace_id.as_str()),
+        "the retry gets a fresh trace"
+    );
+    let rows = ledger.rows().unwrap();
+    assert!(rows.iter().any(|row| row.outcome == "refused"));
+    assert!(rows.iter().any(|row| row.outcome == "ok"));
+}
+
+#[test]
+fn a_provider_error_is_retried_not_replayed() {
+    let (_dir, path) = temp_trace();
+    let script = replies(vec![Reply::BadRequest, Reply::Ok(success())]);
+    let client = client_at(&path, Arc::clone(&script));
+    let first = client.send(&request("1.00", "retry-error"));
+    assert_eq!(first.error.as_deref(), Some("provider_rejected"));
+    assert!(!first.replayed);
+
+    let second = client.send(&request("1.00", "retry-error"));
+    assert!(
+        second.ok && !second.replayed,
+        "a provider error is not a cached answer: {second:?}"
+    );
+    assert_eq!(calls(&script), 2, "the identical request is sent again");
+    assert_ne!(first.trace_id, second.trace_id);
 }
 
 #[test]
@@ -502,7 +575,7 @@ fn retrying_the_same_call_reuses_its_trace_items_without_new_spend() {
 }
 
 #[test]
-fn a_retry_that_cannot_be_reserved_fails_visibly_without_a_second_attempt() {
+fn a_retry_that_cannot_be_reserved_is_refused_but_stays_retryable() {
     let (_dir, path) = temp_trace();
     let ledger = open(&path, 1_767_000_000);
     // Each attempt reserves its own worst case: with this request's ~424-byte body, 1,000 output
@@ -536,9 +609,22 @@ fn a_retry_that_cannot_be_reserved_fails_visibly_without_a_second_attempt() {
         ),
         ("refused", 2, 0)
     );
-    // The refused retry is a finished call, so an identical later call replays it without spend.
-    let replay = client_at(&path, Arc::clone(&script)).send(&request("0.001000", "tight-1"));
-    assert!(replay.replayed && !replay.ok, "{replay:?}");
+    // A refusal is not a cached answer: once more budget is available, the identical call is
+    // sent again and can succeed.
+    let retry_script = replies(vec![Reply::Ok(success())]);
+    let retried = client_at(&path, Arc::clone(&retry_script)).send(&request("1.00", "tight-1"));
+    assert!(retried.ok && !retried.replayed, "{retried:?}");
+    assert_eq!(calls(&retry_script), 1, "the refused subject is retried");
+    assert_eq!(
+        ledger
+            .rows()
+            .unwrap()
+            .iter()
+            .filter(|row| row.outcome == "ok")
+            .count(),
+        1,
+        "the retry has its own successful trace"
+    );
 }
 
 #[test]

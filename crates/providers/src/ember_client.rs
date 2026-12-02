@@ -353,18 +353,37 @@ impl<T: Transport> EmberClient<T> {
         let call_id = match self.ledger.claim(&fingerprint) {
             Ok(Claim::Started { call_id }) => call_id,
             Ok(Claim::Finished {
-                call_id, result, ..
+                call_id,
+                result,
+                state,
+                ..
             }) => {
-                return match result.as_deref().map(serde_json::from_str::<Outcome>) {
-                    Some(Ok(outcome)) => Outcome {
-                        replayed: true,
-                        network_attempts: self.ledger.network_attempts(&call_id),
-                        ..outcome
-                    },
-                    // A terminal call without a stored result is answered as that refusal.
-                    None => Outcome::stopped("in_flight", None),
-                    Some(Err(_)) => Outcome::stopped("trace_unavailable", None),
-                };
+                if let Some(cached) = Self::cached_success(result.as_deref()) {
+                    return self.replayed(&call_id, cached);
+                }
+                // A result already delivered but not stored is never re-sent. Every other
+                // terminal outcome (refusal, provider error) is stale: drop it and let this call
+                // be made for real instead of replaying a failure forever.
+                if state == "unreplayable" {
+                    return Outcome::stopped("in_flight", None);
+                }
+                if self.ledger.release(&call_id).is_err() {
+                    return Outcome::stopped("trace_unavailable", None);
+                }
+                match self.ledger.claim(&fingerprint) {
+                    Ok(Claim::Started { call_id }) => call_id,
+                    Ok(Claim::Finished {
+                        call_id, result, ..
+                    }) => {
+                        // A concurrent caller won the retry. Reuse only a real success.
+                        return match Self::cached_success(result.as_deref()) {
+                            Some(cached) => self.replayed(&call_id, cached),
+                            None => Outcome::stopped("in_flight", None),
+                        };
+                    }
+                    Ok(Claim::InFlight(_)) => return Outcome::stopped("in_flight", None),
+                    Err(_) => return Outcome::stopped("trace_unavailable", None),
+                }
             }
             Ok(Claim::InFlight(_)) => return Outcome::stopped("in_flight", None),
             Err(_) => return Outcome::stopped("trace_unavailable", None),
@@ -385,64 +404,75 @@ impl<T: Transport> EmberClient<T> {
                     outcome
                 }
                 Err(Failure::Stopped(error)) => {
-                    return self.finish_refused(&call_id, request, &fingerprint, error);
+                    return self.finish_refused(&call_id, request, error);
                 }
                 Err(second) => {
                     let mut outcome = second.outcome(true);
                     outcome.retried = true;
                     outcome.network_attempts = self.ledger.network_attempts(&call_id);
-                    outcome
+                    return self.finish_failed(&call_id, outcome);
                 }
             },
             Err(failure) => {
-                return self.finish_failed(&call_id, &fingerprint, failure.outcome(false));
+                return self.finish_failed(&call_id, failure.outcome(false));
             }
         };
         self.remember(&call_id, &fingerprint, &mut outcome);
         outcome
     }
 
-    /// A local refusal of a claimed call (breaker or budget): traced, no reservation, no network.
+    /// A local refusal of a claimed call (breaker or budget): traced, no reservation, no network,
+    /// and never cached. The next identical call is allowed to try again.
     fn refuse(&self, call_id: &str, request: &Request<'_>, error: &str) -> Outcome {
         let trace_id = self
             .ledger
             .refused(call_id, request.purpose, request.bucket)
             .ok();
-        let mut outcome = Outcome::stopped(error, trace_id);
-        // A refusal is a final answer: store it, so the next identical call replays it instead of
-        // looking like a call that is still in flight.
-        self.remember(call_id, &Self::fingerprint(request), &mut outcome);
-        outcome
+        let _ = self.ledger.release(call_id);
+        Outcome::stopped(error, trace_id)
     }
 
     /// A refused retry after a lost first attempt: its own refusal row, consuming the retry.
-    fn finish_refused(
-        &self,
-        call_id: &str,
-        request: &Request<'_>,
-        fingerprint: &str,
-        error: &str,
-    ) -> Outcome {
+    fn finish_refused(&self, call_id: &str, request: &Request<'_>, error: &str) -> Outcome {
         let trace_id = self
             .ledger
             .retry_refused(call_id, request.purpose, request.bucket)
             .ok();
-        let mut outcome = Outcome::stopped(error, trace_id);
-        self.remember(call_id, fingerprint, &mut outcome);
+        let _ = self.ledger.release(call_id);
+        Outcome::stopped(error, trace_id)
+    }
+
+    fn finish_failed(&self, call_id: &str, outcome: Outcome) -> Outcome {
+        // A timeout, provider error or malformed answer is traced and settled, but it is not an
+        // answer: drop its claim so an identical later call can be attempted again.
+        let _ = self.ledger.release(call_id);
         outcome
     }
 
-    fn finish_failed(&self, call_id: &str, fingerprint: &str, mut outcome: Outcome) -> Outcome {
-        if outcome.trace_id.is_some() {
-            self.remember(call_id, fingerprint, &mut outcome);
+    /// Replays a validated success only; a stored refusal or error is never an answer.
+    fn cached_success(result: Option<&str>) -> Option<Outcome> {
+        let outcome: Outcome = serde_json::from_str(result?).ok()?;
+        (outcome.ok && outcome.output.is_some()).then_some(outcome)
+    }
+
+    fn replayed(&self, call_id: &str, outcome: Outcome) -> Outcome {
+        Outcome {
+            replayed: true,
+            network_attempts: self.ledger.network_attempts(call_id),
+            ..outcome
         }
-        outcome
     }
 
-    /// Stores the outcome for replay. A failure here does not invalidate the durable attempt
-    /// trace or the settled spend; it only means a later identical call is sent again, so the
-    /// caller is told with `cache_write_failed` rather than a claim that everything persisted.
+    /// Stores a validated success for replay. A failure here does not invalidate the durable
+    /// attempt trace or the settled spend; it only means a later identical call is sent again,
+    /// so the caller is told with `cache_write_failed` rather than a claim that everything
+    /// persisted.
     fn remember(&self, call_id: &str, fingerprint: &str, outcome: &mut Outcome) {
+        // Only a validated success is a reusable answer; a refusal or error must stay retryable.
+        if !outcome.ok || outcome.output.is_none() {
+            let _ = self.ledger.release(call_id);
+            return;
+        }
         let stored = serde_json::to_string(&*outcome).unwrap_or_default();
         let trace_id = outcome.trace_id.as_deref().unwrap_or_default();
         outcome.cache_write_failed = self

@@ -536,9 +536,10 @@ fn a_claim_is_owned_durably_from_the_moment_it_is_taken() {
     ));
 }
 
-/// A refusal is a terminal answer: the identical call replays it, and it never starts twice.
+/// A refusal is traced but is never a cached answer. Releasing the failed claim lets the
+/// identical request start again instead of replaying the refusal forever.
 #[test]
-fn a_refused_call_is_terminal_and_replays() {
+fn a_refusal_is_not_a_cached_answer() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("trace.db");
     let ledger = Ledger::open(&path).unwrap();
@@ -546,12 +547,15 @@ fn a_refused_call_is_terminal_and_replays() {
         panic!("the first claim wins the call");
     };
     ledger.refused(&call_id, "evaluation", "spike").unwrap();
+    let Claim::Finished { result, state, .. } = ledger.claim("refused-call").unwrap() else {
+        panic!("the refused call is terminal");
+    };
+    assert_eq!(result, None, "a refusal has no reusable result");
+    assert_eq!(state, "refused");
+    ledger.release(&call_id).unwrap();
     assert!(
-        matches!(
-            ledger.claim("refused-call").unwrap(),
-            Claim::Finished { .. }
-        ),
-        "a refusal is stored, not inferred"
+        matches!(ledger.claim("refused-call").unwrap(), Claim::Started { .. }),
+        "the same request can be tried again"
     );
 }
 
