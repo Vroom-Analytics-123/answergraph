@@ -6,6 +6,9 @@ test-results/
 playwright-report/
 .artifacts/portals/
 data/
+# The 200-guide snapshot is build input, not runtime state.
+!crates/api/data/
+!crates/api/data/live-guides.json
 .env
 .env.*
 !.env.example

@@ -14,19 +14,22 @@ type Ember = {
   cost: string | null; network_attempts: number; note: string;
 };
 type GuideCard = { id: string; label: string; blurb: string; products: number; filters: number };
+type GiftCard = GuideCard & { trend: boolean };
 type MapData = {
   supported: true; query: string; title: string; category: string; category_label: string; blurb: string;
   parsed: { by: string; subject: string; priorities: string[]; budget_cents: number | null };
   filters: FilterDef[]; products: Product[]; steps: Step[]; ember: Ember;
 };
 type Unsupported = { supported: false; note: string; categories: GuideCard[] };
-type GuideIndex = { total: number; note: string; categories: GuideCard[] };
+type GuideIndex = { total: number; note: string; categories: GuideCard[]; gift?: GiftCard[]; gift_total?: number; gift_source?: string; gift_built?: string };
 type Status = { mode: string; model: string; caps: { total: string; guide: string }; spent: string; searches: number };
 
 const EXAMPLES = [
+  'gifts for dad under $50',
   'noise cancelling headphones under $300',
-  'a lightweight camera with good video',
   'a quiet heater for a small bedroom',
+  'robot vacuum',
+  'podcast microphone',
   'an espresso machine under $500',
 ];
 
@@ -74,6 +77,7 @@ export function App() {
   const [loading, setLoading] = useState(false);
   const [weights, setWeights] = useState<Record<string, number>>({});
   const [selected, setSelected] = useState<string | null>(null);
+  const [guideFilter, setGuideFilter] = useState('');
 
   async function run(body: { query?: string; category?: string }) {
     setLoading(true);
@@ -122,6 +126,11 @@ export function App() {
     return () => { live = false; };
   }, []);
 
+  const giftList = useMemo(() => {
+    const all = index?.gift ?? [];
+    const needle = guideFilter.trim().toLowerCase();
+    return needle ? all.filter(card => card.label.toLowerCase().includes(needle)) : all;
+  }, [index, guideFilter]);
   const budget = map?.parsed.budget_cents ?? null;
   const found = useMemo(() => (map ? map.products.filter(product => budget === null || product.price_cents <= budget) : []), [map, budget]);
   const leftOut = map ? map.products.length - found.length : 0;
@@ -178,7 +187,7 @@ export function App() {
         </div>
       </form>
       <div className="chips">{EXAMPLES.map(example => <button type="button" key={example} onClick={() => setQuery(example)}>{example}</button>)}</div>
-      <p className="micro">Cameras, heaters, headphones and coffee machines only. Every price is a manufacturer list price, linked to its page.</p>
+      <p className="micro">Four curated guides, 200 gift guides and a live guide for anything else. Every price, rating and review count links the product page it came from.</p>
     </section>
 
     {loading && <section className="steps" data-testid="search-steps" aria-busy="true" aria-label="Search in progress">
@@ -215,10 +224,28 @@ export function App() {
       </article>)}</div>
     </section>}
 
+    {!map && !unsupported && !loading && (index?.gift?.length ?? 0) > 0 && <section className="gift-guides" aria-label="Gift guides">
+      <div className="guides-head">
+        <p className="eyebrow">{index?.gift_total ?? 200} gift guides · every product page cited</p>
+        <h2>Google's Holiday 100 2026, turned into guides.</h2>
+        <p>Each guide lists real products with the price, rating and review count its product page showed. A guide opens without a model call; searching for anything else builds a new one.</p>
+      </div>
+      <label className="gift-search" htmlFor="guide-filter">Find a gift guide</label>
+      <input id="guide-filter" className="gift-filter" value={guideFilter} maxLength={60} onChange={event => setGuideFilter(event.target.value)} placeholder="Try dad, coffee, cozy, under 25…" />
+      <div className="gift-grid">{giftList.map(card => <button type="button" key={card.id} className="gift-card" data-testid="gift-guide" onClick={() => open(card)}>
+        <span className="gift-label">{card.label}</span>
+        <span className="guide-meta">{card.products} products · {card.filters} filters</span>
+        {card.trend && <span className="gift-badge">Holiday 100</span>}
+      </button>)}</div>
+      {giftList.length === 0 && <p className="micro">No saved guide matches “{guideFilter}”. Search above to build one.</p>}
+    </section>}
+
     {map && <section className="map" data-testid="map" aria-label="Guide mind map">
       <div className="map-head">
         <p className="eyebrow">Title · the product you searched · {found.length} found{leftOut > 0 ? ` · ${leftOut} left out over ${money(budget ?? 0)}` : ''}</p>
-        <p className="map-tag">{map.parsed.by === 'ember' ? 'Ember read your words' : map.parsed.by === 'guide' ? 'Saved guide, no model call' : 'Rules read your words'}{map.parsed.priorities.length > 0 ? ` · ${map.parsed.priorities.filter(key => key !== 'price').map(key => map.filters.find(filter => filter.key === key)?.label).filter(Boolean).join(' · ')}` : ''}</p>
+        <p className="map-tag">{map.category === 'gift'
+          ? (map.parsed.by === 'guide' ? 'Saved gift guide · no model call' : 'New guide · built from product pages')
+          : map.parsed.by === 'ember' ? 'Ember read your words' : map.parsed.by === 'guide' ? 'Saved guide, no model call' : 'Rules read your words'}{map.parsed.priorities.length > 0 ? ` · ${map.parsed.priorities.filter(key => key !== 'price').map(key => map.filters.find(filter => filter.key === key)?.label).filter(Boolean).join(' · ')}` : ''}</p>
         <button type="button" className="quiet" onClick={reset}>New search</button>
       </div>
 
@@ -307,13 +334,14 @@ export function App() {
       <h2>The power of Ember: one small call, then plain code.</h2>
       <p>Ember does the one job that needs judgement — reading a sentence into a guide and a short list of priorities, as strict JSON with no prose. That is one call per search, capped per call and by a hard ledger.</p>
       <p>Everything after the parse — {index?.total ?? 200} products, five filters, the scores, the winners and every green, amber or red highlight — is deterministic code. No second model call and no AI re-ranking, so Ember stays inexpensive but effective: the judgement is small, and the arithmetic is exact.</p>
-      <p className="ember-stats">Model {status?.model ?? 'muse-ember-1.0'} · {status?.mode === 'synthetic' ? 'sample mode, no model is called' : 'live mode'} · ceiling {status?.caps.total ?? '$10'} · spent {status?.spent ?? '$0'} · {status?.searches ?? 0} searches.</p>
+      <p>{index?.gift_total ?? 200} gift guides skip the model entirely: their subject and filters are plain rules, and every price, rating and review count comes from the linked product page. A live guide costs no inference and says it was built that way.</p>
+      <p className="ember-stats">Model {status?.model ?? 'muse-ember-1.0'} · {status?.mode === 'synthetic' ? 'sample mode, no model is called' : 'live mode'} · ceiling {status?.caps.total ?? '$10'} · spent {status?.spent ?? '$0'} · {status?.searches ?? 0} searches · {index?.gift_total ?? 200} gift guides.</p>
       {map && <p className="ember-stats">{map.ember.note}{map.ember.trace_id ? ` Trace ${map.ember.trace_id}.` : ''}{map.ember.cost ? ` Cost ${map.ember.cost}.` : ''}</p>}
     </section>
 
     <footer>
       <span>AnswerGraph · Evidence before answers.</span>
-      <span>List prices from manufacturer pages. Check the link before you buy.</span>
+      <span>Prices, ratings and review counts come from the linked product pages. Check the link before you buy.</span>
     </footer>
   </main>;
 }
