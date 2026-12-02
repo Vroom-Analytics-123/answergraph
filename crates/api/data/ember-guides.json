@@ -7753,6 +7753,1022 @@
         "supported": true,
         "title": "Coach Margot Sandal guide"
       }
+    },
+    {
+      "id": "ember-cecred-restoring-hair-and-edge-drops",
+      "label": "Cécred Restoring Hair and Edge Drops guide",
+      "query": "Cécred Restoring Hair and Edge Drops",
+      "store": "Amazon search page",
+      "map": {
+        "blurb": "Cécred Restoring Hair and Edge Drops guide: 3 live Amazon products, every fact verified by Ember and linked to its product page.",
+        "category": "gift",
+        "category_label": "Cécred Restoring Hair and Edge Drops guide",
+        "ember": {
+          "by": "ember",
+          "cost": "0.000363",
+          "mode": "live",
+          "model": "muse-ember-1.0",
+          "network_attempts": 1,
+          "note": "Ember read the search and verified the product facts in one structured call.",
+          "trace_id": "trc-0000000001df"
+        },
+        "filters": [
+          {
+            "better": "lower",
+            "from_query": false,
+            "hint": "The price the linked product page listed.",
+            "key": "price",
+            "label": "Price",
+            "source": "https://en.wikipedia.org/wiki/List_price",
+            "unit": "USD",
+            "weight": 30
+          },
+          {
+            "better": "higher",
+            "from_query": false,
+            "hint": "The average star rating the product page lists.",
+            "key": "rating",
+            "label": "Rating",
+            "source": "https://en.wikipedia.org/wiki/Online_review",
+            "unit": "stars",
+            "weight": 30
+          },
+          {
+            "better": "higher",
+            "from_query": false,
+            "hint": "How many ratings the product page lists.",
+            "key": "reviews",
+            "label": "Reviews",
+            "source": "https://en.wikipedia.org/wiki/Online_review",
+            "unit": "ratings",
+            "weight": 20
+          },
+          {
+            "better": "higher",
+            "from_query": false,
+            "hint": "The rounded 'bought in past month' count the page lists.",
+            "key": "sales",
+            "label": "Bought last month",
+            "source": "https://www.amazon.com/gp/bestsellers",
+            "unit": "bought/mo",
+            "weight": 20
+          }
+        ],
+        "parsed": {
+          "budget_cents": null,
+          "by": "ember",
+          "priorities": [],
+          "priorities_from_words": false,
+          "raw_priorities": [],
+          "subject": "Cécred Restoring Hair and Edge Drops guide"
+        },
+        "products": [
+          {
+            "brand": "Nutrafol",
+            "id": "B07QZ5CTTF",
+            "name": "Nutrafol Women's Balance Hair Growth Supplement",
+            "price_cents": 8800,
+            "price_source": "https://www.amazon.com/dp/B07QZ5CTTF",
+            "source": "https://www.amazon.com/dp/B07QZ5CTTF",
+            "values": {
+              "price": 8800,
+              "rating": 4.2,
+              "reviews": 22000,
+              "sales": 100000
+            }
+          },
+          {
+            "brand": "OLAPLEX",
+            "id": "B07VR1NDSQ",
+            "name": "OLAPLEX N°.7 Bonding Hair Oil, High Shine | Heat Protection Up to 450°F/232°C, Use on Wet or Dry Hair, Vitamin E and Sunfl...",
+            "price_cents": 3200,
+            "price_source": "https://www.amazon.com/dp/B07VR1NDSQ",
+            "source": "https://www.amazon.com/dp/B07VR1NDSQ",
+            "values": {
+              "price": 3200,
+              "rating": 4.7,
+              "reviews": 64300,
+              "sales": 60000
+            }
+          },
+          {
+            "brand": "K18",
+            "id": "B09HR5KSR8",
+            "name": "K18 Leave-In Molecular Repair Hair Mask | Peptide Hair Treatment Mask Repairs Bleach, Color, Chemical Services, Heat Damag...",
+            "price_cents": 2900,
+            "price_source": "https://www.amazon.com/dp/B09HR5KSR8",
+            "source": "https://www.amazon.com/dp/B09HR5KSR8",
+            "values": {
+              "price": 2900,
+              "rating": 4.3,
+              "reviews": 33700,
+              "sales": 40000
+            }
+          }
+        ],
+        "query": "Cécred Restoring Hair and Edge Drops",
+        "steps": [
+          {
+            "detail": "Ember read one sentence into a subject and a short priority list.",
+            "label": "Read your words",
+            "ms": 2352
+          },
+          {
+            "detail": "Ember kept 3 of 8 supplied facts, each with a price, rating, review count and product page.",
+            "label": "Verified the live product facts",
+            "ms": 0
+          },
+          {
+            "detail": "12 values, each linking the product page it came from.",
+            "label": "Loaded cited values",
+            "ms": 0
+          },
+          {
+            "detail": "4 filters; price always counts when a budget is stated.",
+            "label": "Set your filters",
+            "ms": 0
+          }
+        ],
+        "supported": true,
+        "title": "Cécred Restoring Hair and Edge Drops guide"
+      }
+    },
+    {
+      "id": "ember-sephora-favorites-holiday-perfume-sampler",
+      "label": "Sephora Favorites Holiday Perfume Sampler",
+      "query": "Sephora Favorites Holiday Perfume Sampler",
+      "store": "Amazon search page",
+      "map": {
+        "blurb": "Sephora Favorites Holiday Perfume Sampler: 4 live Amazon products, every fact verified by Ember and linked to its product page.",
+        "category": "gift",
+        "category_label": "Sephora Favorites Holiday Perfume Sampler",
+        "ember": {
+          "by": "ember",
+          "cost": "0.000289",
+          "mode": "live",
+          "model": "muse-ember-1.0",
+          "network_attempts": 1,
+          "note": "Ember read the search and verified the product facts in one structured call.",
+          "trace_id": "trc-0000000001e3"
+        },
+        "filters": [
+          {
+            "better": "lower",
+            "from_query": false,
+            "hint": "The price the linked product page listed.",
+            "key": "price",
+            "label": "Price",
+            "source": "https://en.wikipedia.org/wiki/List_price",
+            "unit": "USD",
+            "weight": 30
+          },
+          {
+            "better": "higher",
+            "from_query": false,
+            "hint": "The average star rating the product page lists.",
+            "key": "rating",
+            "label": "Rating",
+            "source": "https://en.wikipedia.org/wiki/Online_review",
+            "unit": "stars",
+            "weight": 30
+          },
+          {
+            "better": "higher",
+            "from_query": false,
+            "hint": "How many ratings the product page lists.",
+            "key": "reviews",
+            "label": "Reviews",
+            "source": "https://en.wikipedia.org/wiki/Online_review",
+            "unit": "ratings",
+            "weight": 20
+          },
+          {
+            "better": "higher",
+            "from_query": false,
+            "hint": "The rounded 'bought in past month' count the page lists.",
+            "key": "sales",
+            "label": "Bought last month",
+            "source": "https://www.amazon.com/gp/bestsellers",
+            "unit": "bought/mo",
+            "weight": 20
+          }
+        ],
+        "parsed": {
+          "budget_cents": null,
+          "by": "ember",
+          "priorities": [],
+          "priorities_from_words": false,
+          "raw_priorities": [],
+          "subject": "Sephora Favorites Holiday Perfume Sampler"
+        },
+        "products": [
+          {
+            "brand": "Cologne",
+            "id": "B0B58X77NB",
+            "name": "Cologne Samples for Men - 12 Designer Fragrance Brands",
+            "price_cents": 3299,
+            "price_source": "https://www.amazon.com/dp/B0B58X77NB",
+            "source": "https://www.amazon.com/dp/B0B58X77NB",
+            "values": {
+              "price": 3299,
+              "rating": 4.1,
+              "reviews": 4000,
+              "sales": 6000
+            }
+          },
+          {
+            "brand": "PHLUR",
+            "id": "B0H46JTHT9",
+            "name": "PHLUR Body Mist Discovery Set of 5 (1 Fl Oz Each) | Hair and Body Perfume Sample Set - Vanilla Skin, Beach Skin, Heavy Cre...",
+            "price_cents": 4200,
+            "price_source": "https://www.amazon.com/dp/B0H46JTHT9",
+            "source": "https://www.amazon.com/dp/B0H46JTHT9",
+            "values": {
+              "price": 4200,
+              "rating": 4.1,
+              "reviews": 95,
+              "sales": 6000
+            }
+          },
+          {
+            "brand": "Advent",
+            "id": "B0CCF4KQTF",
+            "name": "Advent Calendar 2026 for Women – 24pc Perfume Gift Set for Her – Christmas Beauty Gifts for Women, Wife, Mom, Teen Girls Floral Fragrance Sampler, Travel-Size Perfumes - Holiday Co",
+            "price_cents": 4975,
+            "price_source": "https://www.amazon.com/dp/B0CCF4KQTF",
+            "source": "https://www.amazon.com/dp/B0CCF4KQTF",
+            "values": {
+              "price": 4975,
+              "rating": 4.3,
+              "reviews": 813,
+              "sales": 5000
+            }
+          },
+          {
+            "brand": "PHLUR",
+            "id": "B0GT5ZGYXL",
+            "name": "PHLUR Fragrance Discovery Set (2026) - 8pc Perfume Sample Set | Features New Releases Cherry Stem, Afterglow and Honey Moo...",
+            "price_cents": 3900,
+            "price_source": "https://www.amazon.com/dp/B0GT5ZGYXL",
+            "source": "https://www.amazon.com/dp/B0GT5ZGYXL",
+            "values": {
+              "price": 3900,
+              "rating": 4.3,
+              "reviews": 2026,
+              "sales": 4000
+            }
+          }
+        ],
+        "query": "Sephora Favorites Holiday Perfume Sampler",
+        "steps": [
+          {
+            "detail": "Ember read one sentence into a subject and a short priority list.",
+            "label": "Read your words",
+            "ms": 1636
+          },
+          {
+            "detail": "Ember kept 4 of 8 supplied facts, each with a price, rating, review count and product page.",
+            "label": "Verified the live product facts",
+            "ms": 0
+          },
+          {
+            "detail": "16 values, each linking the product page it came from.",
+            "label": "Loaded cited values",
+            "ms": 0
+          },
+          {
+            "detail": "4 filters; price always counts when a budget is stated.",
+            "label": "Set your filters",
+            "ms": 0
+          }
+        ],
+        "supported": true,
+        "title": "Sephora Favorites Holiday Perfume Sampler"
+      }
+    },
+    {
+      "id": "ember-hostess-gifts",
+      "label": "Hostess Gift Guide",
+      "query": "hostess gifts",
+      "store": "Amazon search page",
+      "map": {
+        "blurb": "Hostess Gift Guide: 6 live Amazon products, every fact verified by Ember and linked to its product page.",
+        "category": "gift",
+        "category_label": "Hostess Gift Guide",
+        "ember": {
+          "by": "ember",
+          "cost": "0.000219",
+          "mode": "live",
+          "model": "muse-ember-1.0",
+          "network_attempts": 1,
+          "note": "Ember read the search and verified the product facts in one structured call.",
+          "trace_id": "trc-0000000001e7"
+        },
+        "filters": [
+          {
+            "better": "lower",
+            "from_query": false,
+            "hint": "The price the linked product page listed.",
+            "key": "price",
+            "label": "Price",
+            "source": "https://en.wikipedia.org/wiki/List_price",
+            "unit": "USD",
+            "weight": 30
+          },
+          {
+            "better": "higher",
+            "from_query": false,
+            "hint": "The average star rating the product page lists.",
+            "key": "rating",
+            "label": "Rating",
+            "source": "https://en.wikipedia.org/wiki/Online_review",
+            "unit": "stars",
+            "weight": 30
+          },
+          {
+            "better": "higher",
+            "from_query": false,
+            "hint": "How many ratings the product page lists.",
+            "key": "reviews",
+            "label": "Reviews",
+            "source": "https://en.wikipedia.org/wiki/Online_review",
+            "unit": "ratings",
+            "weight": 20
+          },
+          {
+            "better": "higher",
+            "from_query": false,
+            "hint": "The rounded 'bought in past month' count the page lists.",
+            "key": "sales",
+            "label": "Bought last month",
+            "source": "https://www.amazon.com/gp/bestsellers",
+            "unit": "bought/mo",
+            "weight": 20
+          }
+        ],
+        "parsed": {
+          "budget_cents": null,
+          "by": "ember",
+          "priorities": [],
+          "priorities_from_words": false,
+          "raw_priorities": [],
+          "subject": "Hostess Gift Guide"
+        },
+        "products": [
+          {
+            "brand": "GODONLIF",
+            "id": "B0CTJGJL2T",
+            "name": "GODONLIF Candle Warmer Lamp with Timer, Birthday Gifts for Women Home Decor | 24h Cycle Timer Dimmable Wax Melt Warmer wit...",
+            "price_cents": 1699,
+            "price_source": "https://www.amazon.com/dp/B0CTJGJL2T",
+            "source": "https://www.amazon.com/dp/B0CTJGJL2T",
+            "values": {
+              "price": 1699,
+              "rating": 4.6,
+              "reviews": 12600,
+              "sales": 100000
+            }
+          },
+          {
+            "brand": "Candle",
+            "id": "B0DZFGTCLR",
+            "name": "Candle Warmer Lamp with Timer Home Decor Birthday Gifts for Women",
+            "price_cents": 1799,
+            "price_source": "https://www.amazon.com/dp/B0DZFGTCLR",
+            "source": "https://www.amazon.com/dp/B0DZFGTCLR",
+            "values": {
+              "price": 1799,
+              "rating": 4.6,
+              "reviews": 7600,
+              "sales": 60000
+            }
+          },
+          {
+            "brand": "Bedsure",
+            "id": "B0BPLB81LX",
+            "name": "Bedsure GentleSoft White Throw Blanket for Couch - Christmas Decorations for Home Room Decor, Christmas Birthday Gifts for...",
+            "price_cents": 1499,
+            "price_source": "https://www.amazon.com/dp/B0BPLB81LX",
+            "source": "https://www.amazon.com/dp/B0BPLB81LX",
+            "values": {
+              "price": 1499,
+              "rating": 4.6,
+              "reviews": 29600,
+              "sales": 50000
+            }
+          },
+          {
+            "brand": "Electric",
+            "id": "B095JZTMGX",
+            "name": "Electric Candle Lighter, Christmas Stocking Stuffers Gifts for Women Mom Men Wife, USB Arc Rechargeable Windproof Long Lighter for Candle BBQ Housewarming Birthday Gifts Idals",
+            "price_cents": 1399,
+            "price_source": "https://www.amazon.com/dp/B095JZTMGX",
+            "source": "https://www.amazon.com/dp/B095JZTMGX",
+            "values": {
+              "price": 1399,
+              "rating": 4.4,
+              "reviews": 24000,
+              "sales": 30000
+            }
+          },
+          {
+            "brand": "Ad",
+            "id": "B0CHMDT2FM",
+            "name": "Ad - Blriet Shower Steamers Aromatherapy Relief Gifts for Women Teen Girls 8 ct | Birthday Gifts Basket Christma...",
+            "price_cents": 999,
+            "price_source": "https://www.amazon.com/dp/B0CHMDT2FM",
+            "source": "https://www.amazon.com/dp/B0CHMDT2FM",
+            "values": {
+              "price": 999,
+              "rating": 4.4,
+              "reviews": 5900,
+              "sales": 20000
+            }
+          },
+          {
+            "brand": "Candle",
+            "id": "B0BWJRJYS7",
+            "name": "Candle Warmer Lamp with Timer, Vintage Home Decor, Gifts for Women",
+            "price_cents": 1999,
+            "price_source": "https://www.amazon.com/dp/B0BWJRJYS7",
+            "source": "https://www.amazon.com/dp/B0BWJRJYS7",
+            "values": {
+              "price": 1999,
+              "rating": 4.6,
+              "reviews": 5500,
+              "sales": 20000
+            }
+          }
+        ],
+        "query": "hostess gifts",
+        "steps": [
+          {
+            "detail": "Ember read one sentence into a subject and a short priority list.",
+            "label": "Read your words",
+            "ms": 1486
+          },
+          {
+            "detail": "Ember kept 6 of 8 supplied facts, each with a price, rating, review count and product page.",
+            "label": "Verified the live product facts",
+            "ms": 0
+          },
+          {
+            "detail": "24 values, each linking the product page it came from.",
+            "label": "Loaded cited values",
+            "ms": 0
+          },
+          {
+            "detail": "4 filters; price always counts when a budget is stated.",
+            "label": "Set your filters",
+            "ms": 0
+          }
+        ],
+        "supported": true,
+        "title": "Hostess Gift Guide"
+      }
+    },
+    {
+      "id": "ember-summer-fridays-jet-lag-mask",
+      "label": "Summer Fridays Jet Lag Mask alternatives",
+      "query": "Summer Fridays Jet Lag Mask",
+      "store": "Amazon search page",
+      "map": {
+        "blurb": "Summer Fridays Jet Lag Mask alternatives: 3 live Amazon products, every fact verified by Ember and linked to its product page.",
+        "category": "gift",
+        "category_label": "Summer Fridays Jet Lag Mask alternatives",
+        "ember": {
+          "by": "ember",
+          "cost": "0.000253",
+          "mode": "live",
+          "model": "muse-ember-1.0",
+          "network_attempts": 1,
+          "note": "Ember read the search and verified the product facts in one structured call.",
+          "trace_id": "trc-0000000001eb"
+        },
+        "filters": [
+          {
+            "better": "lower",
+            "from_query": false,
+            "hint": "The price the linked product page listed.",
+            "key": "price",
+            "label": "Price",
+            "source": "https://en.wikipedia.org/wiki/List_price",
+            "unit": "USD",
+            "weight": 30
+          },
+          {
+            "better": "higher",
+            "from_query": false,
+            "hint": "The average star rating the product page lists.",
+            "key": "rating",
+            "label": "Rating",
+            "source": "https://en.wikipedia.org/wiki/Online_review",
+            "unit": "stars",
+            "weight": 30
+          },
+          {
+            "better": "higher",
+            "from_query": false,
+            "hint": "How many ratings the product page lists.",
+            "key": "reviews",
+            "label": "Reviews",
+            "source": "https://en.wikipedia.org/wiki/Online_review",
+            "unit": "ratings",
+            "weight": 20
+          },
+          {
+            "better": "higher",
+            "from_query": false,
+            "hint": "The rounded 'bought in past month' count the page lists.",
+            "key": "sales",
+            "label": "Bought last month",
+            "source": "https://www.amazon.com/gp/bestsellers",
+            "unit": "bought/mo",
+            "weight": 20
+          }
+        ],
+        "parsed": {
+          "budget_cents": null,
+          "by": "ember",
+          "priorities": [],
+          "priorities_from_words": false,
+          "raw_priorities": [],
+          "subject": "Summer Fridays Jet Lag Mask alternatives"
+        },
+        "products": [
+          {
+            "brand": "Ad",
+            "id": "B0B2RM68G2",
+            "name": "Ad - BIODANCE Bio-Collagen Real Deep Mask for Hydrating & Plumping (4ea) | Overnight Hydrogel Hydrating Face Mas...",
+            "price_cents": 1600,
+            "price_source": "https://www.amazon.com/dp/B0B2RM68G2",
+            "source": "https://www.amazon.com/dp/B0B2RM68G2",
+            "values": {
+              "price": 1600,
+              "rating": 4.5,
+              "reviews": 53500,
+              "sales": 100000
+            }
+          },
+          {
+            "brand": "medicube",
+            "id": "B0FLQ3DCH2",
+            "name": "medicube Wrapping Mask Collagen Glazed Milky Glow - Daytime Peel Off Mask | Quick and Easy Care with Glutathione, Niacinam...",
+            "price_cents": 1900,
+            "price_source": "https://www.amazon.com/dp/B0FLQ3DCH2",
+            "source": "https://www.amazon.com/dp/B0FLQ3DCH2",
+            "values": {
+              "price": 1900,
+              "rating": 4.5,
+              "reviews": 1800,
+              "sales": 20000
+            }
+          },
+          {
+            "brand": "Bio-Collagen",
+            "id": "B0FKCJMB75",
+            "name": "Bio-Collagen Face Mask Overnight – Hydrating Korean Sheet Mask – Niacinamide & Low Molecular Collagen – Firming & Smoothing Skincare for All Skin Types – 4 Masks",
+            "price_cents": 4499,
+            "price_source": "https://www.amazon.com/dp/B0FKCJMB75",
+            "source": "https://www.amazon.com/dp/B0FKCJMB75",
+            "values": {
+              "price": 4499,
+              "rating": 4.2,
+              "reviews": 1900,
+              "sales": 10000
+            }
+          }
+        ],
+        "query": "Summer Fridays Jet Lag Mask",
+        "steps": [
+          {
+            "detail": "Ember read one sentence into a subject and a short priority list.",
+            "label": "Read your words",
+            "ms": 1765
+          },
+          {
+            "detail": "Ember kept 3 of 8 supplied facts, each with a price, rating, review count and product page.",
+            "label": "Verified the live product facts",
+            "ms": 0
+          },
+          {
+            "detail": "12 values, each linking the product page it came from.",
+            "label": "Loaded cited values",
+            "ms": 0
+          },
+          {
+            "detail": "4 filters; price always counts when a budget is stated.",
+            "label": "Set your filters",
+            "ms": 0
+          }
+        ],
+        "supported": true,
+        "title": "Summer Fridays Jet Lag Mask alternatives"
+      }
+    },
+    {
+      "id": "ember-meghan-mccain",
+      "label": "Meghan McCain Gift Guide",
+      "query": "meghan mccain",
+      "store": "Amazon search page",
+      "map": {
+        "blurb": "Meghan McCain Gift Guide: 3 live Amazon products, every fact verified by Ember and linked to its product page.",
+        "category": "gift",
+        "category_label": "Meghan McCain Gift Guide",
+        "ember": {
+          "by": "ember",
+          "cost": "0.000202",
+          "mode": "live",
+          "model": "muse-ember-1.0",
+          "network_attempts": 1,
+          "note": "Ember read the search and verified the product facts in one structured call.",
+          "trace_id": "trc-0000000001ef"
+        },
+        "filters": [
+          {
+            "better": "lower",
+            "from_query": false,
+            "hint": "The price the linked product page listed.",
+            "key": "price",
+            "label": "Price",
+            "source": "https://en.wikipedia.org/wiki/List_price",
+            "unit": "USD",
+            "weight": 37.5
+          },
+          {
+            "better": "higher",
+            "from_query": false,
+            "hint": "The average star rating the product page lists.",
+            "key": "rating",
+            "label": "Rating",
+            "source": "https://en.wikipedia.org/wiki/Online_review",
+            "unit": "stars",
+            "weight": 37.5
+          },
+          {
+            "better": "higher",
+            "from_query": false,
+            "hint": "How many ratings the product page lists.",
+            "key": "reviews",
+            "label": "Reviews",
+            "source": "https://en.wikipedia.org/wiki/Online_review",
+            "unit": "ratings",
+            "weight": 25
+          }
+        ],
+        "parsed": {
+          "budget_cents": null,
+          "by": "ember",
+          "priorities": [],
+          "priorities_from_words": false,
+          "raw_priorities": [],
+          "subject": "Meghan McCain Gift Guide"
+        },
+        "products": [
+          {
+            "brand": "The",
+            "id": "B0D4WFR6TZ",
+            "name": "The Sinner alternative cover",
+            "price_cents": 1699,
+            "price_source": "https://www.amazon.com/dp/B0D4WFR6TZ",
+            "source": "https://www.amazon.com/dp/B0D4WFR6TZ",
+            "values": {
+              "price": 1699,
+              "rating": 4.3,
+              "reviews": 67400
+            }
+          },
+          {
+            "brand": "The",
+            "id": "0063443910",
+            "name": "The Steps: A Memoir",
+            "price_cents": 1625,
+            "price_source": "https://www.amazon.com/dp/0063443910",
+            "source": "https://www.amazon.com/dp/0063443910",
+            "values": {
+              "price": 1625,
+              "rating": 4.8,
+              "reviews": 2800
+            }
+          },
+          {
+            "brand": "My",
+            "id": "1416975284",
+            "name": "My Dad, John Mccain",
+            "price_cents": 1447,
+            "price_source": "https://www.amazon.com/dp/1416975284",
+            "source": "https://www.amazon.com/dp/1416975284",
+            "values": {
+              "price": 1447,
+              "rating": 4.6,
+              "reviews": 48
+            }
+          }
+        ],
+        "query": "meghan mccain",
+        "steps": [
+          {
+            "detail": "Ember read one sentence into a subject and a short priority list.",
+            "label": "Read your words",
+            "ms": 1214
+          },
+          {
+            "detail": "Ember kept 3 of 7 supplied facts, each with a price, rating, review count and product page.",
+            "label": "Verified the live product facts",
+            "ms": 0
+          },
+          {
+            "detail": "12 values, each linking the product page it came from.",
+            "label": "Loaded cited values",
+            "ms": 0
+          },
+          {
+            "detail": "3 filters; price always counts when a budget is stated.",
+            "label": "Set your filters",
+            "ms": 0
+          }
+        ],
+        "supported": true,
+        "title": "Meghan McCain Gift Guide"
+      }
+    },
+    {
+      "id": "ember-raphinha",
+      "label": "Raphinha soccer jersey gift guide",
+      "query": "raphinha",
+      "store": "Amazon search page",
+      "map": {
+        "blurb": "Raphinha soccer jersey gift guide: 3 live Amazon products, every fact verified by Ember and linked to its product page.",
+        "category": "gift",
+        "category_label": "Raphinha soccer jersey gift guide",
+        "ember": {
+          "by": "ember",
+          "cost": "0.000241",
+          "mode": "live",
+          "model": "muse-ember-1.0",
+          "network_attempts": 1,
+          "note": "Ember read the search and verified the product facts in one structured call.",
+          "trace_id": "trc-0000000001f3"
+        },
+        "filters": [
+          {
+            "better": "lower",
+            "from_query": false,
+            "hint": "The price the linked product page listed.",
+            "key": "price",
+            "label": "Price",
+            "source": "https://en.wikipedia.org/wiki/List_price",
+            "unit": "USD",
+            "weight": 30
+          },
+          {
+            "better": "higher",
+            "from_query": false,
+            "hint": "The average star rating the product page lists.",
+            "key": "rating",
+            "label": "Rating",
+            "source": "https://en.wikipedia.org/wiki/Online_review",
+            "unit": "stars",
+            "weight": 30
+          },
+          {
+            "better": "higher",
+            "from_query": false,
+            "hint": "How many ratings the product page lists.",
+            "key": "reviews",
+            "label": "Reviews",
+            "source": "https://en.wikipedia.org/wiki/Online_review",
+            "unit": "ratings",
+            "weight": 20
+          },
+          {
+            "better": "higher",
+            "from_query": false,
+            "hint": "The rounded 'bought in past month' count the page lists.",
+            "key": "sales",
+            "label": "Bought last month",
+            "source": "https://www.amazon.com/gp/bestsellers",
+            "unit": "bought/mo",
+            "weight": 20
+          }
+        ],
+        "parsed": {
+          "budget_cents": null,
+          "by": "ember",
+          "priorities": [],
+          "priorities_from_words": false,
+          "raw_priorities": [],
+          "subject": "Raphinha soccer jersey gift guide"
+        },
+        "products": [
+          {
+            "brand": "7",
+            "id": "B0GRW9N2FX",
+            "name": "#7 Special Dragon Edition Kids Soccer Jersey Kit Shorts Youth Sizes.",
+            "price_cents": 3799,
+            "price_source": "https://www.amazon.com/dp/B0GRW9N2FX",
+            "source": "https://www.amazon.com/dp/B0GRW9N2FX",
+            "values": {
+              "price": 3799,
+              "rating": 4.6,
+              "reviews": 162,
+              "sales": 500
+            }
+          },
+          {
+            "brand": "7",
+            "id": "B0H6FV3JF4",
+            "name": "#7 No Kids Football Soccer Jersey/Shorts/Socks Kit Youth Sizes",
+            "price_cents": 3999,
+            "price_source": "https://www.amazon.com/dp/B0H6FV3JF4",
+            "source": "https://www.amazon.com/dp/B0H6FV3JF4",
+            "values": {
+              "price": 3999,
+              "rating": 4.8,
+              "reviews": 54,
+              "sales": 50
+            }
+          },
+          {
+            "brand": "Goat",
+            "id": "B0H72WVT91",
+            "name": "Goat of Soccer No #7 Kids Football Soccer Jersey/Shorts/Socks Kit Youth Sizes-",
+            "price_cents": 3999,
+            "price_source": "https://www.amazon.com/dp/B0H72WVT91",
+            "source": "https://www.amazon.com/dp/B0H72WVT91",
+            "values": {
+              "price": 3999,
+              "rating": 4.7,
+              "reviews": 35,
+              "sales": 50
+            }
+          }
+        ],
+        "query": "raphinha",
+        "steps": [
+          {
+            "detail": "Ember read one sentence into a subject and a short priority list.",
+            "label": "Read your words",
+            "ms": 2519
+          },
+          {
+            "detail": "Ember kept 3 of 8 supplied facts, each with a price, rating, review count and product page.",
+            "label": "Verified the live product facts",
+            "ms": 0
+          },
+          {
+            "detail": "12 values, each linking the product page it came from.",
+            "label": "Loaded cited values",
+            "ms": 0
+          },
+          {
+            "detail": "4 filters; price always counts when a budget is stated.",
+            "label": "Set your filters",
+            "ms": 0
+          }
+        ],
+        "supported": true,
+        "title": "Raphinha soccer jersey gift guide"
+      }
+    },
+    {
+      "id": "ember-sol-de-janeiro-brazilian-play-body-wash",
+      "label": "Sol de Janeiro Brazilian Play Body Wash",
+      "query": "Sol de Janeiro Brazilian Play Body Wash",
+      "store": "Amazon search page",
+      "map": {
+        "blurb": "Sol de Janeiro Brazilian Play Body Wash: 3 live Amazon products, every fact verified by Ember and linked to its product page.",
+        "category": "gift",
+        "category_label": "Sol de Janeiro Brazilian Play Body Wash",
+        "ember": {
+          "by": "ember",
+          "cost": "0.000439",
+          "mode": "live",
+          "model": "muse-ember-1.0",
+          "network_attempts": 1,
+          "note": "Ember read the search and verified the product facts in one structured call.",
+          "trace_id": "trc-0000000001f7"
+        },
+        "filters": [
+          {
+            "better": "lower",
+            "from_query": false,
+            "hint": "The price the linked product page listed.",
+            "key": "price",
+            "label": "Price",
+            "source": "https://en.wikipedia.org/wiki/List_price",
+            "unit": "USD",
+            "weight": 30
+          },
+          {
+            "better": "higher",
+            "from_query": false,
+            "hint": "The average star rating the product page lists.",
+            "key": "rating",
+            "label": "Rating",
+            "source": "https://en.wikipedia.org/wiki/Online_review",
+            "unit": "stars",
+            "weight": 30
+          },
+          {
+            "better": "higher",
+            "from_query": false,
+            "hint": "How many ratings the product page lists.",
+            "key": "reviews",
+            "label": "Reviews",
+            "source": "https://en.wikipedia.org/wiki/Online_review",
+            "unit": "ratings",
+            "weight": 20
+          },
+          {
+            "better": "higher",
+            "from_query": false,
+            "hint": "The rounded 'bought in past month' count the page lists.",
+            "key": "sales",
+            "label": "Bought last month",
+            "source": "https://www.amazon.com/gp/bestsellers",
+            "unit": "bought/mo",
+            "weight": 20
+          }
+        ],
+        "parsed": {
+          "budget_cents": null,
+          "by": "ember",
+          "priorities": [],
+          "priorities_from_words": false,
+          "raw_priorities": [],
+          "subject": "Sol de Janeiro Brazilian Play Body Wash"
+        },
+        "products": [
+          {
+            "brand": "SOL",
+            "id": "B0B4HKNDLQ",
+            "name": "SOL DE JANEIRO",
+            "price_cents": 3400,
+            "price_source": "https://www.amazon.com/dp/B0B4HKNDLQ",
+            "source": "https://www.amazon.com/dp/B0B4HKNDLQ",
+            "values": {
+              "price": 3400,
+              "rating": 4.7,
+              "reviews": 20300,
+              "sales": 60000
+            }
+          },
+          {
+            "brand": "Dove",
+            "id": "B0CGYP4GYY",
+            "name": "Dove Serum+ Hydration Body Wash Hyaluronic Acid 6% Hydration Serum, 18.5 oz | Serum-infused moisturizing body wash with 6%...",
+            "price_cents": 997,
+            "price_source": "https://www.amazon.com/dp/B0CGYP4GYY",
+            "source": "https://www.amazon.com/dp/B0CGYP4GYY",
+            "values": {
+              "price": 997,
+              "rating": 4.7,
+              "reviews": 6600,
+              "sales": 30000
+            }
+          },
+          {
+            "brand": "Native",
+            "id": "B0B69528QC",
+            "name": "Native Clean Body Wash for Women & Men, Coconut & Vanilla Scent, 18 fl oz | Gentle & pH Balanced for Sensitive Skin | 24HR...",
+            "price_cents": 1097,
+            "price_source": "https://www.amazon.com/dp/B0B69528QC",
+            "source": "https://www.amazon.com/dp/B0B69528QC",
+            "values": {
+              "price": 1097,
+              "rating": 4.6,
+              "reviews": 7900,
+              "sales": 20000
+            }
+          }
+        ],
+        "query": "Sol de Janeiro Brazilian Play Body Wash",
+        "steps": [
+          {
+            "detail": "Ember read one sentence into a subject and a short priority list.",
+            "label": "Read your words",
+            "ms": 2533
+          },
+          {
+            "detail": "Ember kept 3 of 8 supplied facts, each with a price, rating, review count and product page.",
+            "label": "Verified the live product facts",
+            "ms": 0
+          },
+          {
+            "detail": "12 values, each linking the product page it came from.",
+            "label": "Loaded cited values",
+            "ms": 0
+          },
+          {
+            "detail": "4 filters; price always counts when a budget is stated.",
+            "label": "Set your filters",
+            "ms": 0
+          }
+        ],
+        "supported": true,
+        "title": "Sol de Janeiro Brazilian Play Body Wash"
+      }
     }
   ]
 }
