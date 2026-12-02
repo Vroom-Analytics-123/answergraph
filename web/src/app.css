@@ -123,6 +123,7 @@ article.guide-card { padding: 22px; }
 .product-list { border: 1px solid #e3ded3; border-radius: 12px; background: #fff; padding: 6px; max-height: 690px; overflow-y: auto; display: grid; gap: 2px; }
 .product { display: grid; grid-template-columns: 24px minmax(0, 1fr) 70px 46px; align-items: center; gap: 8px; width: 100%; text-align: left; border: 1px solid transparent; border-radius: 8px; background: none; padding: 9px 8px; color: #171512; }
 .product:hover { background: #f6f4ee; }
+.product[data-rank="1"] .product-rank { color: #0a6b5a; font-weight: 700; }
 .product[aria-pressed="true"] { border-color: #0e9f8a; background: #eef8f4; }
 .product-rank { font-size: 10px; color: #8b867b; font-variant-numeric: tabular-nums; text-align: right; }
 .product-name { min-width: 0; }
@@ -147,6 +148,8 @@ article.guide-card { padding: 22px; }
 .winners { margin-top: 22px; border: 1px solid #e3ded3; border-radius: 12px; background: #fff; padding: 18px 20px; }
 .winners h3 { font-family: Outfit, sans-serif; font-size: 17px; font-weight: 600; margin-bottom: 12px; }
 .winners h3 small { color: #6b675f; font-weight: 400; font-size: 11px; }
+.winners tbody tr { animation: row-in 280ms ease both; }
+@keyframes row-in { from { opacity: .35; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
 .table-scroll { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; font-size: 12px; }
 th { text-align: left; font-size: 10px; letter-spacing: .8px; text-transform: uppercase; color: #6b675f; font-weight: 600; padding: 0 10px 8px 0; border-bottom: 1px solid #e3ded3; }
@@ -197,6 +200,10 @@ footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8p
   .winners { padding: 14px; }
   table { min-width: 520px; }
   .ember h2 { font-size: 23px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .winners tbody tr { animation: none; }
 }
 
 .hero h1::first-letter { text-transform: uppercase; }
