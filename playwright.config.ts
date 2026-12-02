@@ -6,6 +6,9 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   retries: 0,
+  // 80 parallel tests share one fake server; a correction round trip that answers in 200ms alone
+  // landed at 5.0s and failed the 5s default. Longer waits, still zero retries: real failures fail.
+  expect: { timeout: 10_000 },
   reporter: [['list'], ['json']],
   use: { baseURL: 'http://127.0.0.1:4173', trace: 'retain-on-failure', screenshot: 'only-on-failure' },
   projects: [
