@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { GiftShelfView, type GiftShelf } from './ShopperPage.tsx';
 import { ResearchResults } from './ResearchResults.tsx';
+import { PlanMap } from './PlanMap.tsx';
 
 export type Criterion = {
   id: string; label: string; kind: string; origin: 'query' | 'suggested'; why: string;
@@ -142,6 +143,7 @@ export function HomePage() {
         <li data-state={step(1)}><span>1</span>Your search</li><li data-state={step(2)}><span>2</span>Products we found</li><li data-state={step(3)}><span>3</span>Sources we found</li>
       </ol>
       <ResearchResults plan={plan} research={research} />
+      <PlanMap plan={plan} research={research} />
       <p className="micro flow-note">{plan.synthetic ? 'Sample data · ' : 'Live · '}{plan.plan.category.label} · {plan.plan.products.length} products · {research ? `${research.sources.length} sources` : 'no sources yet'} · nothing is checked yet.</p>
     </section>}
 

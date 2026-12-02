@@ -37,6 +37,25 @@ test('/ turns an intent into a plan, its sources and product results', async ({ 
   await expect(firstSource).toHaveAttribute('href', /^https:\/\//);
   await expect(results.getByTestId('research-source').first()).toContainText('unverified');
 
+  // The flow ends in the guide page's mind map: what you asked, the filters you set, the
+  // suggested products and the unverified pages behind them, all as selectable cards.
+  const map = page.getByLabel('Research map', { exact: true });
+  await expect(map).toBeVisible();
+  await expect(map.locator('[data-node-kind="intent"]')).toHaveCount(1);
+  await expect(map.locator('[data-node-kind="criterion"]')).toHaveCount(5);
+  await expect(map.locator('[data-node-kind="product"]')).toHaveCount(3);
+  await expect(map.locator('[data-node-kind="source"]')).toHaveCount(5);
+  await expect(map.locator('path[data-testid="research-map-edge"]')).not.toHaveCount(0);
+  await expect(map).toContainText('not checked yet');
+  const detail = map.getByRole('region', { name: 'Node detail' });
+  await expect(detail).toContainText('not checked yet');
+  // Every card is the same kind of control, and the selected one is the one whose source opens.
+  const source = map.locator('[data-node-kind="source"]').first();
+  await source.focus();
+  await page.keyboard.press('Enter');
+  await expect(source).toHaveAttribute('aria-pressed', 'true');
+  await expect(detail.getByRole('link', { name: /Open source/ })).toHaveAttribute('href', /^https:\/\//);
+
   // The camera flow stays reachable from the entry.
   await page.getByRole('link', { name: /Compare cameras/ }).click();
   await expect(page).toHaveURL(/\/cameras$/);
