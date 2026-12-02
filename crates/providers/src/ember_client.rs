@@ -512,8 +512,8 @@ impl<T: Transport> EmberClient<T> {
             Ok(_) => match &parsed {
                 Some(Ok((output, _))) => match validate(output, &request.schema) {
                     Ok(()) => "ok",
-                    Err(_) => {
-                        eprintln!("Ember output failed schema validation");
+                    Err(error) => {
+                        eprintln!("Ember output failed schema validation: {error}");
                         "malformed"
                     }
                 },
