@@ -172,7 +172,8 @@ pub(super) async fn search(
                 "hint": filter.hint,
                 "source": filter.source,
                 "weight": weights[index],
-                "from_query": named.contains(&filter.key),
+                "from_query": named.contains(&filter.key)
+                    || (filter.key == "price" && budget.is_some()),
             })
         })
         .collect();
@@ -536,16 +537,19 @@ fn filter_for(category: &str, priority: &str) -> Option<&'static str> {
         | "noise cancelling"
         | "noise cancellation"
         | "noise cancelling headphones"
+        | "noisy"
+        | "noisy commute"
         | "anc" => "quiet",
         "video" | "filming" | "vlog" => "video",
         "photo" | "photos" | "stills" | "image quality" => "photo",
         "low light" | "lowlight" | "night" => "low_light",
         "small room" | "bedroom" | "bed room" | "desk" => "small_room",
         "large room" | "living room" | "whole room" => "large_room",
-        "power" | "powerful" | "fast heat" | "wattage" => "powerful",
+        "power" | "powerful" | "fast heat" | "wattage" | "chilly" | "cold room" => "powerful",
         "espresso" | "milk" => "espresso",
         "capacity" | "tank" | "water tank" | "tank size" => "capacity",
-        "small" | "compact" | "counter" | "counter width" | "counter space" => {
+        "small" | "compact" | "counter" | "counter width" | "counter space" | "small kitchen"
+        | "tiny kitchen" | "small counter" | "narrow counter" | "tight counter" => {
             if category == "heaters" {
                 "small_room"
             } else {
@@ -687,6 +691,9 @@ mod tests {
         assert_eq!(filter_for("headphones", "battery life"), Some("battery"));
         assert_eq!(filter_for("heaters", "bedroom"), Some("room"));
         assert_eq!(filter_for("coffee", "water-tank"), Some("tank"));
+        assert_eq!(filter_for("coffee", "small kitchen"), Some("width"));
+        assert_eq!(filter_for("heaters", "bedroom"), Some("room"));
+        assert_eq!(filter_for("headphones", "noisy"), Some("anc"));
         assert_eq!(filter_for("cameras", "image quality"), Some("sensor"));
     }
 }
