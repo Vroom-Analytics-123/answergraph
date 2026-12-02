@@ -23,7 +23,7 @@ node deploy/cloudflare/check-snapshot.mjs
 node --test deploy/cloudflare/config.test.mjs
 ```
 
-The exporter refuses an existing output. To refresh, deliberately remove only the previously generated `deploy/cloudflare/snapshot/guides.db` and re-export. Review the guides' public content and licensing before publication; automated checks cannot certify the absence of a secret embedded in free-form guide text. Synthetic/unlabeled views, empty snapshots, operational events/tables, identities, symlinks and WAL sidecars are rejected by the packaging check. `snapshot/` is gitignored; regenerate it on the deployment machine. No snapshot is committed.
+The exporter refuses an existing output. To refresh, deliberately remove only the previously generated `deploy/cloudflare/snapshot/guides.db` and re-export. Review the guides' public content and licensing before publication; automated checks cannot certify the absence of a secret embedded in free-form guide text. Synthetic/unlabeled views, empty snapshots, operational events/tables, identities, symlinks and WAL sidecars are rejected by the packaging check. `snapshot/` is gitignored except for `snapshot/guides.db`, which is committed so CI (the Fly deploy workflow) can build the image; regenerate and recommit it whenever published guides change.
 
 The root `.dockerignore` denies all inputs by default, allows build source, the root `tsconfig.json` that sets Vite's JSX mode, manifests and exactly the staged snapshot, and keeps operational `data/`, credentials, caches, traces, reports, local dependencies and Git history out of the build context. Docker uses explicit COPY instructions; never change these to `COPY . .`. A missing staged snapshot makes the image build fail rather than silently shipping no guides.
 
