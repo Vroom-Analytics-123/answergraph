@@ -679,6 +679,24 @@ mod tests {
     }
 
     #[test]
+    fn no_gift_product_is_named_only_by_its_brand() {
+        for guide in all() {
+            for product in &guide.products {
+                assert!(
+                    product.name.split_whitespace().count() > 1
+                        && !product
+                            .name
+                            .trim()
+                            .eq_ignore_ascii_case(product.brand.trim()),
+                    "{}: {}",
+                    guide.label,
+                    product.name
+                );
+            }
+        }
+    }
+
+    #[test]
     fn a_gift_occasion_finds_its_saved_products() {
         let draft = match_query("gifts for dad").expect("a dad guide");
         assert!(draft.label.to_lowercase().contains("dad"));
