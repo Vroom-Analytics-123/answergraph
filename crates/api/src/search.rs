@@ -310,23 +310,8 @@ async fn gift_or_unsupported(app: &App, query: &str, started: Instant) -> Value 
                 mode,
             );
         }
-        Err(reason) if reason == "rate_limited" => {
-            return fallback(
-                query,
-                "the free live search is rate limited",
-                read_ms,
-                search_ms,
-                mode,
-            );
-        }
-        Err(_) => {
-            return fallback(
-                query,
-                "the live product search could not be reached",
-                read_ms,
-                search_ms,
-                mode,
-            );
+        Err(reason) => {
+            return fallback(query, &why(&reason), read_ms, search_ms, mode);
         }
     };
     let draft = gift::draft(query, products);
@@ -395,6 +380,20 @@ fn fallback(query: &str, reason: &str, read_ms: u128, search_ms: u128, mode: &st
         },
     ]);
     gift::response(&draft, query, parse_budget(query), steps, mode)
+}
+
+/// The live search's short failure code, said in words a shopper can act on.
+fn why(reason: &str) -> String {
+    if reason == "rate_limited" {
+        return "the live search is rate limited".to_owned();
+    }
+    if reason.contains("captcha") {
+        return "Amazon asked the live search for a captcha".to_owned();
+    }
+    if let Some(code) = reason.strip_prefix("http_") {
+        return format!("the live search answered with HTTP {code}");
+    }
+    "the live search could not be reached".to_owned()
 }
 
 fn unsupported(note: &str) -> Value {
