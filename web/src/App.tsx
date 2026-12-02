@@ -13,14 +13,14 @@ type Ember = {
   mode: string; model: string; by: string; trace_id: string | null;
   cost: string | null; network_attempts: number; note: string;
 };
-type GuideCard = { id: string; label: string; blurb: string; products: number; filters: number; saved_guides: number };
+type GuideCard = { id: string; label: string; blurb: string; products: number; filters: number };
 type MapData = {
   supported: true; query: string; title: string; category: string; category_label: string; blurb: string;
   parsed: { by: string; subject: string; priorities: string[]; budget_cents: number | null };
   filters: FilterDef[]; products: Product[]; steps: Step[]; ember: Ember;
 };
 type Unsupported = { supported: false; note: string; categories: GuideCard[] };
-type GuideIndex = { total: number; saved_guides: number; note: string; categories: GuideCard[] };
+type GuideIndex = { total: number; note: string; categories: GuideCard[] };
 type Status = { mode: string; model: string; caps: { total: string; guide: string }; spent: string; searches: number };
 
 const EXAMPLES = [
@@ -196,13 +196,13 @@ export function App() {
       <div className="guide-grid">{unsupported.categories.map(card => <button type="button" key={card.id} className="guide-card" data-testid="category-card" onClick={() => open(card)}>
         <Glyph id={card.id} />
         <span className="guide-label">{card.label}</span>
-        <span className="guide-meta">{card.products} products · {card.saved_guides} saved guides</span>
+        <span className="guide-meta">{card.products} products · {card.filters} filters</span>
       </button>)}</div>
     </section>}
 
     {!map && !unsupported && !loading && <section className="guides" aria-label="Saved guides by category">
       <div className="guides-head">
-        <p className="eyebrow">Saved guides · {index?.total ?? 200} products</p>
+        <p className="eyebrow">Four saved guides · {index?.total ?? 200} products</p>
         <h2>Four guides. Every product inside them.</h2>
         <p>Each card opens one saved guide: fifty products, five filters, and a value on every filter linking its manufacturer page. No model call to open a saved guide.</p>
       </div>
@@ -210,7 +210,7 @@ export function App() {
         <Glyph id={card.id} />
         <p className="guide-label">{card.label}</p>
         <p className="guide-blurb">{card.blurb}</p>
-        <p className="guide-meta">{card.products} products · {card.filters} filters · {card.saved_guides} saved guides</p>
+        <p className="guide-meta">{card.products} products · {card.filters} filters · every value cited</p>
         <button type="button" onClick={() => open(card)}>Open the guide</button>
       </article>)}</div>
     </section>}
