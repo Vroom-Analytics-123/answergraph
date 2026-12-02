@@ -21,7 +21,7 @@ test('the front page is one search and four saved guides', async ({ page }) => {
 test('an unsupported search says so instead of guessing', async ({ page }) => {
   await page.goto('/');
   await page.getByLabel('What are you looking for?').fill('a cordless vacuum for pet hair');
-  await page.getByRole('button', { name: 'Draw the map' }).click();
+  await page.getByRole('button', { name: 'Search and compare' }).click();
   await expect(page.getByText('Not covered yet')).toBeVisible();
   await expect(page.getByTestId('category-card')).toHaveCount(4);
   await expect(page.getByTestId('map')).toHaveCount(0);
