@@ -296,42 +296,95 @@ async fn gift_or_unsupported(app: &App, query: &str, started: Instant) -> Value 
     let search_started = Instant::now();
     let products = live::products(query).await;
     let search_ms = search_started.elapsed().as_millis();
-    match products {
-        Ok(products) if products.len() >= 3 => {
-            let draft = gift::draft(query, products);
-            let count = draft.products.len();
-            let filters = gift::keys(&draft.products).len();
-            let steps = json!([
-                {
-                    "label": "Read your words",
-                    "detail": "Rules found the subject and its filters; no model was called.",
-                    "ms": read_ms,
-                },
-                {
-                    "label": "Searched live product pages",
-                    "detail": "One bounded web search for product pages with a listed price and rating.",
-                    "ms": search_ms,
-                },
-                {
-                    "label": format!("Kept {count} cited products"),
-                    "detail": "Only product pages that list a price, a rating and a review count are kept.",
-                    "ms": 0,
-                },
-                {
-                    "label": "Set your filters",
-                    "detail": format!("{filters} filters; price always counts."),
-                    "ms": 0,
-                },
-            ]);
-            gift::response(&draft, query, parse_budget(query), steps, mode)
+    let products = match products {
+        Ok(products) if products.len() >= 3 => products,
+        Ok(_) => {
+            return fallback(
+                query,
+                "no priced product pages were returned",
+                read_ms,
+                search_ms,
+                mode,
+            );
         }
-        Err(reason) if reason == "rate_limited" => unsupported(
-            "The free live product search is rate limited right now. Try a saved gift guide, or search for a gift.",
-        ),
-        _ => unsupported(
-            "Live product pages did not return enough priced products for that search. Try a saved gift guide, or search for a gift.",
-        ),
-    }
+        Err(reason) if reason == "rate_limited" => {
+            return fallback(
+                query,
+                "the free live search is rate limited",
+                read_ms,
+                search_ms,
+                mode,
+            );
+        }
+        Err(_) => {
+            return fallback(
+                query,
+                "the live product search could not be reached",
+                read_ms,
+                search_ms,
+                mode,
+            );
+        }
+    };
+    let draft = gift::draft(query, products);
+    let count = draft.products.len();
+    let filters = gift::keys(&draft.products).len();
+    let steps = json!([
+        {
+            "label": "Read your words",
+            "detail": "Rules found the subject and its filters; no model was called.",
+            "ms": read_ms,
+        },
+        {
+            "label": "Searched live product pages",
+            "detail": "One bounded web search for product pages with a listed price and rating.",
+            "ms": search_ms,
+        },
+        {
+            "label": format!("Kept {count} cited products"),
+            "detail": "Only product pages that list a price, a rating and a review count are kept.",
+            "ms": 0,
+        },
+        {
+            "label": "Set your filters",
+            "detail": format!("{filters} filters; price always counts."),
+            "ms": 0,
+        },
+    ]);
+    gift::response(&draft, query, parse_budget(query), steps, mode)
+}
+
+/// A live search that cannot answer still leaves a guide: real saved products, clearly
+/// labelled as the saved index rather than a live result for this exact search.
+fn fallback(query: &str, reason: &str, read_ms: u128, search_ms: u128, mode: &str) -> Value {
+    let draft = gift::fallback(query, reason);
+    let count = draft.products.len();
+    let filters = gift::keys(&draft.products).len();
+    let steps = json!([
+        {
+            "label": "Read your words",
+            "detail": "Rules found the subject and its filters; no model was called.",
+            "ms": read_ms,
+        },
+        {
+            "label": "Tried a live product search",
+            "detail": format!("One bounded web search; {reason}."),
+            "ms": search_ms,
+        },
+        {
+            "label": "Used the saved product index",
+            "detail": format!(
+                "{count} real products from the 1,197 saved product pages; not a live result for this exact search."
+            ),
+            "ms": 0,
+        },
+        {
+            "label": "Set your filters",
+            "detail": format!("{filters} filters; price always counts."),
+            "ms": 0,
+        },
+    ]);
+    gift::response(&draft, query, parse_budget(query), steps, mode)
 }
 
 fn unsupported(note: &str) -> Value {
@@ -866,6 +919,37 @@ mod tests {
         ));
         assert!(!covers("diapers for babies under 1 year", "headphones"));
         assert!(!covers("a cordless vacuum for pet hair", "cameras"));
+    }
+
+    #[test]
+    fn a_failed_live_search_still_returns_a_labelled_guide() {
+        let map = super::fallback(
+            "insoles for flat feet",
+            "the free live search is rate limited",
+            2,
+            50,
+            "live",
+        );
+        assert_eq!(map["supported"], true);
+        assert_eq!(map["parsed"]["by"], "fallback");
+        assert_eq!(map["ember"]["by"], "none");
+        assert!(
+            map["ember"]["note"]
+                .as_str()
+                .unwrap()
+                .contains("saved product index")
+        );
+        assert_eq!(map["steps"][2]["label"], "Used the saved product index");
+        let products = map["products"].as_array().unwrap();
+        assert!(products.len() >= 3);
+        for product in products {
+            assert!(
+                product["price_source"]
+                    .as_str()
+                    .unwrap()
+                    .starts_with("https://www.amazon.com/dp/")
+            );
+        }
     }
 
     #[test]
