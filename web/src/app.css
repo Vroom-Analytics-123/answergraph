@@ -182,3 +182,5 @@ footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8p
   table { min-width: 520px; }
   .ember h2 { font-size: 23px; }
 }
+
+.hero h1::first-letter { text-transform: uppercase; }

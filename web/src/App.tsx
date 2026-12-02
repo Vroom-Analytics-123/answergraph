@@ -168,7 +168,7 @@ export function App() {
 
     <section className="hero">
       <p className="eyebrow">One search · four guides · every value cited</p>
-      <h1>{map ? map.title : 'Search anything you want to buy.'}</h1>
+      <h1>{map ? map.parsed.subject || map.title : 'Search anything you want to buy.'}</h1>
       <p className="lede">{map ? map.blurb : 'We read your words, pick one of four guides, and draw the trade-offs as a map you can weigh yourself.'}</p>
       <form onSubmit={event => { event.preventDefault(); void run({ query: query.trim() }); }}>
         <label htmlFor="query">What are you looking for?</label>
