@@ -6,7 +6,7 @@
 ![React](https://img.shields.io/badge/react-19-087ea4?logo=react)
 ![Ember](https://img.shields.io/badge/model-muse--ember--1.0-6d28d9)
 
-AnswerGraph is one page for four curated product guides — cameras, heaters, headphones and coffee machines — plus 200 gift guides built from Google's Holiday 100 2026. Type a sentence; Ember reads it into a category and a short list of priorities for the curated guides, and any other search builds a new guide from real product pages; the page draws a mind map you can weigh yourself.
+AnswerGraph is one page for four curated product guides — cameras, heaters, headphones and coffee machines — plus 200 gift guides built from Google's Holiday 100 2026 and 45 guides built by Ember from trending Google searches and holiday gifts. Type a sentence; Ember reads it into a category and a short list of priorities for the curated guides, and any other search builds a new guide from real product pages; the page draws a mind map you can weigh yourself.
 
 - **Title:** the product you searched, filled from the words.
 - **Left:** every filter, from your words and from the product itself, with ↑/↓ arrows that change how much each one counts. Price is always a filter.
@@ -16,7 +16,7 @@ AnswerGraph is one page for four curated product guides — cameras, heaters, he
 - **While searching:** the steps, timed, then a line for the free local ranking.
 - **At the bottom of the page:** how cheap Ember was, with the real guide-build spend, call count and running ledger, and what Ember alone decided.
 
-200 curated products across the four guides, each with a manufacturer list price in USD and cited values, and 1,197 gift products across the 200 gift guides, each with the price, rating and review count its Amazon product page listed. Prices are snapshots, not live quotes; check the linked page before buying.
+200 curated products across the four guides, each with a manufacturer list price in USD and cited values; 1,197 gift products across the 200 saved gift guides, each with the price, rating and review count its Amazon product page listed; and 250 live products across the 45 Ember-built guides, each with the price, rating, review count and `/dp/` link read from its Amazon product page. Prices are snapshots, not live quotes; check the linked page before buying.
 
 ## Gift guides and new guides
 
@@ -25,7 +25,21 @@ AnswerGraph is one page for four curated product guides — cameras, heaters, he
 - **A new guide for anything else.** A search that names no saved guide first matches the 1,197 saved products by its own words and builds a guide on the spot. If nothing matches (a diaper search, say), the server runs one bounded keyless search through Exa's MCP endpoint and keeps only Amazon product pages that list a price, a rating and a review count. Set `EXA_API_KEY` for a reliable search allowance; without it the free endpoint can rate-limit, and the API then answers from the saved product index with a label saying so.
 - **No invented products.** Generated guides skip Ember and use deterministic rules for the subject and weights. Every product, price and rating is either in the committed snapshot or read from a live result. When the live search is rate limited or returns too few priced pages, the API still answers with a clearly labelled guide from the saved product index instead of an error page.
 
-The 200-guide snapshot lives in `crates/api/data/live-guides.json` and is built by `scripts/seed-guides.mjs` from `scripts/gift-queries.json`.
+The 200-guide snapshot lives in `crates/api/data/live-guides.json` and is built by `scripts/seed-guides.mjs` from `scripts/gift-queries.json`. The Ember-built snapshot lives in `crates/api/data/ember-guides.json` and is built by `scripts/build-ember-guides.mjs`.
+
+### What Ember actually cost for the 45 new guides
+
+| | Measured |
+| --- | --- |
+| Guides built by one Ember call each | **45** |
+| Live Amazon products kept | **250** |
+| Ember calls with a trace id | **45** |
+| Model spend for those guides | **$0.010478** |
+| Average per guide | **$0.000233** |
+| Share of the hosted $25 allowance | **0.04%** |
+| Running ledger after the build | **$0.051736 across 111 calls** |
+
+Every number comes from the saved responses and `/api/status`; the per-guide cost is the `cost` the Ember client settled in the trace, not an estimate. Ember's role here is not decoration: it turns a raw trending query or gift occasion into a usable guide subject and priorities, and verifies which of the supplied product facts are complete before Rust builds the map. Without it these 45 searches would not exist as guides; with it they cost about **one cent in total**. Everything after the call — filters, weights, scores, winners, highlights — is deterministic code, and opening a saved guide makes no model call. The builder scrapes live Amazon search pages and sends 3–8 real product facts; Ember never writes a product name, price, rating or URL, it only decides which supplied facts to keep.
 
 ## How a search runs
 
@@ -36,7 +50,7 @@ The 200-guide snapshot lives in `crates/api/data/live-guides.json` and is built 
 
 ## The power of Ember
 
-Ember does the one job that needs judgement — reading words into a category, priorities and a subject — in one small call, capped per call and by a hard spend ledger. Everything the buyer sees after that is deterministic code, so the model stays inexpensive but effective: small judgement, exact arithmetic. The page states the mode it is actually running in, and never presents a sample as live.
+Ember does the one job that needs judgement — reading words into a category, priorities and a subject, and verifying supplied product facts — in one small call, bounded by a hard spend ledger. Everything the buyer sees after that is deterministic code, so the model stays inexpensive but effective: small judgement, exact arithmetic. The page states the mode it is actually running in, and never presents a sample as live. The 45 Ember-built guides above are the proof at scale: **$0.010478** of model spend for 45 guides and 250 cited products, against the running **$0.051736** ledger.
 
 ## Development
 
