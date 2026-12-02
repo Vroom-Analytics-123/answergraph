@@ -33,5 +33,6 @@
 # The 200-guide snapshot is build input compiled into the API binary.
 !crates/api/data/
 !crates/api/data/live-guides.json
+!crates/api/data/ember-guides.json
 **/trace.db*
 **/export.jsonl
