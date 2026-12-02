@@ -1,6 +1,7 @@
 //! Axum app for one page: a search box, four guides, and a mind map over cited values.
 
 mod catalog;
+mod ember_guides;
 mod gift;
 mod live;
 mod search;
@@ -51,6 +52,7 @@ pub fn app(config: Config) -> Router {
     });
     Router::new()
         .route("/api/search", post(search::search))
+        .route("/api/ember/guide", post(ember_guides::build))
         .route("/api/guides", get(guides))
         .route("/api/status", get(status))
         .route("/", get(shell))
@@ -129,6 +131,19 @@ async fn guides() -> Json<Value> {
         object.insert("gift_total".to_owned(), json!(gift::all().len()));
         object.insert("gift_source".to_owned(), json!(gift::source()));
         object.insert("gift_built".to_owned(), json!(gift::built()));
+        object.insert("ember_guides".to_owned(), ember_guides::cards_json());
+        object.insert(
+            "ember_guides_total".to_owned(),
+            json!(ember_guides::all().len()),
+        );
+        object.insert(
+            "ember_guides_spent".to_owned(),
+            json!(format!("{:.6}", ember_guides::spent())),
+        );
+        object.insert(
+            "ember_guides_calls".to_owned(),
+            json!(ember_guides::calls()),
+        );
     }
     Json(index)
 }
