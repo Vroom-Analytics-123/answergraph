@@ -29,6 +29,8 @@ struct Read {
     priorities: Vec<&'static str>,
     /// What the model called them, before the catalog's mapping.
     raw_priorities: Vec<String>,
+    /// Ember named no usable priority, so the words supplied the weights.
+    priorities_from_words: bool,
     by: &'static str,
     subject: String,
     ember: Value,
@@ -185,7 +187,11 @@ pub(super) async fn search(
         {
             "label": "Read your words",
             "detail": if read.by == "ember" {
-                "Ember returned one category and a short priority list as JSON."
+                if read.priorities_from_words {
+                    "Ember returned the category; your words set the filter priorities."
+                } else {
+                    "Ember returned one category and a short priority list as JSON."
+                }
             } else {
                 "Rules found the category and priorities; no model was called."
             },
@@ -219,6 +225,7 @@ pub(super) async fn search(
             "subject": read.subject,
             "priorities": named,
             "raw_priorities": read.raw_priorities,
+            "priorities_from_words": read.priorities_from_words,
             "budget_cents": budget,
         },
         "filters": filters,
@@ -262,6 +269,7 @@ fn preset(guide: &'static Category, query: &str) -> Value {
             "subject": guide.label,
             "priorities": [],
             "raw_priorities": [],
+            "priorities_from_words": false,
             "budget_cents": null,
         },
         "filters": filters,
@@ -327,6 +335,11 @@ async fn read(app: Arc<App>, query: &str) -> Read {
                         .filter_map(|priority| filter_for(guide.id, priority))
                         .collect::<Vec<_>>();
                     dedupe(&mut priorities);
+                    let mut priorities_from_words = priorities.is_empty();
+                    if priorities_from_words {
+                        priorities = words(query, guide.id);
+                    }
+                    priorities_from_words = priorities_from_words && !priorities.is_empty();
                     let subject = output["subject"]
                         .as_str()
                         .map(str::trim)
@@ -337,6 +350,7 @@ async fn read(app: Arc<App>, query: &str) -> Read {
                         guide: Some(guide),
                         priorities,
                         raw_priorities,
+                        priorities_from_words,
                         by: "ember",
                         subject,
                         ember,
@@ -355,6 +369,7 @@ async fn read(app: Arc<App>, query: &str) -> Read {
         guide: rules.guide,
         priorities: rules.priorities,
         raw_priorities: vec![],
+        priorities_from_words: false,
         by: "rules",
         subject: rules
             .guide
@@ -506,20 +521,27 @@ fn rules(query: &str) -> Rules {
             priorities: vec![],
         };
     };
-    let mut priorities: Vec<&'static str> = vec![];
-    for (phrase, priority) in PRIORITY_WORDS {
-        if lower.contains(phrase)
-            && let Some(key) = filter_for(guide.id, priority)
-            && !priorities.contains(&key)
-        {
-            priorities.push(key);
-        }
-    }
+    let mut priorities = words(query, guide.id);
     priorities.truncate(4);
     Rules {
         guide: Some(guide),
         priorities,
     }
+}
+
+/// The shopper's own words, mapped through the same vocabulary Ember is asked to use.
+fn words(query: &str, category: &str) -> Vec<&'static str> {
+    let lower = query.to_lowercase();
+    let mut priorities: Vec<&'static str> = vec![];
+    for (phrase, priority) in PRIORITY_WORDS {
+        if lower.contains(phrase)
+            && let Some(key) = filter_for(category, priority)
+            && !priorities.contains(&key)
+        {
+            priorities.push(key);
+        }
+    }
+    priorities
 }
 
 fn dedupe(values: &mut Vec<&'static str>) {
@@ -686,7 +708,7 @@ fn invalid(message: &str) -> Response {
 
 #[cfg(test)]
 mod tests {
-    use super::filter_for;
+    use super::{filter_for, words};
 
     #[test]
     fn model_labels_reach_the_catalog_filters() {
@@ -698,5 +720,13 @@ mod tests {
         assert_eq!(filter_for("heaters", "bedroom"), Some("room"));
         assert_eq!(filter_for("headphones", "noisy"), Some("anc"));
         assert_eq!(filter_for("cameras", "image quality"), Some("sensor"));
+    }
+
+    #[test]
+    fn words_carry_a_stated_room_into_the_room_filter() {
+        assert_eq!(
+            words("heater for a chilly bedroom, $150 max", "heaters"),
+            vec!["room"]
+        );
     }
 }
