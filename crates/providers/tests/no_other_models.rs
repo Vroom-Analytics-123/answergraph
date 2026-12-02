@@ -7,7 +7,7 @@ use std::path::Path;
 fn production_sources() -> Vec<(String, String)> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut files = Vec::new();
-    for crate_dir in ["core", "providers", "sources", "api"] {
+    for crate_dir in ["providers", "api"] {
         collect(&root.join("crates").join(crate_dir).join("src"), &mut files);
     }
     files

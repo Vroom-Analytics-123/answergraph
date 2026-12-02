@@ -15,8 +15,7 @@
     "e2e": "node scripts/run-suite.ts e2e",
     "red:check": "node scripts/red-check.ts",
     "demo": "node scripts/demo.ts",
-    "pr:evidence": "node scripts/pr-evidence.ts",
-    "guides:batch": "node scripts/guides-batch.ts"
+    "pr:evidence": "node scripts/pr-evidence.ts"
   },
   "dependencies": {
     "react": "19.3.1",
