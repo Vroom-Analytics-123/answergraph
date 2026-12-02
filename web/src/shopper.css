@@ -82,7 +82,9 @@
 /* A guide's four steps as one picture: plain labels and the honest mode, no paragraphs. */
 .shopper .guide-flow { margin: 14px 0 18px; }
 .shopper .guide-flow svg { display: block; width: 100%; height: auto; }
-.shopper .guide-flow-tall { display: none; }
+/* The element counts in the selector too: .guide-flow svg is more specific than a bare class, so
+   a plain .guide-flow-tall rule would lose and both pictures would render at once. */
+.shopper .guide-flow svg.guide-flow-tall { display: none; }
 .shopper .guide-flow-note { margin-top: 10px; font-size: 12px; line-height: 1.5; color: #6b675f; }
 .shopper .guide-flow[data-mode="live"] .guide-flow-note { color: #0a6b5a; }
 .ember-activity { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
@@ -393,8 +395,8 @@ a.rr-name:hover { text-decoration: underline; }
 @media (max-width: 700px) {
   .shopper .shopper-intro { padding: 26px 20px 24px; border-radius: 22px; margin: 16px 0 22px; }
   /* The wide picture's words get too small on a phone, so the stacked one takes over. */
-  .shopper .guide-flow-wide { display: none; }
-  .shopper .guide-flow-tall { display: block; }
+  .shopper .guide-flow svg.guide-flow-wide { display: none; }
+  .shopper .guide-flow svg.guide-flow-tall { display: block; }
   .shopper .shopper-intro form { padding: 14px; }
   .demo-notice { border-radius: 14px; padding: 10px 14px; }
 }
