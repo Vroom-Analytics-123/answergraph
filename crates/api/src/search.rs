@@ -117,14 +117,7 @@ fn schema() -> Value {
             "priorities": {
                 "type": "array",
                 "maxItems": 4,
-                "items": {
-                    "type": "string",
-                    "enum": [
-                        "light", "battery", "quiet", "video", "photo", "low_light", "small_room",
-                        "large_room", "powerful", "espresso", "capacity", "compact", "fast",
-                        "calls", "budget"
-                    ]
-                }
+                "items": { "type": "string", "maxLength": 40 }
             },
             "subject": { "type": "string", "maxLength": 60 }
         },
@@ -301,6 +294,7 @@ fn preset(guide: &'static Category, query: &str) -> Value {
 
 async fn read(app: Arc<App>, query: &str) -> Read {
     let rules = rules(query);
+    let mut ember_problem = None;
     if !app.mode.is_fake()
         && let Some(key) = std::env::var("EMBER_API_KEY")
             .ok()
@@ -310,29 +304,39 @@ async fn read(app: Arc<App>, query: &str) -> Read {
                     .ok()
                     .filter(|key| !key.trim().is_empty())
             })
-        && let Some((output, ember)) = ask_ember(app.clone(), query.to_owned(), key).await
-        && let Some(guide) = output["category"].as_str().and_then(catalog::find)
     {
-        let mut priorities = output["priorities"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|priority| filter_for(guide.id, priority.as_str()?))
-            .collect::<Vec<_>>();
-        dedupe(&mut priorities);
-        let subject = output["subject"]
-            .as_str()
-            .map(str::trim)
-            .filter(|subject| !subject.is_empty() && subject.len() <= 60)
-            .unwrap_or(guide.label)
-            .to_owned();
-        return Read {
-            guide: Some(guide),
-            priorities,
-            by: "ember",
-            subject,
-            ember,
-        };
+        match ask_ember(app.clone(), query.to_owned(), key).await {
+            Ok((output, ember)) => {
+                if let Some(guide) = output["category"].as_str().and_then(catalog::find) {
+                    let mut priorities = output["priorities"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(|priority| filter_for(guide.id, priority.as_str()?))
+                        .collect::<Vec<_>>();
+                    dedupe(&mut priorities);
+                    let subject = output["subject"]
+                        .as_str()
+                        .map(str::trim)
+                        .filter(|subject| !subject.is_empty() && subject.len() <= 60)
+                        .unwrap_or(guide.label)
+                        .to_owned();
+                    return Read {
+                        guide: Some(guide),
+                        priorities,
+                        by: "ember",
+                        subject,
+                        ember,
+                    };
+                }
+                ember_problem = Some(ember_marked(
+                    ember,
+                    "unsupported_category",
+                    "Ember answered with a category outside the four guides; rules read the words.",
+                ));
+            }
+            Err(ember) => ember_problem = Some(ember),
+        }
     }
     Read {
         guide: rules.guide,
@@ -341,34 +345,66 @@ async fn read(app: Arc<App>, query: &str) -> Read {
         subject: rules
             .guide
             .map_or_else(String::new, |guide| guide.label.to_owned()),
-        ember: json!({
-            "mode": if app.mode.is_fake() { "synthetic" } else { "live" },
-            "model": MODEL,
-            "by": "rules",
-            "trace_id": null,
-            "cost": null,
-            "network_attempts": 0,
-            "note": if app.mode.is_fake() {
-                "Sample mode: no model was called; rules read the words."
-            } else {
-                "Ember was not called for this search; rules read the words."
-            },
+        ember: ember_problem.unwrap_or_else(|| {
+            json!({
+                "mode": if app.mode.is_fake() { "synthetic" } else { "live" },
+                "model": MODEL,
+                "by": "rules",
+                "trace_id": null,
+                "cost": null,
+                "network_attempts": 0,
+                "note": if app.mode.is_fake() {
+                    "Sample mode: no model was called; rules read the words."
+                } else {
+                    "Ember was not called for this search; rules read the words."
+                },
+            })
         }),
     }
 }
 
+fn ember_marked(mut ember: Value, error: &str, note: &str) -> Value {
+    if let Some(object) = ember.as_object_mut() {
+        object.insert("error".to_owned(), json!(error));
+        object.insert("note".to_owned(), json!(note));
+    }
+    ember
+}
+
+fn ember_stopped(error: &str) -> Value {
+    json!({
+        "mode": "live",
+        "model": MODEL,
+        "by": "rules",
+        "trace_id": null,
+        "cost": null,
+        "network_attempts": 0,
+        "error": error,
+        "note": "Ember was not called for this search; rules read the words.",
+    })
+}
+
 /// The one model call: a small JSON parse, capped per call and inside the ledger's ceiling.
-async fn ask_ember(app: Arc<App>, query: String, key: String) -> Option<(Value, Value)> {
-    Approval::Live.check("guide").ok()?;
-    let ceiling = std::env::var("EMBER_TOTAL_CEILING")
+async fn ask_ember(app: Arc<App>, query: String, key: String) -> Result<(Value, Value), Value> {
+    if let Err(error) = Approval::Live.check("guide") {
+        return Err(ember_stopped(error));
+    }
+    let Some(ceiling) = std::env::var("EMBER_TOTAL_CEILING")
         .ok()
-        .filter(|ceiling| !ceiling.trim().is_empty())?;
-    Caps::tighten_within(&app.caps, &ceiling, &app.caps.guide().to_string())?;
-    let ledger = Ledger::open(app.ledger.directory().join("trace.db")).ok()?;
+        .filter(|ceiling| !ceiling.trim().is_empty())
+    else {
+        return Err(ember_stopped("ceiling_missing"));
+    };
+    if Caps::tighten_within(&app.caps, &ceiling, &app.caps.guide().to_string()).is_none() {
+        return Err(ember_stopped("budget_exhausted"));
+    }
+    let Ok(ledger) = Ledger::open(app.ledger.directory().join("trace.db")) else {
+        return Err(ember_stopped("ledger_unavailable"));
+    };
     let clock = app.clock.clone();
     ledger.set_clock(move || clock());
     let published = app.caps.clone();
-    let (output, ember) = tokio::task::spawn_blocking(move || {
+    let call = tokio::task::spawn_blocking(move || -> Result<(Value, Value), Value> {
         let call_key = format!("map-search:{query}");
         let request = Request {
             purpose: "search",
@@ -383,14 +419,25 @@ async fn ask_ember(app: Arc<App>, query: String, key: String) -> Option<(Value, 
             cap: "0.05",
             approval: Approval::Live,
         };
-        let pricing = Pricing::new("0.10", "0.004", "0.50")?;
+        let Some(pricing) = Pricing::new("0.10", "0.004", "0.50") else {
+            return Err(ember_stopped("pricing_unavailable"));
+        };
         let client =
             EmberClient::new(HttpTransport, ledger, pricing, &key).with_published(published);
         let outcome = client.send(&request);
         if !outcome.ok {
-            return None;
+            return Err(json!({
+                "mode": "live",
+                "model": MODEL,
+                "by": "rules",
+                "trace_id": outcome.trace_id,
+                "cost": null,
+                "network_attempts": outcome.network_attempts,
+                "error": outcome.error,
+                "note": "Ember's call failed; rules read the words.",
+            }));
         }
-        let rows = client.ledger().rows().ok()?;
+        let rows = client.ledger().rows().unwrap_or_default();
         let cost = rows
             .iter()
             .find(|row| Some(&row.trace_id) == outcome.trace_id.as_ref())
@@ -401,6 +448,9 @@ async fn ask_ember(app: Arc<App>, query: String, key: String) -> Option<(Value, 
                     .reduce(|a, b| a + b)
             })
             .map(|cost| cost.to_string());
+        let Some(output) = outcome.output else {
+            return Err(ember_stopped("empty_output"));
+        };
         let metadata = json!({
             "mode": "live",
             "model": MODEL,
@@ -410,11 +460,13 @@ async fn ask_ember(app: Arc<App>, query: String, key: String) -> Option<(Value, 
             "network_attempts": outcome.network_attempts,
             "note": "Ember read the words in one small JSON call.",
         });
-        Some((outcome.output?, metadata))
+        Ok((output, metadata))
     })
-    .await
-    .ok()??;
-    Some((output, ember))
+    .await;
+    match call {
+        Ok(result) => result,
+        Err(_) => Err(ember_stopped("worker_failed")),
+    }
 }
 
 fn rules(query: &str) -> Rules {
