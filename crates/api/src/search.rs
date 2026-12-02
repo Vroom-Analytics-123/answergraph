@@ -607,7 +607,6 @@ pub(crate) struct Ask {
     pub max_output_tokens: u32,
     pub reasoning_effort: Option<&'static str>,
     pub call_key: String,
-    pub cap: &'static str,
 }
 
 pub(crate) async fn ask(app: Arc<App>, key: String, spec: Ask) -> Result<(Value, Value), Value> {
@@ -620,7 +619,11 @@ pub(crate) async fn ask(app: Arc<App>, key: String, spec: Ask) -> Result<(Value,
     else {
         return Err(ember_stopped("ceiling_missing"));
     };
-    if Caps::tighten_within(&app.caps, &ceiling, &app.caps.guide().to_string()).is_none() {
+    // The request ceiling is the published guide envelope, not a tiny per-call cap: the ledger
+    // already reserves each attempt's worst-case cost, and a cap treated as a cumulative guide
+    // envelope would refuse every call once total spend passed it.
+    let cap = app.caps.guide().to_string();
+    if Caps::tighten_within(&app.caps, &ceiling, &cap).is_none() {
         return Err(ember_stopped("budget_exhausted"));
     }
     let Ok(ledger) = Ledger::open(app.ledger.directory().join("trace.db")) else {
@@ -640,7 +643,7 @@ pub(crate) async fn ask(app: Arc<App>, key: String, spec: Ask) -> Result<(Value,
             max_output_tokens: spec.max_output_tokens,
             reasoning_effort: spec.reasoning_effort,
             call_key: &spec.call_key,
-            cap: spec.cap,
+            cap: &cap,
             approval: Approval::Live,
         };
         let Some(pricing) = Pricing::new("0.10", "0.004", "0.50") else {
@@ -709,7 +712,6 @@ async fn ask_ember(app: Arc<App>, query: String, key: String) -> Result<(Value, 
             max_output_tokens: 2000,
             reasoning_effort: Some("minimal"),
             call_key,
-            cap: "0.05",
         },
     )
     .await

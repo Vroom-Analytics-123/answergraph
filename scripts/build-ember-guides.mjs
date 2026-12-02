@@ -24,19 +24,25 @@ const sleep = ms => new Promise(done => setTimeout(done, ms));
 
 /// Google's daily trending searches, read from its public RSS feed.
 async function trending() {
-  try {
-    const response = await fetch('https://trends.google.com/trending/rss?geo=US', {
-      headers: { 'user-agent': USER_AGENT },
-      signal: AbortSignal.timeout(20_000),
-    });
-    if (!response.ok) return [];
-    const xml = await response.text();
-    return [...xml.matchAll(/<item>[\s\S]*?<title>([\s\S]*?)<\/title>/g)]
-      .map(match => decode(match[1].replace(/^<!\[CDATA\[|\]\]>$/g, '').trim()))
-      .filter(Boolean);
-  } catch {
-    return [];
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const response = await fetch('https://trends.google.com/trending/rss?geo=US', {
+        headers: { 'user-agent': USER_AGENT },
+        signal: AbortSignal.timeout(20_000),
+      });
+      if (response.ok) {
+        const xml = await response.text();
+        const titles = [...xml.matchAll(/<item>[\s\S]*?<title>([\s\S]*?)<\/title>/g)]
+          .map(match => decode(match[1].replace(/^<!\[CDATA\[|\]\]>$/g, '').trim()))
+          .filter(Boolean);
+        if (titles.length > 0) return titles;
+      }
+    } catch {
+      // A blocked feed is retried once; the holiday subjects still build.
+    }
+    await sleep(1500);
   }
+  return [];
 }
 
 function decode(text) {
@@ -63,8 +69,12 @@ function count(raw) {
 
 function product(card) {
   if (!/^[A-Z0-9]{10}$/.test(card.asin)) return null;
-  const name = card.title.replace(/\s+/g, ' ').trim();
-  if (name.length < 5 || /^sponsored/i.test(name)) return null;
+  let name = card.title.replace(/\s+/g, ' ').trim();
+  // Sponsored cards often put only the brand in the h2; the image alt carries the full title.
+  if (name.split(/\s+/).filter(Boolean).length < 2 && card.alt) {
+    name = card.alt.replace(/\s+/g, ' ').replace(/^sponsored\s*/i, '').trim();
+  }
+  if (name.length < 5 || name.split(/\s+/).filter(Boolean).length < 2 || /^sponsored/i.test(name)) return null;
   const price = card.text.match(/\$([0-9][0-9,]*\.[0-9]{2})/);
   const rating = card.text.match(/([0-9]\.[0-9])\s+out of 5 stars/);
   const reviews = card.text.match(/\(([0-9][0-9,.]*[KM]?)\)/) ?? card.text.match(/([0-9][0-9,.]*[KM]?)\s+(?:ratings|reviews)/);
@@ -89,6 +99,7 @@ async function extract(page) {
   return page.evaluate(() => [...document.querySelectorAll('div[data-component-type="s-search-result"]')].map(card => ({
     asin: card.getAttribute('data-asin') || '',
     title: card.querySelector('h2')?.textContent?.replace(/\s+/g, ' ').trim() ?? '',
+    alt: card.querySelector('img.s-image')?.getAttribute('alt')?.replace(/\s+/g, ' ').trim() ?? '',
     text: card.innerText ?? '',
   })));
 }
