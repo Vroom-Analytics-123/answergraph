@@ -1,4 +1,5 @@
-snapshot/
+snapshot/*
+!snapshot/guides.db
 node_modules/
 .wrangler/
 .dev.vars*
