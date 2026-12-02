@@ -16,7 +16,7 @@ AnswerGraph is one page for four curated product guides — cameras, heaters, he
 - **While searching:** the steps, timed, then a line for the free local ranking.
 - **At the bottom of the page:** why Ember is used, and how it stays inexpensive.
 
-200 currated products across the four guides, each with a manufacturer list price in USD and cited values, and 1,197 gift products across the 200 gift guides, each with the price, rating and review count its Amazon product page listed. Prices are snapshots, not live quotes; check the linked page before buying.
+200 curated products across the four guides, each with a manufacturer list price in USD and cited values, and 1,197 gift products across the 200 gift guides, each with the price, rating and review count its Amazon product page listed. Prices are snapshots, not live quotes; check the linked page before buying.
 
 ## Gift guides and new guides
 
