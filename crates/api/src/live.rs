@@ -62,6 +62,16 @@ pub async fn products(query: &str) -> Result<Vec<SeedProduct>, String> {
 
 /// Amazon's search page for the shopper's own words, read as plain HTML.
 async fn amazon(query: &str) -> Result<Vec<SeedProduct>, String> {
+    // A refused or dropped connection is worth one retry; a page that answered is not.
+    match amazon_once(query).await {
+        Err(reason) if reason != "rate_limited" && !reason.contains("captcha") => {
+            amazon_once(query).await
+        }
+        answered => answered,
+    }
+}
+
+async fn amazon_once(query: &str) -> Result<Vec<SeedProduct>, String> {
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(20))
         .user_agent(BROWSER)
