@@ -133,6 +133,18 @@ async fn an_unsupported_search_offers_the_four_guides() {
 }
 
 #[tokio::test]
+async fn a_diaper_search_is_not_filed_as_headphones() {
+    let (status, map) = post(
+        "/api/search",
+        r#"{"query":"diapers for babies under 1 year"}"#,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(map["supported"], false);
+    assert_eq!(map["categories"].as_array().unwrap().len(), 4);
+}
+
+#[tokio::test]
 async fn a_category_card_opens_a_saved_guide_without_a_model_call() {
     let (status, map) = post("/api/search", r#"{"category":"heaters"}"#).await;
     assert_eq!(status, StatusCode::OK);

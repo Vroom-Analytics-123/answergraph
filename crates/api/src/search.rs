@@ -708,7 +708,7 @@ fn invalid(message: &str) -> Response {
 
 #[cfg(test)]
 mod tests {
-    use super::{filter_for, words};
+    use super::{covers, filter_for, words};
 
     #[test]
     fn model_labels_reach_the_catalog_filters() {
@@ -720,6 +720,17 @@ mod tests {
         assert_eq!(filter_for("heaters", "bedroom"), Some("room"));
         assert_eq!(filter_for("headphones", "noisy"), Some("anc"));
         assert_eq!(filter_for("cameras", "image quality"), Some("sensor"));
+    }
+
+    #[test]
+    fn a_search_naming_no_guide_is_not_misfiled() {
+        assert!(covers("warm my bedroom", "heaters"));
+        assert!(covers(
+            "noise cancelling headphones under $300",
+            "headphones"
+        ));
+        assert!(!covers("diapers for babies under 1 year", "headphones"));
+        assert!(!covers("a cordless vacuum for pet hair", "cameras"));
     }
 
     #[test]

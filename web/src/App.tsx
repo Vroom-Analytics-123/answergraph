@@ -174,7 +174,7 @@ export function App() {
         <label htmlFor="query">What are you looking for?</label>
         <div className="search-row">
           <input id="query" value={query} maxLength={280} disabled={loading} autoComplete="off" placeholder="Noise cancelling headphones under $300" onChange={event => setQuery(event.target.value)} required />
-          <button type="submit" disabled={loading || !query.trim()}>{loading ? 'Searching…' : 'Draw the map'}</button>
+          <button type="submit" disabled={loading || !query.trim()}>{loading ? 'Searching…' : 'Search and compare'}</button>
         </div>
       </form>
       <div className="chips">{EXAMPLES.map(example => <button type="button" key={example} onClick={() => setQuery(example)}>{example}</button>)}</div>
