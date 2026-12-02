@@ -124,12 +124,70 @@ async fn the_words_move_a_priority_filter() {
 async fn an_unsupported_search_offers_the_four_guides() {
     let (status, map) = post(
         "/api/search",
-        r#"{"query":"a cordless vacuum for pet hair"}"#,
+        r#"{"query":"a quantum flux capacitor for time travel"}"#,
     )
     .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(map["supported"], false);
     assert_eq!(map["categories"].as_array().unwrap().len(), 4);
+}
+
+#[tokio::test]
+async fn the_guide_index_holds_two_hundred_gift_guides() {
+    let (status, index) = get("/api/guides").await;
+    assert_eq!(status, StatusCode::OK);
+    let gift = index["gift"].as_array().unwrap();
+    assert_eq!(gift.len(), 200);
+    assert_eq!(index["gift_total"], 200);
+    for guide in gift {
+        assert!(guide["products"].as_u64().unwrap() >= 2);
+        assert!(guide["filters"].as_u64().unwrap() >= 2);
+    }
+}
+
+#[tokio::test]
+async fn a_gift_search_builds_a_new_guide_from_saved_products() {
+    let (status, map) = post("/api/search", r#"{"query":"gifts for dad"}"#).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(map["supported"], true);
+    assert_eq!(map["category"], "gift");
+    assert!(
+        map["title"]
+            .as_str()
+            .unwrap()
+            .to_lowercase()
+            .contains("dad")
+    );
+    assert_eq!(map["parsed"]["by"], "rules");
+    let filters = map["filters"].as_array().unwrap();
+    assert_eq!(filters[0]["key"], "price");
+    let weight: f64 = filters
+        .iter()
+        .map(|filter| filter["weight"].as_f64().unwrap())
+        .sum();
+    assert!((weight - 100.0).abs() < 0.01);
+    let products = map["products"].as_array().unwrap();
+    assert!(products.len() >= 2);
+    for product in products {
+        assert!(product["price_cents"].as_u64().unwrap() > 0);
+        assert!(
+            product["price_source"]
+                .as_str()
+                .unwrap()
+                .starts_with("https://")
+        );
+    }
+    assert_eq!(map["steps"].as_array().unwrap().len(), 4);
+}
+
+#[tokio::test]
+async fn a_saved_gift_guide_opens_without_a_model_call() {
+    let (status, map) = post("/api/search", r#"{"category":"gifts-for-dad"}"#).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(map["supported"], true);
+    assert_eq!(map["parsed"]["by"], "guide");
+    assert_eq!(map["ember"]["mode"], "saved");
+    assert!(map["products"].as_array().unwrap().len() >= 2);
 }
 
 #[tokio::test]

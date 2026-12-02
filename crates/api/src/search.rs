@@ -3,6 +3,7 @@
 
 use crate::App;
 use crate::catalog::{self, Category, FilterDef};
+use crate::{gift, live};
 use answergraph_providers::ember_client::{Approval, EmberClient, HttpTransport, MODEL, Request};
 use answergraph_providers::ember_cost::Pricing;
 use answergraph_providers::spend_guard::{Caps, Ledger};
@@ -163,10 +164,13 @@ pub(super) async fn search(
         return invalid("That search is longer than 280 characters.");
     }
     if let Some(id) = request.category.as_deref() {
-        let Some(guide) = catalog::find(id) else {
-            return invalid("That guide does not exist.");
-        };
-        return Json(preset(guide, &query)).into_response();
+        if let Some(guide) = catalog::find(id) {
+            return Json(preset(guide, &query)).into_response();
+        }
+        if let Some(guide) = gift::find(id) {
+            return Json(gift::saved_response(guide, mode(&app))).into_response();
+        }
+        return invalid("That guide does not exist.");
     }
     if query.is_empty() {
         return invalid("Type what you are looking for.");
@@ -174,12 +178,7 @@ pub(super) async fn search(
     let started = Instant::now();
     let read = read(app.clone(), &query).await;
     let Some(guide) = read.guide else {
-        return Json(json!({
-            "supported": false,
-            "note": "We only cover cameras, heaters, headphones and coffee machines so far. Pick one of the four guides.",
-            "categories": catalog::guides_json()["categories"],
-        }))
-        .into_response();
+        return Json(gift_or_unsupported(&app, &query, started).await).into_response();
     };
     let budget = parse_budget(&query);
     let named = read.priorities.clone();
@@ -255,6 +254,100 @@ pub(super) async fn search(
         "ember": read.ember,
     }))
     .into_response()
+}
+
+/// No saved guide answers the words: build one from saved products, then from a live
+/// product search, and say so plainly when neither can.
+async fn gift_or_unsupported(app: &App, query: &str, started: Instant) -> Value {
+    let mode = mode(app);
+    if let Some(draft) = gift::match_query(query) {
+        let count = draft.products.len();
+        let filters = gift::keys(&draft.products).len();
+        let steps = json!([
+            {
+                "label": "Read your words",
+                "detail": "Rules found the subject and its filters; no model was called.",
+                "ms": started.elapsed().as_millis(),
+            },
+            {
+                "label": format!("Matched {count} saved products"),
+                "detail": "From the 200 gift guides built from Google's Holiday 100 2026 and live product pages.",
+                "ms": 0,
+            },
+            {
+                "label": "Loaded cited values",
+                "detail": "Prices, ratings and review counts, each linking its product page.",
+                "ms": 0,
+            },
+            {
+                "label": "Set your filters",
+                "detail": format!("{filters} filters; price always counts."),
+                "ms": 0,
+            },
+        ]);
+        return gift::response(&draft, query, parse_budget(query), steps, mode);
+    }
+    if app.mode.is_fake() {
+        return unsupported(
+            "No saved products match that search, and this build has no live product search. Try a gift guide.",
+        );
+    }
+    let read_ms = started.elapsed().as_millis();
+    let search_started = Instant::now();
+    let products = live::products(query).await;
+    let search_ms = search_started.elapsed().as_millis();
+    match products {
+        Ok(products) if products.len() >= 3 => {
+            let draft = gift::draft(query, products);
+            let count = draft.products.len();
+            let filters = gift::keys(&draft.products).len();
+            let steps = json!([
+                {
+                    "label": "Read your words",
+                    "detail": "Rules found the subject and its filters; no model was called.",
+                    "ms": read_ms,
+                },
+                {
+                    "label": "Searched live product pages",
+                    "detail": "One bounded web search for product pages with a listed price and rating.",
+                    "ms": search_ms,
+                },
+                {
+                    "label": format!("Kept {count} cited products"),
+                    "detail": "Only product pages that list a price, a rating and a review count are kept.",
+                    "ms": 0,
+                },
+                {
+                    "label": "Set your filters",
+                    "detail": format!("{filters} filters; price always counts."),
+                    "ms": 0,
+                },
+            ]);
+            gift::response(&draft, query, parse_budget(query), steps, mode)
+        }
+        Err(reason) if reason == "rate_limited" => unsupported(
+            "The free live product search is rate limited right now. Try a saved gift guide, or search for a gift.",
+        ),
+        _ => unsupported(
+            "Live product pages did not return enough priced products for that search. Try a saved gift guide, or search for a gift.",
+        ),
+    }
+}
+
+fn unsupported(note: &str) -> Value {
+    json!({
+        "supported": false,
+        "note": note,
+        "categories": catalog::guides_json()["categories"],
+    })
+}
+
+fn mode(app: &App) -> &'static str {
+    if app.mode.is_fake() {
+        "synthetic"
+    } else {
+        "live"
+    }
 }
 
 /// A category card is a saved guide: the catalog answers, and no model is asked.
