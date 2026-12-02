@@ -6,7 +6,7 @@
 ![React](https://img.shields.io/badge/react-19-087ea4?logo=react)
 ![Ember](https://img.shields.io/badge/model-muse--ember--1.0-6d28d9)
 
-AnswerGraph is one page for four product guides — cameras, heaters, headphones and coffee machines. Type a sentence; Ember reads it into a category and a short list of priorities; the page draws a mind map you can weigh yourself.
+AnswerGraph is one page for four curated product guides — cameras, heaters, headphones and coffee machines — plus 200 gift guides built from Google's Holiday 100 2026. Type a sentence; Ember reads it into a category and a short list of priorities for the curated guides, and any other search builds a new guide from real product pages; the page draws a mind map you can weigh yourself.
 
 - **Title:** the product you searched, filled from the words.
 - **Left:** every filter, from your words and from the product itself, with ↑/↓ arrows that change how much each one counts. Price is always a filter.
@@ -16,13 +16,22 @@ AnswerGraph is one page for four product guides — cameras, heaters, headphones
 - **While searching:** the steps, timed, then a line for the free local ranking.
 - **At the bottom of the page:** why Ember is used, and how it stays inexpensive.
 
-200 products across the four guides, each with a manufacturer list price in USD and cited values. Prices are manufacturer list prices, not live quotes; check the linked page before buying.
+200 currated products across the four guides, each with a manufacturer list price in USD and cited values, and 1,197 gift products across the 200 gift guides, each with the price, rating and review count its Amazon product page listed. Prices are snapshots, not live quotes; check the linked page before buying.
+
+## Gift guides and new guides
+
+- **200 saved gift guides.** 100 come straight from Google's Holiday 100 2026 trends (Olaplex, podcast microphone, ski mug, robot vacuum, and so on) and 100 cover gift occasions and categories. Each holds 3–6 real Amazon product pages with the price, rating and review count read on 2026-12-02, and each value links the page it came from.
+- **A new guide for anything else.** A search that names no saved guide first matches the 1,197 saved products by its own words and builds a guide on the spot. If nothing matches (a diaper search, say), the server runs one bounded keyless search through Exa's MCP endpoint and keeps only Amazon product pages that list a price, a rating and a review count. Set `EXA_API_KEY` for a reliable search allowance; without it the free endpoint can rate-limit and the page says so instead of guessing.
+- **No invented products.** Generated guides skip Ember and use deterministic rules for the subject and weights. Every product, price and rating is either in the committed snapshot or read from a live result; a search with no products says it is not covered.
+
+The 200-guide snapshot lives in `crates/api/data/live-guides.json` and is built by `scripts/seed-guides.mjs` from `scripts/gift-queries.json`.
 
 ## How a search runs
 
 1. You type a sentence. Ember (`muse-ember-1.0`) parses it in one small JSON call into a category, a short priority list and a subject phrase. Without Ember, or in sample mode, the same parse runs as rules and says so.
 2. The catalog answers with fifty products in that guide and their cited values.
-3. Scores, winners and green/amber/red highlights are computed in the browser. Changing an arrow re-scores instantly, with no model call.
+3. A search that names no curated guide builds a gift guide from the 200 saved guides, then from one live product search; the steps say which happened and the page never presents a sample as live.
+4. Scores, winners and green/amber/red highlights are computed in the browser. Changing an arrow re-scores instantly, with no model call.
 
 ## The power of Ember
 

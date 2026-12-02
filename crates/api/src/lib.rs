@@ -1,6 +1,8 @@
 //! Axum app for one page: a search box, four guides, and a mind map over cited values.
 
 mod catalog;
+mod gift;
+mod live;
 mod search;
 
 use answergraph_providers::ember_client::MODEL;
@@ -121,7 +123,14 @@ fn hosted_caps() -> Result<Caps, String> {
 }
 
 async fn guides() -> Json<Value> {
-    Json(catalog::guides_json())
+    let mut index = catalog::guides_json();
+    if let Some(object) = index.as_object_mut() {
+        object.insert("gift".to_owned(), gift::cards_json());
+        object.insert("gift_total".to_owned(), json!(gift::all().len()));
+        object.insert("gift_source".to_owned(), json!(gift::source()));
+        object.insert("gift_built".to_owned(), json!(gift::built()));
+    }
+    Json(index)
 }
 
 async fn status(State(app): State<Arc<App>>) -> Json<Value> {
