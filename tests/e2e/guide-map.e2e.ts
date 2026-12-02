@@ -72,15 +72,19 @@ test('the steps are visible while the search is running', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Heaters');
 });
 
-test('an arrow changes a weight and the winners move', async ({ page }) => {
+test('an arrow changes a weight and both the products and winners move', async ({ page }) => {
   await draw(page, HEADPHONES);
   const price = page.locator('[data-testid="filter"][data-filter="price"]');
-  const before = await price.locator('.filter-head span').innerText();
+  const order = page.getByTestId('product').locator('.product-name strong');
+  const before = await order.allInnerTexts();
+  const weight = await price.locator('.filter-head span').innerText();
   await page.getByRole('button', { name: 'Count Price more' }).click();
   await page.getByRole('button', { name: 'Count Price more' }).click();
-  const after = await price.locator('.filter-head span').innerText();
-  expect(after).not.toBe(before);
-  await expect(page.getByTestId('winners-table').locator('tbody tr').first()).toContainText(/[0-9]/);
+  expect(await price.locator('.filter-head span').innerText()).not.toBe(weight);
+  expect(await order.allInnerTexts()).not.toEqual(before);
+  await expect(page.getByTestId('product').first()).toHaveAttribute('data-rank', '1');
+  const leader = await order.first().innerText();
+  await expect(page.getByTestId('winners-table').locator('tbody tr').first().locator('td:nth-child(2) strong')).toHaveText(leader);
 });
 
 test('a category card opens a saved guide with no model call', async ({ page }) => {

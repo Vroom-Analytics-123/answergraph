@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 type FilterDef = {
   key: string; label: string; unit: string; better: 'lower' | 'higher';
@@ -78,6 +78,9 @@ export function App() {
   const [weights, setWeights] = useState<Record<string, number>>({});
   const [selected, setSelected] = useState<string | null>(null);
   const [guideFilter, setGuideFilter] = useState('');
+  const productList = useRef<HTMLDivElement>(null);
+  const productPositions = useRef(new Map<string, number>());
+  const lastQuery = useRef<string | undefined>(undefined);
 
   async function run(body: { query?: string; category?: string }) {
     setLoading(true);
@@ -157,6 +160,32 @@ export function App() {
     : []), [map, found, weights, bounds]);
   const active = ranked.find(row => row.product.id === selected) ?? ranked[0];
   const totalWeight = Object.values(weights).reduce((sum, weight) => sum + weight, 0);
+
+  // FLIP: keep each row's old offset, then slide it from there to its new slot. The winners
+  // table changes at the same time; this makes the products column's reorder visible.
+  useLayoutEffect(() => {
+    const list = productList.current;
+    if (!list) return;
+    const rows = [...list.querySelectorAll<HTMLElement>('[data-testid="product"]')];
+    const next = new Map(rows.map(row => [row.dataset.product ?? '', row.offsetTop]));
+    const sameGuide = lastQuery.current === map?.query;
+    lastQuery.current = map?.query;
+    if (sameGuide && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      for (const row of rows) {
+        const id = row.dataset.product ?? '';
+        const before = productPositions.current.get(id);
+        const after = next.get(id);
+        if (before === undefined || after === undefined) continue;
+        const delta = before - after;
+        if (Math.abs(delta) < 1) continue;
+        row.animate(
+          [{ transform: `translateY(${delta}px)` }, { transform: 'translateY(0)' }],
+          { duration: 340, easing: 'cubic-bezier(.2,.8,.2,1)' },
+        );
+      }
+    }
+    productPositions.current = next;
+  }, [ranked, map?.query]);
 
   function bump(key: string, delta: number) {
     setWeights(current => ({
@@ -307,7 +336,7 @@ export function App() {
 
         <div className="column column-products">
           <h2>Products found <small>· {found.length} in this guide</small></h2>
-          <div className="product-list">{ranked.map((row, position) => <button type="button" key={row.product.id} data-testid="product" data-product={row.product.id} aria-pressed={active?.product.id === row.product.id} className="product" onClick={() => setSelected(row.product.id)}>
+          <div className="product-list" ref={productList}>{ranked.map((row, position) => <button type="button" key={row.product.id} data-testid="product" data-product={row.product.id} data-rank={position + 1} aria-pressed={active?.product.id === row.product.id} className="product" onClick={() => setSelected(row.product.id)}>
             <span className="product-rank">{position + 1}</span>
             <span className="product-name"><strong>{row.product.name}</strong><small>{row.product.brand}</small></span>
             <span className="product-price">{money(row.product.price_cents)}</span>
@@ -335,7 +364,7 @@ export function App() {
         <h3>Winners <small>· scores move with your weights</small></h3>
         <div className="table-scroll"><table data-testid="winners-table">
           <thead><tr><th>#</th><th>Product</th><th>Score</th><th>Price</th><th>Leads on</th></tr></thead>
-          <tbody>{ranked.slice(0, 8).map((row, position) => {
+          <tbody key={JSON.stringify(weights)}>{ranked.slice(0, 8).map((row, position) => {
             const leads = map.filters.filter(filter => {
               const sorted = [...found].sort((a, b) => filter.better === 'lower' ? valueOf(a, filter.key) - valueOf(b, filter.key) : valueOf(b, filter.key) - valueOf(a, filter.key));
               return sorted[0]?.id === row.product.id;
