@@ -21,6 +21,10 @@ test('source research creates a durable guide, exposes Ember and evaluates a cor
   await expect(page.getByTestId('top-pick')).toContainText('Test excerpts · not retrieved from these links');
   await page.reload();
   await expect(page.getByText('Saved guide · version 1', { exact: true })).toBeVisible();
+  // The flow is the whole explanation now: four steps in one picture, and it admits it is a sample.
+  await expect(page.getByTestId('guide-flow')).toHaveAttribute('data-mode', 'sample');
+  await expect(page.getByTestId('guide-flow')).toContainText('no live search has run yet');
+  await expect(page.getByText(/We do not independently verify/)).toHaveCount(0);
   await page.getByLabel('Change priority').selectOption('video_quality');
   await expect(page.getByTestId('top-pick')).toContainText('Sony a6700');
   await page.getByRole('button', { name: 'Evaluate correction' }).click();
