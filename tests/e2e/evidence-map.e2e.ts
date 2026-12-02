@@ -111,6 +111,14 @@ test('evidence map draws intent, criteria, products, sources and honest gaps fro
   await page.keyboard.press('Enter');
   await expect(detail.getByRole('link', { name: /Open source/ })).toHaveAttribute('href', source.url);
 
+  // The intent's limitations are one click away, so selecting it never opens a wall of prose.
+  const intentNode = map.getByRole('button', { name: /^You asked What you asked for/ });
+  await intentNode.focus();
+  await page.keyboard.press('Enter');
+  const more = detail.locator('details.map-detail-more');
+  await expect(more.getByText('What this run cannot promise')).toBeVisible();
+  expect(await more.evaluate(element => (element as HTMLDetailsElement).open)).toBe(false);
+
   // The readable list is an equivalent of the drawn map, including every excerpt and source.
   const details = map.locator('details.map-list');
   if (!(await details.evaluate(element => element.hasAttribute('open')))) await map.getByText('Read the map as a list').click();

@@ -86,6 +86,10 @@
    a plain .guide-flow-tall rule would lose and both pictures would render at once. */
 .shopper .guide-flow svg.guide-flow-tall { display: none; }
 .shopper .guide-flow-note { margin-top: 10px; font-size: 12px; line-height: 1.5; color: #6b675f; }
+/* The map's loose ends live behind this summary instead of under every card. */
+.map-detail-more { margin-top: 6px; }
+.map-detail-more summary { cursor: pointer; font-size: 11px; font-weight: 600; color: #0a6b5a; }
+.map-detail-more p { font-size: 11px; margin: 8px 0 0; }
 .shopper .guide-flow[data-mode="live"] .guide-flow-note { color: #0a6b5a; }
 .ember-activity { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
 .shopper .correction-panel { border-top: 1px solid #e7e2d9; padding: 26px 0; margin-bottom: 25px; }

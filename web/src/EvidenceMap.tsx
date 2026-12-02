@@ -162,7 +162,7 @@ function buildMap(view: EvidenceMapView & { ranking: NonNullable<EvidenceMapView
 
   return {
     columns, edges, products, sources: columns[4],
-    defaultId: view.ranking.candidates[0] ? `product:${view.ranking.candidates[0].subject_id}` : intent.id,
+    defaultId: products[0]?.node.id ?? intent.id,
   };
 }
 
@@ -247,7 +247,10 @@ export function EvidenceMap({ view, saved }: { view: EvidenceMapView; saved: boo
       <p className="eyebrow">{KIND_LABEL[active.kind]} · selected</p>
       <h3>{active.title}</h3>
       {active.meta && <p className="map-detail-meta">{active.meta}</p>}
-      {active.lines?.map(line => <p key={line}>{line}</p>)}
+      {/* Limitations stay one click away: the selected card is not a wall of prose. */}
+      {active.kind === 'intent' && (active.lines?.length ?? 0) > 0
+        ? <details className="map-detail-more"><summary>What this run cannot promise</summary>{active.lines?.map(line => <p key={line}>{line}</p>)}</details>
+        : active.lines?.map(line => <p key={line}>{line}</p>)}
       {active.href && <a href={active.href} target="_blank" rel="noreferrer">Open source ↗</a>}
     </div>
     <details className="map-list" open={narrow}>
