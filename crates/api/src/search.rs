@@ -27,6 +27,8 @@ struct Read {
     guide: Option<&'static Category>,
     /// Filter keys the words named, including `price` for a budget.
     priorities: Vec<&'static str>,
+    /// What the model called them, before the catalog's mapping.
+    raw_priorities: Vec<String>,
     by: &'static str,
     subject: String,
     ember: Value,
@@ -212,6 +214,7 @@ pub(super) async fn search(
             "by": read.by,
             "subject": read.subject,
             "priorities": named,
+            "raw_priorities": read.raw_priorities,
             "budget_cents": budget,
         },
         "filters": filters,
@@ -254,6 +257,7 @@ fn preset(guide: &'static Category, query: &str) -> Value {
             "by": "guide",
             "subject": guide.label,
             "priorities": [],
+            "raw_priorities": [],
             "budget_cents": null,
         },
         "filters": filters,
@@ -308,11 +312,15 @@ async fn read(app: Arc<App>, query: &str) -> Read {
         match ask_ember(app.clone(), query.to_owned(), key).await {
             Ok((output, ember)) => {
                 if let Some(guide) = output["category"].as_str().and_then(catalog::find) {
-                    let mut priorities = output["priorities"]
+                    let raw_priorities = output["priorities"]
                         .as_array()
                         .into_iter()
                         .flatten()
-                        .filter_map(|priority| filter_for(guide.id, priority.as_str()?))
+                        .filter_map(|priority| priority.as_str().map(str::to_owned))
+                        .collect::<Vec<_>>();
+                    let mut priorities = raw_priorities
+                        .iter()
+                        .filter_map(|priority| filter_for(guide.id, priority))
                         .collect::<Vec<_>>();
                     dedupe(&mut priorities);
                     let subject = output["subject"]
@@ -324,6 +332,7 @@ async fn read(app: Arc<App>, query: &str) -> Read {
                     return Read {
                         guide: Some(guide),
                         priorities,
+                        raw_priorities,
                         by: "ember",
                         subject,
                         ember,
@@ -341,6 +350,7 @@ async fn read(app: Arc<App>, query: &str) -> Read {
     Read {
         guide: rules.guide,
         priorities: rules.priorities,
+        raw_priorities: vec![],
         by: "rules",
         subject: rules
             .guide
@@ -514,7 +524,39 @@ fn dedupe(values: &mut Vec<&'static str>) {
 }
 
 fn filter_for(category: &str, priority: &str) -> Option<&'static str> {
-    match (category, priority) {
+    // Ember may answer in the shopper's words rather than the catalog's keys.
+    let phrase = priority.trim().to_lowercase().replace(['_', '-'], " ");
+    let canonical = match phrase.as_str() {
+        "budget" | "price" | "cheap" | "affordable" | "under budget" => "budget",
+        "light" | "lightweight" | "light weight" | "portable" | "weight" => "light",
+        "battery" | "battery life" | "playtime" | "all day" => "battery",
+        "quiet"
+        | "quietest"
+        | "silent"
+        | "noise cancelling"
+        | "noise cancellation"
+        | "noise cancelling headphones"
+        | "anc" => "quiet",
+        "video" | "filming" | "vlog" => "video",
+        "photo" | "photos" | "stills" | "image quality" => "photo",
+        "low light" | "lowlight" | "night" => "low_light",
+        "small room" | "bedroom" | "bed room" | "desk" => "small_room",
+        "large room" | "living room" | "whole room" => "large_room",
+        "power" | "powerful" | "fast heat" | "wattage" => "powerful",
+        "espresso" | "milk" => "espresso",
+        "capacity" | "tank" | "water tank" | "tank size" => "capacity",
+        "small" | "compact" | "counter" | "counter width" | "counter space" => {
+            if category == "heaters" {
+                "small_room"
+            } else {
+                "compact"
+            }
+        }
+        "fast" | "quick" | "warm up" | "warmup" | "heat up" => "fast",
+        "calls" | "microphone" | "microphones" | "mic" | "mics" => "calls",
+        other => other,
+    };
+    match (category, canonical) {
         (_, "budget") => Some("price"),
         (_, "light") => Some("weight"),
         ("headphones", "battery") => Some("battery"),
@@ -633,4 +675,18 @@ fn invalid(message: &str) -> Response {
         Json(json!({ "error": message })),
     )
         .into_response()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::filter_for;
+
+    #[test]
+    fn model_labels_reach_the_catalog_filters() {
+        assert_eq!(filter_for("headphones", "noise cancelling"), Some("anc"));
+        assert_eq!(filter_for("headphones", "battery life"), Some("battery"));
+        assert_eq!(filter_for("heaters", "bedroom"), Some("room"));
+        assert_eq!(filter_for("coffee", "water-tank"), Some("tank"));
+        assert_eq!(filter_for("cameras", "image quality"), Some("sensor"));
+    }
 }
