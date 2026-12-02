@@ -42,9 +42,22 @@ fn endpoint(name: &str, fixed: &str) -> String {
     }
 }
 
-/// One live search for product pages: Amazon's own search page first, then Exa. The
-/// error is a short reason, never page text, and names whichever source failed last.
+/// One live search for product pages. A configured Exa key is the reliable source, so it
+/// goes first; without one, Amazon's own page answers before the rate-limited keyless Exa
+/// allowance. The error is a short reason, never page text.
 pub async fn products(query: &str) -> Result<Vec<SeedProduct>, String> {
+    let key = std::env::var("EXA_API_KEY").is_ok_and(|key| !key.trim().is_empty());
+    if key {
+        let exa = exa(query).await;
+        if matches!(&exa, Ok(products) if products.len() >= 3) {
+            return exa;
+        }
+        let amazon = amazon(query).await;
+        if matches!(&amazon, Ok(products) if products.len() >= 3) {
+            return amazon;
+        }
+        return failure(amazon, exa);
+    }
     let amazon = amazon(query).await;
     if matches!(&amazon, Ok(products) if products.len() >= 3) {
         return amazon;
@@ -53,7 +66,15 @@ pub async fn products(query: &str) -> Result<Vec<SeedProduct>, String> {
     if matches!(&exa, Ok(products) if products.len() >= 3) {
         return exa;
     }
-    match (amazon, exa) {
+    failure(amazon, exa)
+}
+
+/// What to tell the shopper when neither live source answered: the first source's reason.
+fn failure(
+    first: Result<Vec<SeedProduct>, String>,
+    second: Result<Vec<SeedProduct>, String>,
+) -> Result<Vec<SeedProduct>, String> {
+    match (first, second) {
         (Err(reason), _) => Err(reason),
         (_, Err(reason)) => Err(reason),
         _ => Err("no priced product pages were returned".to_owned()),
@@ -80,7 +101,7 @@ async fn amazon(query: &str) -> Result<Vec<SeedProduct>, String> {
 async fn amazon_once(query: &str, http1: bool) -> Result<Vec<SeedProduct>, String> {
     let base = endpoint("AMAZON_ENDPOINT", AMAZON);
     let mut builder = reqwest::Client::builder()
-        .timeout(Duration::from_secs(15))
+        .timeout(Duration::from_secs(6))
         .user_agent(BROWSER);
     if http1 {
         builder = builder.http1_only();
