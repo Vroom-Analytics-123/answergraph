@@ -5,7 +5,7 @@ const HEADPHONES = 'noise cancelling headphones with a long battery';
 async function draw(page: import('@playwright/test').Page, query: string) {
   await page.goto('/');
   await page.getByLabel('What are you looking for?').fill(query);
-  await page.getByRole('button', { name: 'Draw the map' }).click();
+  await page.getByRole('button', { name: 'Search and compare' }).click();
   await expect(page.getByTestId('map')).toBeVisible();
 }
 
@@ -65,7 +65,7 @@ test('the steps are visible while the search is running', async ({ page }) => {
   });
   await page.goto('/');
   await page.getByLabel('What are you looking for?').fill('a quiet heater for a small bedroom');
-  await page.getByRole('button', { name: 'Draw the map' }).click();
+  await page.getByRole('button', { name: 'Search and compare' }).click();
   await expect(page.getByRole('button', { name: 'Searching…' })).toBeVisible();
   await expect(page.getByTestId('search-steps')).toContainText('Searching now');
   await expect(page.getByTestId('map')).toBeVisible();
