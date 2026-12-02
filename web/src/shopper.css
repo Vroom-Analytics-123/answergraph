@@ -79,6 +79,12 @@
 .research-enabled { align-self: center; border-left: 3px solid #0e9f8a; padding-left: 14px; }
 .shopper .guide-accountability { border-left: 3px solid #0e9f8a; padding: 8px 20px; margin-bottom: 28px; background: #f6f5f1; }
 .guide-accountability a { color: #0a6b5a; }
+/* A guide's four steps as one picture: plain labels and the honest mode, no paragraphs. */
+.shopper .guide-flow { margin: 14px 0 18px; }
+.shopper .guide-flow svg { display: block; width: 100%; height: auto; }
+.shopper .guide-flow-tall { display: none; }
+.shopper .guide-flow-note { margin-top: 10px; font-size: 12px; line-height: 1.5; color: #6b675f; }
+.shopper .guide-flow[data-mode="live"] .guide-flow-note { color: #0a6b5a; }
 .ember-activity { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
 .shopper .correction-panel { border-top: 1px solid #e7e2d9; padding: 26px 0; margin-bottom: 25px; }
 .correction-panel form { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; max-width: 800px; }
@@ -386,6 +392,9 @@ a.rr-name:hover { text-decoration: underline; }
 
 @media (max-width: 700px) {
   .shopper .shopper-intro { padding: 26px 20px 24px; border-radius: 22px; margin: 16px 0 22px; }
+  /* The wide picture's words get too small on a phone, so the stacked one takes over. */
+  .shopper .guide-flow-wide { display: none; }
+  .shopper .guide-flow-tall { display: block; }
   .shopper .shopper-intro form { padding: 14px; }
   .demo-notice { border-radius: 14px; padding: 10px 14px; }
 }
