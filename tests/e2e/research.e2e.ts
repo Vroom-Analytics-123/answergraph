@@ -24,6 +24,15 @@ test('source research creates a durable guide, exposes Ember and evaluates a cor
   // The flow is the whole explanation now: four steps in one picture, and it admits it is a sample.
   await expect(page.getByTestId('guide-flow')).toHaveAttribute('data-mode', 'sample');
   await expect(page.getByTestId('guide-flow')).toContainText('no live search has run yet');
+  // Exactly one picture, the one this viewport can read: two at once made a 68px-wide row of 3.6px type.
+  await expect(page.getByTestId('guide-flow').locator('svg:visible')).toHaveCount(1);
+  const phone = test.info().project.name === 'phone';
+  const tall = page.locator('.guide-flow-tall');
+  const wide = page.locator('.guide-flow-wide');
+  await expect(phone ? tall : wide).toBeVisible();
+  await expect(phone ? wide : tall).toBeHidden();
+  // A stacked card must be wide enough for 13.5px words, not a 68px row of 3.6px ones.
+  expect(await tall.evaluate(svg => svg.getBoundingClientRect().width > 250)).toBe(phone);
   await expect(page.getByText(/We do not independently verify/)).toHaveCount(0);
   await page.getByLabel('Change priority').selectOption('video_quality');
   await expect(page.getByTestId('top-pick')).toContainText('Sony a6700');
