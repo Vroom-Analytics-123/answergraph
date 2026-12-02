@@ -14,13 +14,14 @@ AnswerGraph is one page for four curated product guides — cameras, heaters, he
 - **Right:** the selected product's value on each filter — green when it wins that filter, amber when it is a close second, red when it loses — each linking the manufacturer page it came from.
 - **Bottom of the map:** the winners table. Change a weight and its scores move.
 - **While searching:** the steps, timed, then a line for the free local ranking.
-- **At the bottom of the page:** why Ember is used, and how it stays inexpensive.
+- **At the bottom of the page:** how cheap Ember was, with the real guide-build spend, call count and running ledger, and what Ember alone decided.
 
 200 curated products across the four guides, each with a manufacturer list price in USD and cited values, and 1,197 gift products across the 200 gift guides, each with the price, rating and review count its Amazon product page listed. Prices are snapshots, not live quotes; check the linked page before buying.
 
 ## Gift guides and new guides
 
 - **200 saved gift guides.** 100 come straight from Google's Holiday 100 2026 trends (Olaplex, podcast microphone, ski mug, robot vacuum, and so on) and 100 cover gift occasions and categories. Each holds 3–6 real Amazon product pages with the price, rating and review count read on 2026-12-02, and each value links the page it came from.
+- **Guides built by Ember.** `crates/api/data/ember-guides.json` holds guides built from trending Google searches and holiday gifts. For each one, Ember read the search into a subject and priorities and verified the scraped product facts in a single structured call; the price, rating and review count are the ones the linked Amazon page listed. The saved response is exactly what the API returned, trace and cost included, so opening the guide is a read with no model call. Build them with `node scripts/build-ember-guides.mjs` against a live API; it scrapes live Amazon search pages and asks the API to make the Ember call. The public build route is bounded by the same spend ledger as every other call (each request reserves at most `$0.05`).
 - **A new guide for anything else.** A search that names no saved guide first matches the 1,197 saved products by its own words and builds a guide on the spot. If nothing matches (a diaper search, say), the server runs one bounded keyless search through Exa's MCP endpoint and keeps only Amazon product pages that list a price, a rating and a review count. Set `EXA_API_KEY` for a reliable search allowance; without it the free endpoint can rate-limit, and the API then answers from the saved product index with a label saying so.
 - **No invented products.** Generated guides skip Ember and use deterministic rules for the subject and weights. Every product, price and rating is either in the committed snapshot or read from a live result. When the live search is rate limited or returns too few priced pages, the API still answers with a clearly labelled guide from the saved product index instead of an error page.
 
