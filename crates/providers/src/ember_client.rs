@@ -826,6 +826,13 @@ fn validate_at(value: &Value, schema: &Value, root: &Value, depth: usize) -> Res
     {
         return Err("schema_violation: string too short".to_owned());
     }
+    if let Some(maximum) = schema.get("maxLength").and_then(Value::as_u64)
+        && value
+            .as_str()
+            .is_some_and(|text| (text.chars().count() as u64) > maximum)
+    {
+        return Err("schema_violation: string too long".to_owned());
+    }
     Ok(())
 }
 
