@@ -42,9 +42,22 @@ fn endpoint(name: &str, fixed: &str) -> String {
     }
 }
 
-/// One live search for product pages: Amazon's own search page first, then Exa. The
-/// error is a short reason, never page text, and names whichever source failed last.
+/// One live search for product pages. A configured Exa key is the reliable source, so it
+/// goes first; without one, Amazon's own page answers before the rate-limited keyless Exa
+/// allowance. The error is a short reason, never page text.
 pub async fn products(query: &str) -> Result<Vec<SeedProduct>, String> {
+    let key = std::env::var("EXA_API_KEY").is_ok_and(|key| !key.trim().is_empty());
+    if key {
+        let exa = exa(query).await;
+        if matches!(&exa, Ok(products) if products.len() >= 3) {
+            return exa;
+        }
+        let amazon = amazon(query).await;
+        if matches!(&amazon, Ok(products) if products.len() >= 3) {
+            return amazon;
+        }
+        return failure(amazon, exa);
+    }
     let amazon = amazon(query).await;
     if matches!(&amazon, Ok(products) if products.len() >= 3) {
         return amazon;
@@ -53,7 +66,15 @@ pub async fn products(query: &str) -> Result<Vec<SeedProduct>, String> {
     if matches!(&exa, Ok(products) if products.len() >= 3) {
         return exa;
     }
-    match (amazon, exa) {
+    failure(amazon, exa)
+}
+
+/// What to tell the shopper when neither live source answered: the first source's reason.
+fn failure(
+    first: Result<Vec<SeedProduct>, String>,
+    second: Result<Vec<SeedProduct>, String>,
+) -> Result<Vec<SeedProduct>, String> {
+    match (first, second) {
         (Err(reason), _) => Err(reason),
         (_, Err(reason)) => Err(reason),
         _ => Err("no priced product pages were returned".to_owned()),
@@ -62,26 +83,38 @@ pub async fn products(query: &str) -> Result<Vec<SeedProduct>, String> {
 
 /// Amazon's search page for the shopper's own words, read as plain HTML.
 async fn amazon(query: &str) -> Result<Vec<SeedProduct>, String> {
-    // A refused or dropped connection is worth one retry; a page that answered is not.
-    match amazon_once(query).await {
-        Err(reason) if reason != "rate_limited" && !reason.contains("captcha") => {
-            amazon_once(query).await
+    // A dropped connection is worth a second attempt over HTTP/1.1; a page that answered,
+    // a rate limit and a captcha are not.
+    let mut last = "the live search could not be reached".to_owned();
+    for http1 in [false, true] {
+        match amazon_once(query, http1).await {
+            Ok(products) => return Ok(products),
+            Err(reason) if reason == "rate_limited" || reason.contains("captcha") => {
+                return Err(reason);
+            }
+            Err(reason) => last = reason,
         }
-        answered => answered,
     }
+    Err(last)
 }
 
-async fn amazon_once(query: &str) -> Result<Vec<SeedProduct>, String> {
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(20))
-        .user_agent(BROWSER)
-        .build()
-        .map_err(|error| error.to_string())?;
-    let url = format!(
-        "{}?k={}",
-        endpoint("AMAZON_ENDPOINT", AMAZON),
-        encode(query)
-    );
+async fn amazon_once(query: &str, http1: bool) -> Result<Vec<SeedProduct>, String> {
+    let base = endpoint("AMAZON_ENDPOINT", AMAZON);
+    let mut builder = reqwest::Client::builder()
+        .timeout(Duration::from_secs(6))
+        .user_agent(BROWSER);
+    if http1 {
+        builder = builder.http1_only();
+    }
+    if base == AMAZON
+        && let Some(address) = ipv4("www.amazon.com")
+    {
+        // The hosted machine resolves IPv6 first and has no public IPv6 route, so pinning
+        // the A record is what lets the request leave it.
+        builder = builder.resolve("www.amazon.com", address);
+    }
+    let client = builder.build().map_err(|error| error.to_string())?;
+    let url = format!("{base}?k={}", encode(query));
     let response = client
         .get(url)
         .header(reqwest::header::ACCEPT_LANGUAGE, "en-US,en;q=0.9")
@@ -101,6 +134,15 @@ async fn amazon_once(query: &str) -> Result<Vec<SeedProduct>, String> {
         return Err("amazon asked for a captcha".to_owned());
     }
     Ok(parse_amazon(&html))
+}
+
+/// The first IPv4 address for a host, so a name that also lists IPv6 can still connect.
+fn ipv4(host: &str) -> Option<std::net::SocketAddr> {
+    use std::net::ToSocketAddrs;
+    (host, 443)
+        .to_socket_addrs()
+        .ok()?
+        .find(|address| address.is_ipv4())
 }
 
 /// Read Amazon's search page: each result card keeps only a real product page with a
