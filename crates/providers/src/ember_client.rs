@@ -694,7 +694,7 @@ fn complete_usage(usage: &Value) -> Option<Usage> {
 /// The keywords this client's schema contract understands. Anything else is refused, so a
 /// schemars-generated schema with a construct this does not implement can never validate by
 /// accident: the proposal fails as malformed instead of passing unvalidated.
-const SUPPORTED_KEYWORDS: [&str; 25] = [
+const SUPPORTED_KEYWORDS: [&str; 26] = [
     "$schema",
     "$id",
     "$defs",
@@ -717,6 +717,7 @@ const SUPPORTED_KEYWORDS: [&str; 25] = [
     "minItems",
     "maxItems",
     "minLength",
+    "maxLength",
     "minimum",
     "maximum",
     "format",
