@@ -1,23 +1,26 @@
-//! A live product search when no saved product answers the words. One fixed, keyless
-//! search endpoint returns product pages; only Amazon product pages with a listed price,
-//! rating and review count are kept, and each keeps its own URL.
+//! A live product search when no saved product answers the words. Two fixed, keyless
+//! sources are tried in order: Amazon's own search page, then Exa's MCP endpoint. Only
+//! Amazon product pages with a listed price, rating and review count are kept.
 
 use crate::gift::SeedProduct;
 use serde_json::{Value, json};
 use std::collections::HashSet;
 use std::time::Duration;
 
-const ENDPOINT: &str = "https://mcp.exa.ai/mcp";
+const AMAZON: &str = "https://www.amazon.com/s";
+const EXA: &str = "https://mcp.exa.ai/mcp";
+const BROWSER: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 \
+                       (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 const USER_AGENT: &str = "AnswerGraphBot/0.1 (+https://github.com/vroom-analytics-123/answergraph)";
 const OBJECTIVE: &str = "Return Amazon.com product detail pages, each for one product, that state \
 a USD price, a star rating and a number of ratings. Exclude listicles, gift-idea roundups and \
 category pages.";
 const MAX_HITS: usize = 8;
 
-/// The fixed endpoint; a loopback stub may stand in for it, and nothing else can redirect it.
-fn endpoint() -> String {
-    let Ok(raw) = std::env::var("EXA_ENDPOINT") else {
-        return ENDPOINT.to_owned();
+/// A fixed endpoint; a loopback stub may stand in for it, and nothing else can redirect it.
+fn endpoint(name: &str, fixed: &str) -> String {
+    let Ok(raw) = std::env::var(name) else {
+        return fixed.to_owned();
     };
     let raw = raw.trim();
     let loopback = raw.starts_with("http://")
@@ -35,12 +38,167 @@ fn endpoint() -> String {
     if loopback {
         raw.to_owned()
     } else {
-        ENDPOINT.to_owned()
+        fixed.to_owned()
     }
 }
 
-/// One live search for product pages. The error is a short reason, never page text.
+/// One live search for product pages: Amazon's own search page first, then Exa. The
+/// error is a short reason, never page text, and names whichever source failed last.
 pub async fn products(query: &str) -> Result<Vec<SeedProduct>, String> {
+    let amazon = amazon(query).await;
+    if matches!(&amazon, Ok(products) if products.len() >= 3) {
+        return amazon;
+    }
+    let exa = exa(query).await;
+    if matches!(&exa, Ok(products) if products.len() >= 3) {
+        return exa;
+    }
+    match (amazon, exa) {
+        (Err(reason), _) => Err(reason),
+        (_, Err(reason)) => Err(reason),
+        _ => Err("no priced product pages were returned".to_owned()),
+    }
+}
+
+/// Amazon's search page for the shopper's own words, read as plain HTML.
+async fn amazon(query: &str) -> Result<Vec<SeedProduct>, String> {
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(20))
+        .user_agent(BROWSER)
+        .build()
+        .map_err(|error| error.to_string())?;
+    let url = format!(
+        "{}?k={}",
+        endpoint("AMAZON_ENDPOINT", AMAZON),
+        encode(query)
+    );
+    let response = client
+        .get(url)
+        .header(reqwest::header::ACCEPT_LANGUAGE, "en-US,en;q=0.9")
+        .header(reqwest::header::ACCEPT, "text/html,application/xhtml+xml")
+        .send()
+        .await
+        .map_err(|error| error.to_string())?;
+    let status = response.status();
+    if status == reqwest::StatusCode::TOO_MANY_REQUESTS {
+        return Err("rate_limited".to_owned());
+    }
+    if !status.is_success() {
+        return Err(format!("http_{}", status.as_u16()));
+    }
+    let html = response.text().await.map_err(|error| error.to_string())?;
+    if html.contains("captchacharacters") {
+        return Err("amazon asked for a captcha".to_owned());
+    }
+    Ok(parse_amazon(&html))
+}
+
+/// Read Amazon's search page: each result card keeps only a real product page with a
+/// listed price, a star rating and a review count.
+pub fn parse_amazon(html: &str) -> Vec<SeedProduct> {
+    let mut seen = HashSet::new();
+    let mut hits = Vec::new();
+    for chunk in html
+        .split("data-component-type=\"s-search-result\"")
+        .skip(1)
+    {
+        let Some(product) = amazon_card(chunk) else {
+            continue;
+        };
+        if !seen.insert(product.url.clone()) {
+            continue;
+        }
+        hits.push(product);
+        if hits.len() == MAX_HITS {
+            break;
+        }
+    }
+    hits
+}
+
+fn amazon_card(chunk: &str) -> Option<SeedProduct> {
+    let asin = chunk.split_once("data-asin=\"")?.1.split('"').next()?;
+    if asin.len() != 10 || !asin.bytes().all(|byte| byte.is_ascii_alphanumeric()) {
+        return None;
+    }
+    let text = plain(chunk);
+    // A sponsored card's heading can be the bare brand; the image alt carries the title.
+    let alt = alt_of(chunk).filter(|alt| {
+        !alt.to_lowercase().starts_with("sponsored") && alt.split_whitespace().count() >= 2
+    });
+    let heading = block(chunk, "<h2", "</h2>").map(|heading| plain(&heading));
+    let name = clean_name(&alt.or(heading)?)?;
+    let price_cents = first_price(&text)?;
+    let rating = rating_of(&text).filter(|rating| (0.0..=5.0).contains(rating))?;
+    let reviews = reviews_of(&text).filter(|reviews| *reviews > 0)?;
+    Some(SeedProduct {
+        brand: brand_of(&name),
+        name,
+        price_cents,
+        rating: Some(rating),
+        reviews: Some(reviews),
+        sales: sales_of(&text),
+        url: format!("https://www.amazon.com/dp/{asin}"),
+    })
+}
+
+/// The words inside one element, without its tags.
+fn block(html: &str, open: &str, close: &str) -> Option<String> {
+    let inner = html.split_once(open)?.1.split_once('>')?.1;
+    Some(inner.split_once(close)?.0.to_owned())
+}
+
+/// The image's alt text, the full product title a search card was cut down from.
+fn alt_of(chunk: &str) -> Option<String> {
+    let image = chunk.find("s-image")?;
+    let head = &chunk[..image];
+    let start = head.rfind("alt=\"")? + "alt=\"".len();
+    let rest = &head[start..];
+    Some(plain(&rest[..rest.find('"')?]))
+}
+
+/// Card markup becomes the plain words a page shows, so the readers below can read them.
+fn plain(html: &str) -> String {
+    let mut out = String::with_capacity(html.len());
+    let mut inside = false;
+    for character in html.chars() {
+        match character {
+            '<' => inside = true,
+            '>' => inside = false,
+            _ if !inside => out.push(character),
+            _ => {}
+        }
+    }
+    decode(&out)
+}
+
+fn decode(text: &str) -> String {
+    text.replace("&amp;", "&")
+        .replace("&#39;", "'")
+        .replace("&#x27;", "'")
+        .replace("&quot;", "\"")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&nbsp;", " ")
+}
+
+/// Percent-encode the shopper's words for the query string; spaces become `+`.
+fn encode(text: &str) -> String {
+    let mut out = String::new();
+    for byte in text.trim().bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(char::from(byte));
+            }
+            b' ' => out.push('+'),
+            _ => out.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    out
+}
+
+/// Exa's keyless MCP search, the second live source.
+async fn exa(query: &str) -> Result<Vec<SeedProduct>, String> {
     let body = json!({
         "jsonrpc": "2.0",
         "id": 1,
@@ -60,7 +218,7 @@ pub async fn products(query: &str) -> Result<Vec<SeedProduct>, String> {
         .build()
         .map_err(|error| error.to_string())?;
     let mut request = client
-        .post(endpoint())
+        .post(endpoint("EXA_ENDPOINT", EXA))
         .header(
             reqwest::header::ACCEPT,
             "application/json, text/event-stream",
@@ -335,7 +493,9 @@ fn number_before(text: &str, window: usize) -> Option<u64> {
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_hits, rating_of, reviews_of, sales_of};
+    use super::{
+        AMAZON, EXA, encode, endpoint, parse_amazon, parse_hits, rating_of, reviews_of, sales_of,
+    };
 
     const PAGE: &str = "Title: Amazon.com: Ninja Air Fryer, 4 Qt, 4-in-1, Black\nURL: https://www.amazon.com/Ninja-Air-Fryer/dp/B09B3N3N3N\nPublished: N/A\nAuthor: Visit the Ninja Store\nHighlights:\n$119.99$ 119. 99 \n\n 4.7 4.7 out of 5 stars (59,563) \n\n 1K+ bought in past week \n\nTitle: The Best Air Fryers of 2026 | America's Test Kitchen\nURL: https://www.americastestkitchen.com/air-fryers\nHighlights:\n$119.95 \n\nTitle: Amazon Prime includes:\nURL: https://www.amazon.com/dp/B0BADBADBAD\nHighlights:\n$9.99 4.4 out of 5 stars (10 ratings)";
 
@@ -360,5 +520,74 @@ mod tests {
         assert_eq!(reviews_of("5 stars (0 ratings)"), Some(0));
         assert_eq!(sales_of("400+ bought in past week"), Some(400));
         assert_eq!(sales_of("10K+ bought in past month"), Some(10_000));
+    }
+
+    const AMAZON_PAGE: &str = r#"<div data-component-type="s-search-result" data-asin="B0C1TODLR1">
+<h2><span>Toddler Socks with Grips, 6 Pairs, Cotton, Non-Slip</span></h2>
+<img alt="Toddler Socks with Grips, 6 Pairs, Cotton, Non-Slip" class="s-image" src="x.jpg">
+<span class="a-offscreen">$12.99</span>
+<span class="a-icon-alt">4.6 out of 5 stars</span>
+<span class="a-size-base s-underline-text">(2,431)</span>
+<span class="a-size-base">3K+ bought in past month</span>
+</div>
+<div data-component-type="s-search-result" data-asin="B0BADBADBA">
+<span class="a-offscreen">$9.99</span>
+</div>
+<div data-component-type="s-search-result" data-asin="B0C2TODLR2">
+<h2>Sponsored</h2>
+<img alt="Sponsored - Kitchen Garbage Can, 13 Gallon, Steel" class="s-image">
+<span class="a-offscreen">$79.99</span>
+<span class="a-icon-alt">5 out of 5 stars</span>
+<span>(0 ratings)</span>
+</div>"#;
+
+    #[test]
+    fn amazon_cards_keep_only_a_priced_and_rated_product() {
+        let hits = parse_amazon(AMAZON_PAGE);
+        assert_eq!(hits.len(), 1);
+        let hit = &hits[0];
+        assert_eq!(
+            hit.name,
+            "Toddler Socks with Grips, 6 Pairs, Cotton, Non-Slip"
+        );
+        assert_eq!(hit.brand, "Toddler");
+        assert_eq!(hit.price_cents, 1_299);
+        assert_eq!(hit.rating, Some(4.6));
+        assert_eq!(hit.reviews, Some(2_431));
+        assert_eq!(hit.sales, Some(3_000));
+        assert_eq!(hit.url, "https://www.amazon.com/dp/B0C1TODLR1");
+    }
+
+    #[test]
+    fn a_captcha_page_keeps_no_product() {
+        assert!(parse_amazon("Enter the characters you see below").is_empty());
+        assert!(parse_amazon("<div data-asin=\"B0C1TODLR1\"></div>").is_empty());
+    }
+
+    #[test]
+    fn a_search_is_encoded_into_the_query() {
+        assert_eq!(encode("toddler socks"), "toddler+socks");
+        assert_eq!(encode("men's & kids"), "men%27s+%26+kids");
+        assert_eq!(encode("kitchen garbage can "), "kitchen+garbage+can");
+    }
+
+    #[test]
+    fn only_a_loopback_endpoint_can_replace_a_fixed_one() {
+        // SAFETY: no other test in this binary reads these variables.
+        unsafe {
+            std::env::set_var("AMAZON_ENDPOINT", "https://example.com/s");
+            std::env::set_var("EXA_ENDPOINT", "http://127.0.0.1:9999/mcp");
+        }
+        assert_eq!(
+            endpoint("AMAZON_ENDPOINT", "https://www.amazon.com/s"),
+            AMAZON
+        );
+        assert_eq!(endpoint("EXA_ENDPOINT", EXA), "http://127.0.0.1:9999/mcp");
+        assert_eq!(endpoint("MISSING_ENDPOINT", AMAZON), AMAZON);
+        // SAFETY: the process is finished with the override.
+        unsafe {
+            std::env::remove_var("AMAZON_ENDPOINT");
+            std::env::remove_var("EXA_ENDPOINT");
+        }
     }
 }
