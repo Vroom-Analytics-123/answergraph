@@ -172,12 +172,14 @@ pub enum Claim {
     Started { call_id: String },
     /// The identical call is being sent right now by another caller.
     InFlight(String),
-    /// The identical call already ended: a stored outcome replays, and a terminal refusal with
-    /// no stored result is answered as that refusal rather than sent again.
+    /// The identical call already ended. `result` is present only for a validated success; a
+    /// refusal or error is never a cached answer. `state` lets the caller distinguish a failed
+    /// call (retryable) from a result it already delivered but could not store (`unreplayable`).
     Finished {
         call_id: String,
         result: Option<String>,
         trace_id: Option<String>,
+        state: String,
     },
 }
 
@@ -717,7 +719,12 @@ impl Ledger {
                         |row| Ok((row.get(0)?, row.get(1)?)),
                     )?;
                     transaction.commit()?;
-                    Ok(Claim::Finished { call_id, result, trace_id })
+                    Ok(Claim::Finished {
+                        call_id,
+                        result,
+                        trace_id,
+                        state,
+                    })
                 }
                 Some((call_id, _)) => {
                     transaction.commit()?;
@@ -745,6 +752,16 @@ impl Ledger {
                     Ok(Claim::Started { call_id })
                 }
             }
+        })
+    }
+
+    /// Drops a failed call's dedupe record so an identical request can be sent again. The
+    /// attempt's trace row and settled spend stay; only the cached-answer mapping goes. A refusal
+    /// or error is never a permanent answer.
+    pub fn release(&self, call_id: &str) -> rusqlite::Result<()> {
+        self.with(|connection| {
+            connection.execute("DELETE FROM dedupe WHERE call_id = ?1", params![call_id])?;
+            Ok(())
         })
     }
 
