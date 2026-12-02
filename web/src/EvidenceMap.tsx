@@ -31,6 +31,20 @@ const COLUMN_LABEL = ['What you asked', 'What you compared', 'Cameras', 'Facts a
 const SPEC_FIELDS: [keyof Camera, string][] = [['weight_g', 'Weight'], ['megapixels', 'Sensor'], ['fps_4k', '4K frame rate'], ['ibis_stops', 'IBIS stops']];
 const reason = (value: string) => value.replaceAll('_', ' ');
 const host = (url: string) => { try { return new URL(url).hostname; } catch { return url; } };
+/** A licence URL is shortened to its own name, so a card never spills a long link. */
+const licence = (value: string) => {
+  const known: [RegExp, string][] = [
+    [/by-sa\/4\.0/, 'CC BY-SA 4.0'], [/by-sa\/3\.0/, 'CC BY-SA 3.0'], [/by\/4\.0/, 'CC BY 4.0'],
+    [/by\/3\.0/, 'CC BY 3.0'], [/publicdomain\/zero|cc0/, 'CC0'],
+  ];
+  const match = known.find(([pattern]) => pattern.test(value));
+  return match ? `Licence ${match[1]}` : 'Licence recorded';
+};
+/** A read date is a day, not a machine timestamp. */
+const day = (value: string) => {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+};
 const money = (cents: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(cents / 100);
 
 /** The saved guide is the only source: no node exists without a recorded field behind it. */
@@ -77,7 +91,7 @@ function buildMap(view: EvidenceMapView & { ranking: NonNullable<EvidenceMapView
     const article = listed?.subject_id ? catalog[listed.subject_id]?.label ?? listed.subject_id : null;
     const node: MapNode = {
       id: `source:${url}`, kind: 'source', title: article ? `${article} article` : listed?.publisher ?? host(url), href: url,
-      meta: [listed?.publisher ?? host(url), listed?.license ? `License ${listed.license}` : 'License not recorded', listed?.retrieved_at ? `read ${listed.retrieved_at}` : null].filter(Boolean).join(' · '),
+      meta: [listed?.publisher ?? host(url), listed?.license ? licence(listed.license) : 'Licence not recorded', listed?.retrieved_at ? `read ${day(listed.retrieved_at)}` : null].filter(Boolean).join(' · '),
       lines: ['One of the pages this guide used. It backs the facts above, and it can still be wrong.'],
     };
     sourceIndex.set(url, node);
@@ -95,7 +109,7 @@ function buildMap(view: EvidenceMapView & { ranking: NonNullable<EvidenceMapView
     const name = camera?.label ?? camera?.name ?? subject;
     const node: MapNode = {
       id: `product:${subject}`, kind: 'product', title: name,
-      meta: candidate ? `${candidate.coverage_percent}% known · match ${(candidate.score / 100).toFixed(1)}/100` : 'left out',
+      meta: candidate ? `${candidate.coverage_percent}% known · match ${(candidate.score / 100).toFixed(1)}/100` : `left out${excludedReason ? ` · ${reason(excludedReason)}` : ''}`,
       href: camera?.spec_source,
       lines: [
         ...(candidate ? [
@@ -202,10 +216,11 @@ export function EvidenceMap({ view, saved }: { view: EvidenceMapView; saved: boo
 
   if (!map) return null;
   const active = map.columns.flat().find(node => node.id === selected) ?? map.columns.flat().find(node => node.id === map.defaultId) ?? map.columns[0][0];
-  return <section className="evidence-map" aria-label="Evidence map">
+  return <section className="evidence-map mind-map" aria-label="Evidence map">
     <div className="map-head"><div><p className="eyebrow">03 / Where this came from</p><h2>{saved ? 'Follow every claim back to its page.' : 'See how this comparison is put together.'}</h2><p className="map-caveat">{saved ? '' : 'Hand-checked facts and their links, not copied page text. '}Arrows show what came from what. Coverage is not confidence, a page saying something is not proof, and a missing value stays missing.</p><p className="map-legend"><span className="map-legend-solid" /> we found a source <span className="map-legend-dash" /> no source yet <span className="map-legend-gap" /> still missing</p></div>
       {view.ember?.mode === 'synthetic' && <p className="map-fixture">Sample guide · test data</p>}</div>
-    <div className="map-scroll" data-testid="evidence-map-scroll">
+    <p className="map-swipe">Five steps, left to right. Swipe the map sideways to read them all.</p>
+    <div className="map-scroll" data-testid="evidence-map-scroll" role="group" aria-label="Map columns, left to right" tabIndex={0}>
       <div className="map-canvas" ref={canvas}>
         <svg className="map-edges" width={size.width} height={size.height} aria-hidden="true" focusable="false">
           <defs>

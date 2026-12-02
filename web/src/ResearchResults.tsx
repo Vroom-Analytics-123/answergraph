@@ -1,3 +1,5 @@
+import { backing } from './leads.ts';
+
 type Criterion = {
   id: string; label: string; origin: 'query' | 'suggested'; why: string;
   value: { text: string | null; number: number | null; unit: string | null; currency: string | null; amount_cents: number | null };
@@ -23,20 +25,6 @@ function typed(criterion: Criterion) {
   return text ?? '';
 }
 
-const words = (value: string) => value.toLowerCase().split(/[^a-z0-9]+/).filter(word => word.length >= 3);
-
-/**
- * A source backs a product only when the product's own words appear in the source's title or the
- * query that found it. No match means no link: the card never invents one.
- */
-function backing(candidate: Candidate, leads: Lead[]): Lead[] {
-  const wanted = new Set([...words(candidate.title), ...candidate.aliases.flatMap(words)]);
-  if (wanted.size === 0) return [];
-  return leads.filter(lead => {
-    const seen = new Set([...words(lead.title), ...words(lead.query ?? '')]);
-    return [...wanted].some(word => seen.has(word));
-  });
-}
 
 /**
  * Research results in the main page's card style: the filters first, then one card per product
