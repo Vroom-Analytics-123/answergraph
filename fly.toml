@@ -19,11 +19,7 @@ primary_region = "iad"
   # advertised cap is actually reachable.
   EMBER_TOTAL_CEILING = "25.00"
   ANSWERGRAPH_HOSTED_BUDGET_USD = "25.00"
-  # Public visitors may plan, search and generate; the trace stays operator-only.
-  ANSWERGRAPH_PUBLIC_WRITES = "1"
   TRACE_DB = "/app/data/trace.db"
-  # Browser MCP clients send an Origin header, so it must be the public custom domain.
-  PUBLIC_ORIGIN = "https://answergraph.vroomanalytics.com"
 
 # One volume holds guides.db, trace.db and the spend ledger. Never mount it in two Machines.
 [mounts]
@@ -43,7 +39,7 @@ primary_region = "iad"
     interval = "30s"
     method = "GET"
     timeout = "5s"
-    path = "/api/research/status"
+    path = "/api/status"
 
 [[vm]]
   size = "shared-cpu-1x"

@@ -55,9 +55,4 @@ pnpm test                # cargo test --workspace + Node tooling tests
 pnpm e2e                 # playwright, EMBER_MODE=fake
 pnpm demo <story>        # docs/demos/<story>.gif
 pnpm pr:evidence <story> # PR body: tests table, red proof, spend delta, GIF
-pnpm guides:batch        # one approved live run: many guides, each planned, sourced, saved and checked by Ember
 ```
-
-`pnpm guides:batch --dry-run` prints the request sequence without sending it. The real run refuses unless
-`EMBER_MODE=live ALLOW_LIVE_EMBER=1 EMBER_BUCKET=… EMBER_API_KEY=… EMBER_TOTAL_CEILING=… OPERATOR_TOKEN=…`
-are set, refuses a server that answers in fake mode, and stops the moment spend reaches the ceiling.
