@@ -9,7 +9,7 @@
       "trend": "Google Holiday 100 2026",
       "products": [
         {
-          "name": "Nutrafol",
+          "name": "Nutrafol Women's Balance Hair Growth Supplement",
           "brand": "Nutrafol",
           "price_cents": 8800,
           "rating": 4.2,
@@ -18,7 +18,7 @@
           "url": "https://www.amazon.com/dp/B07QZ5CTTF"
         },
         {
-          "name": "Olaplex",
+          "name": "Olaplex N°.6 Bond Smoother™ | Leave-In, Anti-Frizz Styling Cream, 100 mL",
           "brand": "Olaplex",
           "price_cents": 3200,
           "rating": 4.7,
@@ -27,7 +27,7 @@
           "url": "https://www.amazon.com/dp/B07PW4MTHV"
         },
         {
-          "name": "Olaplex",
+          "name": "OLAPLEX Wash & Shine Hair Kit | Shampoo & Conditioner, Bonding Oil",
           "brand": "Olaplex",
           "price_cents": 6800,
           "rating": 4.6,
@@ -36,7 +36,7 @@
           "url": "https://www.amazon.com/dp/B0D4SBLLRJ"
         },
         {
-          "name": "Olaplex",
+          "name": "OLAPLEX N°.5 Bond Maintenance™ Strengthening Conditioner | Repair",
           "brand": "Olaplex",
           "price_cents": 3400,
           "rating": 4.6,
@@ -45,7 +45,7 @@
           "url": "https://www.amazon.com/dp/B07D37SBHF"
         },
         {
-          "name": "Biolage",
+          "name": "Biolage Color Last Conditioner – For Color-Treated Hair",
           "brand": "Biolage",
           "price_cents": 2700,
           "rating": 4.7,
@@ -54,7 +54,7 @@
           "url": "https://www.amazon.com/dp/B00JAI4FGI"
         },
         {
-          "name": "Olaplex",
+          "name": "OLAPLEX Rich Hydration Mask | Hydration & Frizz Control, 200 mL",
           "brand": "Olaplex",
           "price_cents": 4400,
           "rating": 4.6,
@@ -71,7 +71,7 @@
       "trend": "Google Holiday 100 2026",
       "products": [
         {
-          "name": "BASK & LATHER",
+          "name": "BASK & LATHER Scalp Stimulator Oil with Rosemary & Mint, Cold-Pressed Grapeseed Oil for Scalp & Edges, Fuller-Looking Hair, All Hair Types, 2 fl oz",
           "brand": "BASK",
           "price_cents": 999,
           "rating": 4.3,
@@ -89,7 +89,7 @@
           "url": "https://www.amazon.com/dp/B0D3KQYBJR"
         },
         {
-          "name": "Carol's Daughter",
+          "name": "Carol's Daughter Goddess Strength 7 Oil Blend Scalp and Hair Oil for Waves, Coils and Curls, Hair Treatment with Castor Oil, 4.2 Fl Oz",
           "brand": "Carol's",
           "price_cents": 1052,
           "rating": 4.6,
@@ -98,7 +98,7 @@
           "url": "https://www.amazon.com/dp/B07YFD3T2T"
         },
         {
-          "name": "BASK & LATHER",
+          "name": "BASK & LATHER Stimulating Scalp and Hair Balm for Hair Growth, Mango & Shea Butter, Nourishing Jojoba Oil, Peppermint & Rosemary Oil, Vitamin E, Scalp Care, Hair Care, Moisture, Sh",
           "brand": "BASK",
           "price_cents": 1999,
           "rating": 4,
@@ -107,7 +107,7 @@
           "url": "https://www.amazon.com/dp/B0DSCKBJLD"
         },
         {
-          "name": "Kitsch",
+          "name": "Kitsch Rice Water Shampoo Bar Soap for Hair Growth – Made in USA, 3.5 oz",
           "brand": "Kitsch",
           "price_cents": 1399,
           "rating": 4.5,
@@ -133,7 +133,7 @@
       "trend": "Google Holiday 100 2026",
       "products": [
         {
-          "name": "EADEM",
+          "name": "EADEM Tinted Lip Balm, Moisturizing Lip Gloss Tube for Women, Butter Mochi",
           "brand": "EADEM",
           "price_cents": 2400,
           "rating": 4.6,
@@ -142,7 +142,7 @@
           "url": "https://www.amazon.com/dp/B0DFRL3GHB"
         },
         {
-          "name": "NYX PROFESSIONAL MAKEUP",
+          "name": "NYX PROFESSIONAL MAKEUP Butter Gloss, Non-Sticky Lip Gloss - Sugar Glass ,Clear",
           "brand": "NYX",
           "price_cents": 597,
           "rating": 4.5,
@@ -151,7 +151,7 @@
           "url": "https://www.amazon.com/dp/B09SP2XHKT"
         },
         {
-          "name": "Revision Skincare",
+          "name": "Revision Skincare YouthFull Lip Replenisher®, Moisturizing Lip Plumper with Hyaluronic Acid, Volumizing, Plumping and Anti Aging",
           "brand": "Revision",
           "price_cents": 4450,
           "rating": 4.3,
@@ -160,7 +160,7 @@
           "url": "https://www.amazon.com/dp/B084TPK3WY"
         },
         {
-          "name": "MAYBELLINE",
+          "name": "Maybelline Lifter Gloss, Lip Gloss with Hyaluronic Acid, Ice",
           "brand": "MAYBELLINE",
           "price_cents": 998,
           "rating": 4.5,
@@ -169,7 +169,7 @@
           "url": "https://www.amazon.com/dp/B085S9N6JP"
         },
         {
-          "name": "Kiko Milano",
+          "name": "Kiko Milano 3D Hydra Lip Gloss, Hydrating Lipgloss",
           "brand": "Kiko",
           "price_cents": 1400,
           "rating": 4.6,
@@ -178,7 +178,7 @@
           "url": "https://www.amazon.com/dp/B077DCVVCP"
         },
         {
-          "name": "Tower 28",
+          "name": "Tower 28 ShineOn Lip Gloss Jelly, Pistachio (0.13 oz)",
           "brand": "Tower",
           "price_cents": 1600,
           "rating": 4.6,
@@ -195,7 +195,7 @@
       "trend": "Google Holiday 100 2026",
       "products": [
         {
-          "name": "Bare Anatomy",
+          "name": "Bare Anatomy Nature x Science Rosemary Water Spray with Rice Water, 6.76 fl oz",
           "brand": "Bare",
           "price_cents": 1199,
           "rating": 4,
@@ -204,7 +204,7 @@
           "url": "https://www.amazon.com/dp/B0DK6W7RPS"
         },
         {
-          "name": "Nutrafol",
+          "name": "Nutrafol Women's Balance Hair Growth Supplement",
           "brand": "Nutrafol",
           "price_cents": 8800,
           "rating": 4.2,
@@ -213,7 +213,7 @@
           "url": "https://www.amazon.com/dp/B07QZ5CTTF"
         },
         {
-          "name": "Mielle Organics",
+          "name": "Mielle Organics Rosemary Mint Hair Oil with Biotin, 2 oz",
           "brand": "Mielle",
           "price_cents": 697,
           "rating": 4.5,
@@ -222,7 +222,7 @@
           "url": "https://www.amazon.com/dp/B07N7PK9QK"
         },
         {
-          "name": "Olaplex",
+          "name": "OLAPLEX N°.7 Bonding Hair Oil, High Shine",
           "brand": "Olaplex",
           "price_cents": 3200,
           "rating": 4.7,
@@ -240,7 +240,7 @@
           "url": "https://www.amazon.com/dp/B0012BNVE8"
         },
         {
-          "name": "VT COSMETICS",
+          "name": "VT COSMETICS PDRN Reedle Shot Spicule Hair Growth Brush Serum, 3.38 fl oz",
           "brand": "VT",
           "price_cents": 2500,
           "rating": 4.5,
@@ -257,7 +257,7 @@
       "trend": "Google Holiday 100 2026",
       "products": [
         {
-          "name": "La Roche-Posay",
+          "name": "La Roche-Posay Toleriane Hydrating Gentle Facial Cleanser, with Niacinamide",
           "brand": "La",
           "price_cents": 1999,
           "rating": 4.6,
@@ -266,7 +266,7 @@
           "url": "https://www.amazon.com/dp/B01N7T7JKJ"
         },
         {
-          "name": "CeraVe",
+          "name": "CeraVe Hydrating Cleanser with Hyaluronic Acid, Gentle Face Cleanser,16oz",
           "brand": "CeraVe",
           "price_cents": 1287,
           "rating": 4.7,
@@ -275,7 +275,7 @@
           "url": "https://www.amazon.com/dp/B01MSSDEPK"
         },
         {
-          "name": "CeraVe",
+          "name": "CeraVe Renewing Salicylic Acid Cleanser, Gentle Exfoliating Face Wash, 16oz",
           "brand": "CeraVe",
           "price_cents": 1133,
           "rating": 4.7,
@@ -284,7 +284,7 @@
           "url": "https://www.amazon.com/dp/B08CQ9T6KN"
         },
         {
-          "name": "Cetaphil",
+          "name": "Cetaphil Gentle Cleanser, Hydrating Face Wash, Sensitive Skin, 20oz",
           "brand": "Cetaphil",
           "price_cents": 1344,
           "rating": 4.7,
@@ -293,7 +293,7 @@
           "url": "https://www.amazon.com/dp/B099N3NM61"
         },
         {
-          "name": "Cetaphil",
+          "name": "Cetaphil Gentle Makeup Remover Face Wipes, Fragrance Free, 25 Count",
           "brand": "Cetaphil",
           "price_cents": 697,
           "rating": 4.7,
@@ -302,7 +302,7 @@
           "url": "https://www.amazon.com/dp/B01M4NFD2N"
         },
         {
-          "name": "Kiehl's",
+          "name": "Kiehl's - Ultra Facial Cleanser",
           "brand": "Kiehl's",
           "price_cents": 2600,
           "rating": 4.7,
@@ -319,7 +319,7 @@
       "trend": "Google Holiday 100 2026",
       "products": [
         {
-          "name": "SkinSmart Antimicrobial",
+          "name": "SkinSmart Antimicrobial Facial Cleanser for Breakouts and Blemishes, 8 oz",
           "brand": "SkinSmart",
           "price_cents": 1799,
           "rating": 4.7,
@@ -328,7 +328,7 @@
           "url": "https://www.amazon.com/dp/B07VRFC3Y7"
         },
         {
-          "name": "BRIOTECH",
+          "name": "BRIOTECH Sanitizer Disinfectant, Hypochlorous Acid Cleaner",
           "brand": "BRIOTECH",
           "price_cents": 1799,
           "rating": 4.6,
@@ -337,7 +337,7 @@
           "url": "https://www.amazon.com/dp/B094YWT673"
         },
         {
-          "name": "Tower 28",
+          "name": "Tower 28 Mini SOS Hypochlorous Acid Spray, Everyday Skin Care Mist (1 oz)",
           "brand": "Tower",
           "price_cents": 1200,
           "rating": 4.6,
@@ -346,7 +346,7 @@
           "url": "https://www.amazon.com/dp/B0B3SCM1L6"
         },
         {
-          "name": "Tower 28",
+          "name": "Tower 28 SOS Hypochlorous Acid Spray, Everyday Skin Care Mist (4 oz)",
           "brand": "Tower",
           "price_cents": 2800,
           "rating": 4.6,
@@ -355,7 +355,7 @@
           "url": "https://www.amazon.com/dp/B0B3S7HJ9L"
         },
         {
-          "name": "Magic Molecule",
+          "name": "Magic Molecule Skin Spray, Hypochlorous Acid Formula, 8oz",
           "brand": "Magic",
           "price_cents": 1719,
           "rating": 4.7,
@@ -443,7 +443,7 @@
       "trend": "Google Holiday 100 2026",
       "products": [
         {
-          "name": "Paula's Choice",
+          "name": "Paula's Choice SKIN PERFECTING 2% BHA Liquid Leave-On Exfoliant",
           "brand": "Paula's",
           "price_cents": 2590,
           "rating": 4.5,
@@ -452,7 +452,7 @@
           "url": "https://www.amazon.com/dp/B00949CTQQ"
         },
         {
-          "name": "medicube",
+          "name": "medicube Body Peel Shot with Kojic Acid Turmeric, Brightening & Exfoliating",
           "brand": "medicube",
           "price_cents": 2090,
           "rating": 4.4,
@@ -470,7 +470,7 @@
           "url": "https://www.amazon.com/dp/B08ZN13FNL"
         },
         {
-          "name": "Prequel",
+          "name": "Prequel Skin Multi Acid Milk Peel - Glycolic Lactic AHA Exfoliant 7.6oz",
           "brand": "Prequel",
           "price_cents": 2299,
           "rating": 4.6,
@@ -479,7 +479,7 @@
           "url": "https://www.amazon.com/dp/B0DRW9LKF3"
         },
         {
-          "name": "EADEM",
+          "name": "EADEM Tinted Lip Balm, Moisturizing Lip Gloss Tube for Women, Burnt Malai",
           "brand": "EADEM",
           "price_cents": 2400,
           "rating": 4.6,
@@ -488,7 +488,7 @@
           "url": "https://www.amazon.com/dp/B0DFRX4LG8"
         },
         {
-          "name": "SKINN",
+          "name": "SKINN DermAppeal® Microdermabrasion Facial Scrub for Men & Women - 2oz",
           "brand": "SKINN",
           "price_cents": 3650,
           "rating": 4.4,
@@ -567,7 +567,7 @@
       "trend": "Google Holiday 100 2026",
       "products": [
         {
-          "name": "DRMTLGY",
+          "name": "DRMTLGY Universal Tinted Moisturizer SPF 46, Dewy Tinted Sunscreen",
           "brand": "DRMTLGY",
           "price_cents": 3100,
           "rating": 4.1,
@@ -576,7 +576,7 @@
           "url": "https://www.amazon.com/dp/B07RW4CHC3"
         },
         {
-          "name": "Colorescience",
+          "name": "Colorescience Sunforgettable Total Protection Face Shield Flex SPF 50",
           "brand": "Colorescience",
           "price_cents": 4350,
           "rating": 4.5,
@@ -585,7 +585,7 @@
           "url": "https://www.amazon.com/dp/B093W7CDWD"
         },
         {
-          "name": "EltaMD",
+          "name": "EltaMD UV Daily SPF Face Sunscreen Moisturizer with Zinc Oxide, Daily Face Moisturizer with SPF, Sunscreen for Dry Skin",
           "brand": "EltaMD",
           "price_cents": 4400,
           "rating": 4.6,
@@ -594,7 +594,7 @@
           "url": "https://www.amazon.com/dp/B00J5KDCO2"
         },
         {
-          "name": "It Cosmetics",
+          "name": "IT Cosmetics Your Skin But Better CC+ Cream - Color Correcting Cream, Full-Coverage Foundation, Hydrating Serum & SPF 50+ Sunscreen - Natural Finish - 1.08 fl oz",
           "brand": "It",
           "price_cents": 3315,
           "rating": 4.4,
@@ -603,7 +603,7 @@
           "url": "https://www.amazon.com/dp/B01LMMZY6O"
         },
         {
-          "name": "ALASTIN Skincare",
+          "name": "ALASTIN Skincare HydraTint Pro Mineral Tinted Sunscreen SPF 36 (3.2 oz)",
           "brand": "ALASTIN",
           "price_cents": 8400,
           "rating": 4.6,
@@ -612,7 +612,7 @@
           "url": "https://www.amazon.com/dp/B0GK86VSC7"
         },
         {
-          "name": "EltaMD",
+          "name": "EltaMD UV Skin Recovery 100% Mineral Face Sunscreen, SPF 50",
           "brand": "EltaMD",
           "price_cents": 5300,
           "rating": 4.4,
@@ -629,7 +629,7 @@
       "trend": "Google Holiday 100 2026",
       "products": [
         {
-          "name": "SOL DE JANEIRO",
+          "name": "Sol de Janeiro Jet Set | Travel Shower Kit | $40 value",
           "brand": "SOL",
           "price_cents": 3400,
           "rating": 4.7,
@@ -638,7 +638,7 @@
           "url": "https://www.amazon.com/dp/B0B4HKNDLQ"
         },
         {
-          "name": "SOL DE JANEIRO",
+          "name": "Sol de Janeiro Cheirosa Hair & Body Perfume Mist",
           "brand": "SOL",
           "price_cents": 2600,
           "rating": 4.7,
@@ -647,7 +647,7 @@
           "url": "https://www.amazon.com/dp/B09W18N3GT"
         },
         {
-          "name": "SOL DE JANEIRO",
+          "name": "Sol de Janeiro Cheirosa Hair & Body Perfume Mist",
           "brand": "SOL",
           "price_cents": 3900,
           "rating": 4.7,
@@ -656,7 +656,7 @@
           "url": "https://www.amazon.com/dp/B09X3HB2BR"
         },
         {
-          "name": "SOL DE JANEIRO",
+          "name": "Sol de Janeiro Jet Set | Travel Shower Kit | $40 value",
           "brand": "SOL",
           "price_cents": 2890,
           "rating": 4.7,
@@ -665,7 +665,7 @@
           "url": "https://www.amazon.com/dp/B0CZMNGCSB"
         },
         {
-          "name": "Native",
+          "name": "Native Clean Body Wash for Women & Men, Coconut & Vanilla Scent, 18 fl oz",
           "brand": "Native",
           "price_cents": 1097,
           "rating": 4.6,
@@ -674,7 +674,7 @@
           "url": "https://www.amazon.com/dp/B0B69528QC"
         },
         {
-          "name": "SOL DE JANEIRO",
+          "name": "Sol de Janeiro Cheirosa Hair & Body Perfume Mist",
           "brand": "SOL",
           "price_cents": 3315,
           "rating": 4.7,
@@ -815,7 +815,7 @@
       "trend": "Google Holiday 100 2026",
       "products": [
         {
-          "name": "e.l.f.",
+          "name": "e.l.f. Camo Liquid Blush Brush",
           "brand": "e.l.f.",
           "price_cents": 500,
           "rating": 4.8,
@@ -824,7 +824,7 @@
           "url": "https://www.amazon.com/dp/B0CPFX9BZ2"
         },
         {
-          "name": "e.l.f.",
+          "name": "e.l.f. Soft Glam Cream Blush Stick, Buildable Natural Flush, Muted Mauve",
           "brand": "e.l.f.",
           "price_cents": 700,
           "rating": 4.6,
@@ -833,7 +833,7 @@
           "url": "https://www.amazon.com/dp/B0GVGF58HM"
         },
         {
-          "name": "NYX PROFESSIONAL MAKEUP",
+          "name": "NYX PROFESSIONAL MAKEUP Buttermelt Powder Blush, Fade and Transfer-Resistant Blush, Up to 12HR Make Up Wear, Vegan Formula - For The Butta",
           "brand": "NYX",
           "price_cents": 997,
           "rating": 4.6,
@@ -842,7 +842,7 @@
           "url": "https://www.amazon.com/dp/B0CZ5HLDK9"
         },
         {
-          "name": "e.l.f.",
+          "name": "e.l.f. Monochromatic Multi Stick, Travel-Sized Luxuriously Creamy & Blendable Color For Eyes, Lips & Cheeks, Vegan & Cruelty-Free, Luminous Berry, 0.17 Oz",
           "brand": "e.l.f.",
           "price_cents": 600,
           "rating": 4.4,
@@ -860,7 +860,7 @@
           "url": "https://www.amazon.com/dp/B0B64GX5LN"
         },
         {
-          "name": "Milk Makeup",
+          "name": "Milk Makeup Lip + Cheek Multi-Use Cream Stick with Satin Finish",
           "brand": "Milk Makeup",
           "price_cents": 2400,
           "rating": 4.3,
@@ -877,7 +877,7 @@
       "trend": "Google Holiday 100 2026",
       "products": [
         {
-          "name": "Victoria's Secret",
+          "name": "Victoria's Secret Mist Collection 4 Piece Mini Mist Gift Set",
           "brand": "Victoria's",
           "price_cents": 4000,
           "rating": 4.7,
@@ -895,7 +895,7 @@
           "url": "https://www.amazon.com/dp/B0GWLY568H"
         },
         {
-          "name": "ED HARDY",
+          "name": "Ed Hardy Eau de Parfum for Women, 3.4 fl oz",
           "brand": "ED",
           "price_cents": 1853,
           "rating": 4.7,
@@ -913,7 +913,7 @@
           "url": "https://www.amazon.com/dp/B0B58X77NB"
         },
         {
-          "name": "PHLUR",
+          "name": "PHLUR Body Mist Discovery Set of 5 (1 Fl Oz Each)",
           "brand": "PHLUR",
           "price_cents": 4200,
           "rating": 4.1,
@@ -1125,7 +1125,7 @@
       "trend": "Google Holiday 100 2026",
       "products": [
         {
-          "name": "BIODANCE",
+          "name": "BIODANCE Bio-Collagen Real Deep Mask for Hydrating & Plumping (4ea)",
           "brand": "BIODANCE",
           "price_cents": 1600,
           "rating": 4.5,
@@ -1134,7 +1134,7 @@
           "url": "https://www.amazon.com/dp/B0B2RM68G2"
         },
         {
-          "name": "medicube",
+          "name": "medicube Jelly Gel Mask with Salmon DNA PDRN Pink Collagen, Plump & Hydrate",
           "brand": "medicube",
           "price_cents": 1900,
           "rating": 4.6,
@@ -1143,7 +1143,7 @@
           "url": "https://www.amazon.com/dp/B0DGTMR754"
         },
         {
-          "name": "BIODANCE",
+          "name": "BIODANCE Hydrogel Eye Patches for Under Eye, Collagen Peptide (60 Count)",
           "brand": "BIODANCE",
           "price_cents": 1900,
           "rating": 4.6,
@@ -1152,7 +1152,7 @@
           "url": "https://www.amazon.com/dp/B0GD6R7CFJ"
         },
         {
-          "name": "Summer Fridays",
+          "name": "Summer Fridays Jet Lag Hydrating Eye Patches - De-puffing Hydrogel Under Eye Masks with Hyaluronic Acid, Caffeine + Peptides - Soothing + Refreshing At-Home + Travel Skin Care (6 P",
           "brand": "Summer",
           "price_cents": 2400,
           "rating": 4.6,
@@ -1161,7 +1161,7 @@
           "url": "https://www.amazon.com/dp/B0F19YY96Z"
         },
         {
-          "name": "Summer Fridays",
+          "name": "Summer Fridays Dream Lip Oil - Hydrating Tinted Lip Gloss Oil - Non-Sticky Formula with Skincare Benefits for Long-Lasting Softness + Shine - Effortless Beauty Gifts - Rose Bud (0.",
           "brand": "Summer",
           "price_cents": 2367,
           "rating": 4.5,
@@ -1170,7 +1170,7 @@
           "url": "https://www.amazon.com/dp/B0DWG2N2X8"
         },
         {
-          "name": "Summer Fridays",
+          "name": "Summer Fridays Jet Lag™ Essentials - Mini Hydrating Skin Care Set With Jet Lag™ Mask, Eye Patches, Deep Hydration Face Serum & Hydration Mist - Travel Size Skincare Kit & Gift Set ",
           "brand": "Summer",
           "price_cents": 3400,
           "rating": 4.7,
@@ -1187,7 +1187,7 @@
       "trend": "Google Holiday 100 2026",
       "products": [
         {
-          "name": "Tory Burch",
+          "name": "Tory Burch Women's Miller Sandals",
           "brand": "Tory",
           "price_cents": 20000,
           "rating": 4.5,
@@ -1196,7 +1196,7 @@
           "url": "https://www.amazon.com/dp/B00CP8Y5M4"
         },
         {
-          "name": "Coach",
+          "name": "Coach Women's Udele Slides",
           "brand": "Coach",
           "price_cents": 9500,
           "rating": 4.6,
@@ -1205,7 +1205,7 @@
           "url": "https://www.amazon.com/dp/B08S3B5728"
         },
         {
-          "name": "Mostrin",
+          "name": "Mostrin Kitten Heels for Women Round Toe Heels With Bow Vintage Mules Sexy Slip on Stiletto Backless Sandals for Party Daily",
           "brand": "Mostrin",
           "price_cents": 3998,
           "rating": 4.2,
@@ -1214,7 +1214,7 @@
           "url": "https://www.amazon.com/dp/B0DTHVPXGS"
         },
         {
-          "name": "Birkenstock",
+          "name": "Birkenstock Women Buckley Clog - Suede",
           "brand": "Birkenstock",
           "price_cents": 15995,
           "rating": 4.5,
@@ -1223,7 +1223,7 @@
           "url": "https://www.amazon.com/dp/B0G67KXDQZ"
         },
         {
-          "name": "GUESS",
+          "name": "GUESS Dista Closeout",
           "brand": "GUESS",
           "price_cents": 5594,
           "rating": 4.5,
@@ -1232,7 +1232,7 @@
           "url": "https://www.amazon.com/dp/B0CSDVBFGT"
         },
         {
-          "name": "Michael Kors",
+          "name": "Michael Kors Women's Mandy Thong Sandal",
           "brand": "Michael",
           "price_cents": 3825,
           "rating": 4.6,
@@ -1258,7 +1258,7 @@
           "url": "https://www.amazon.com/dp/B0DT63VW3J"
         },
         {
-          "name": "Levi's",
+          "name": "Levi's Women's Cinch Baggy",
           "brand": "Levi's",
           "price_cents": 5097,
           "rating": 4.4,
@@ -1267,7 +1267,7 @@
           "url": "https://www.amazon.com/dp/B0DJWNNYFF"
         },
         {
-          "name": "Levi's",
+          "name": "Levi's Women's 318 Shaping Wide-Leg Jeans",
           "brand": "Levi's",
           "price_cents": 4999,
           "rating": 4.3,
@@ -1276,7 +1276,7 @@
           "url": "https://www.amazon.com/dp/B0DJWNX2LC"
         },
         {
-          "name": "Levi's",
+          "name": "Levi's Women's Cinch Baggy",
           "brand": "Levi's",
           "price_cents": 5946,
           "rating": 4.4,
@@ -1285,7 +1285,7 @@
           "url": "https://www.amazon.com/dp/B0DJWNKQ7W"
         },
         {
-          "name": "Sidefeel",
+          "name": "Sidefeel Women's Wide Leg Jeans High Waisted Stretchy Denim Pants",
           "brand": "Sidefeel",
           "price_cents": 3299,
           "rating": 4.2,
@@ -1294,7 +1294,7 @@
           "url": "https://www.amazon.com/dp/B0D4Q8RB8N"
         },
         {
-          "name": "Levi's",
+          "name": "Levi's Women's Cinch Baggy",
           "brand": "Levi's",
           "price_cents": 4248,
           "rating": 4.2,
@@ -1320,7 +1320,7 @@
           "url": "https://www.amazon.com/dp/B0FMK6Q9WQ"
         },
         {
-          "name": "DREAM PAIRS",
+          "name": "DREAM PAIRS Women's Foldable Bowknot Ballet Flats",
           "brand": "DREAM",
           "price_cents": 2749,
           "rating": 4.5,
@@ -1329,7 +1329,7 @@
           "url": "https://www.amazon.com/dp/B0CNCJSGJS"
         },
         {
-          "name": "CUSHIONAIRE",
+          "name": "CUSHIONAIRE Maki Tabi Flats for Women, Split Toe Ballet Flats",
           "brand": "CUSHIONAIRE",
           "price_cents": 4999,
           "rating": 4,
@@ -1347,7 +1347,7 @@
           "url": "https://www.amazon.com/dp/B0HJ82G73Y"
         },
         {
-          "name": "VorisVina",
+          "name": "Lace Up Square Toe Ballet Flats for Women Cute Bow Slip On Mary Jane Flats",
           "brand": "VorisVina",
           "price_cents": 3909,
           "rating": 4.1,
@@ -1356,7 +1356,7 @@
           "url": "https://www.amazon.com/dp/B0DRG1NGK2"
         },
         {
-          "name": "Geerta",
+          "name": "Tabi Shoes Women Mary Janes Ballet Flat - Low Top Split Toe Orthopedic Cute Casual Comfortable Walking Lightweight Female Solid All-Match for Daily Wear Beach Travel Athleisure Sta",
           "brand": "Geerta",
           "price_cents": 2999,
           "rating": 4.3,
@@ -1373,7 +1373,7 @@
       "trend": "Google Holiday 100 2026",
       "products": [
         {
-          "name": "Aelfric Eden",
+          "name": "Aelfric Eden Oversized Sweater 90s Vintage Cable Knit Long Sleeve Women Heavy Crewneck Pullover",
           "brand": "Aelfric",
           "price_cents": 4160,
           "rating": 4.4,
@@ -1382,7 +1382,7 @@
           "url": "https://www.amazon.com/dp/B0BJTZC333"
         },
         {
-          "name": "Yimoon",
+          "name": "Yimoon Womens Rollneck Sweater Oversized Cotton Sweater 2026",
           "brand": "Yimoon",
           "price_cents": 4399,
           "rating": 4.3,
@@ -1391,7 +1391,7 @@
           "url": "https://www.amazon.com/dp/B0G25LQ8TX"
         },
         {
-          "name": "Trendy Queen",
+          "name": "Trendy Queen Womens Sweaters Mock Neck 2026 Fall Knit Outfits",
           "brand": "Trendy",
           "price_cents": 3999,
           "rating": 4.4,
@@ -1400,7 +1400,7 @@
           "url": "https://www.amazon.com/dp/B0H3ZTJJ7D"
         },
         {
-          "name": "Yimoon",
+          "name": "Yimoon Womens Rollneck Sweater Oversized Cotton Sweater 2026",
           "brand": "Yimoon",
           "price_cents": 4299,
           "rating": 4.3,
@@ -1409,7 +1409,7 @@
           "url": "https://www.amazon.com/dp/B0G2581N7C"
         },
         {
-          "name": "PJ PAUL JONES",
+          "name": "PJ PAUL JONES Mens Sweater Crewneck Cable Knit Pullover",
           "brand": "PJ",
           "price_cents": 3999,
           "rating": 4.5,
@@ -1418,7 +1418,7 @@
           "url": "https://www.amazon.com/dp/B0D8P6JD12"
         },
         {
-          "name": "Amazon Essentials",
+          "name": "Amazon Essentials Men's Cable Knit Long-Sleeve Crewneck Sweater, 100% Cotton, Big & Tall Options Available",
           "brand": "Amazon Essentials",
           "price_cents": 2290,
           "rating": 4.5,
@@ -1435,7 +1435,7 @@
       "trend": "Google Holiday 100 2026",
       "products": [
         {
-          "name": "EverFoams",
+          "name": "EverFoams Women’s Soft Curly Slippers Memory Foam Lightweight House Shoes",
           "brand": "EverFoams",
           "price_cents": 1599,
           "rating": 4.4,
@@ -1444,7 +1444,7 @@
           "url": "https://www.amazon.com/dp/B09JP2TRK4"
         },
         {
-          "name": "Project Cloud",
+          "name": "PROJECT CLOUD 100% Genuine Leather Womens Boots Ankle Boots for Women Shoes",
           "brand": "Project",
           "price_cents": 5990,
           "rating": 4.5,
@@ -1462,7 +1462,7 @@
           "url": "https://www.amazon.com/dp/B0DL8K4XNR"
         },
         {
-          "name": "HEYDUDE",
+          "name": "HEYDUDE Women's Wendy Cozy Slipper | Faux Shearling Upper",
           "brand": "HEYDUDE",
           "price_cents": 5200,
           "rating": 4.7,
@@ -1471,7 +1471,7 @@
           "url": "https://www.amazon.com/dp/B0FMJJR81B"
         },
         {
-          "name": "Rothy's",
+          "name": "Rothy's The Casual Clog, Women's Slip-On Mule Shoe",
           "brand": "Rothy's",
           "price_cents": 16000,
           "rating": 4.5,
@@ -1497,7 +1497,7 @@
       "trend": "Google Holiday 100 2026",
       "products": [
         {
-          "name": "GEEK LIGHTING",
+          "name": "GEEK LIGHTING Boys Sherpa Lined Hoodie Kids Fleece Jacket Sweatshirt",
           "brand": "GEEK",
           "price_cents": 3199,
           "rating": 4.6,
@@ -1515,7 +1515,7 @@
           "url": "https://www.amazon.com/dp/B0H7JC667X"
         },
         {
-          "name": "Amazon Essentials",
+          "name": "Amazon Essentials Boys and Toddlers' Soft Fleece Zip-Up Hoodie Sweatshirt",
           "brand": "Amazon Essentials",
           "price_cents": 1460,
           "rating": 4.6,
@@ -1524,7 +1524,7 @@
           "url": "https://www.amazon.com/dp/B07PWY97YW"
         },
         {
-          "name": "Amazon Essentials",
+          "name": "Amazon Essentials Boys and Toddlers' Long Sleeve Polar Fleece Full-Zip Mock Jacket",
           "brand": "Amazon Essentials",
           "price_cents": 1980,
           "rating": 4.7,
@@ -1533,7 +1533,7 @@
           "url": "https://www.amazon.com/dp/B096WHVB49"
         },
         {
-          "name": "PURE CHAMP",
+          "name": "PURE CHAMP 3Pk Boys Sweatpants Fleece Athletic Workout Kids Clothes Boys Joggers with Zipper Pocket and Drawstring Size 4-20",
           "brand": "PURE",
           "price_cents": 3883,
           "rating": 4.2,
@@ -1542,7 +1542,7 @@
           "url": "https://www.amazon.com/dp/B0C8L8XM37"
         },
         {
-          "name": "French Toast",
+          "name": "French Toast Boys' Fleece Hoodie",
           "brand": "French",
           "price_cents": 1399,
           "rating": 4.7,
@@ -1559,7 +1559,7 @@
       "trend": "Google Holiday 100 2026",
       "products": [
         {
-          "name": "Trendy Queen",
+          "name": "Trendy Queen Womens Wide Leg Fleece Lined Sweatpants",
           "brand": "Trendy",
           "price_cents": 2599,
           "rating": 4.3,
@@ -1568,7 +1568,7 @@
           "url": "https://www.amazon.com/dp/B0DBLQ7ZTK"
         },
         {
-          "name": "Trendy Queen",
+          "name": "Trendy Queen Wide Leg Sweatpants Women Baggy Sweat Pants",
           "brand": "Trendy",
           "price_cents": 2999,
           "rating": 4.4,
@@ -1577,7 +1577,7 @@
           "url": "https://www.amazon.com/dp/B0HBQLV8RK"
         },
         {
-          "name": "JEKAOYI",
+          "name": "JEKAOYI Wide Leg Sweatpants for Women High Waisted Baggy Sweat Track Pants",
           "brand": "JEKAOYI",
           "price_cents": 1999,
           "rating": 4.2,
@@ -1586,7 +1586,7 @@
           "url": "https://www.amazon.com/dp/B0GD14XY4Z"
         },
         {
-          "name": "HeSaYep",
+          "name": "HeSaYep Women's Sweatpants Wide Leg Baggy Fleece Lined Sweat Pants",
           "brand": "HeSaYep",
           "price_cents": 3099,
           "rating": 4.3,
@@ -1595,7 +1595,7 @@
           "url": "https://www.amazon.com/dp/B0DDK45GFS"
         },
         {
-          "name": "HeSaYep",
+          "name": "HeSaYep Women's Baggy Fleece Lined Wide Leg Sweatpants",
           "brand": "HeSaYep",
           "price_cents": 2564,
           "rating": 4.4,
@@ -1604,7 +1604,7 @@
           "url": "https://www.amazon.com/dp/B0FCMDJQFX"
         },
         {
-          "name": "Trendy Queen",
+          "name": "Trendy Queen Wide Leg Sweatpants for Womens Baggy Pants with Pockets",
           "brand": "Trendy",
           "price_cents": 2399,
           "rating": 4.4,
@@ -1621,7 +1621,7 @@
       "trend": "Google Holiday 100 2026",
       "products": [
         {
-          "name": "Buttons & Pleats",
+          "name": "Wool Socks for Men & Women Merino Thermal Warm Cozy Winter Boot Sock",
           "brand": "Buttons",
           "price_cents": 1499,
           "rating": 4.6,
@@ -1630,7 +1630,7 @@
           "url": "https://www.amazon.com/dp/B0CSZ9WJJV"
         },
         {
-          "name": "Bruno Marc",
+          "name": "Bruno Marc Men's Insulated Waterproof Snow Boots",
           "brand": "Bruno",
           "price_cents": 5499,
           "rating": 4.5,
@@ -1639,7 +1639,7 @@
           "url": "https://www.amazon.com/dp/B0B8DBB8HN"
         },
         {
-          "name": "ALEADER",
+          "name": "ALEADER Mens Duck Boot | Waterproof Shell | Fur Lined Insulated Winter Snow Boot",
           "brand": "ALEADER",
           "price_cents": 5599,
           "rating": 4.4,
@@ -1648,7 +1648,7 @@
           "url": "https://www.amazon.com/dp/B08BBPYXVX"
         },
         {
-          "name": "Blundstone",
+          "name": "Blundstone Chelsea Boots Men Women - Classic Series",
           "brand": "Blundstone",
           "price_cents": 21995,
           "rating": 4.4,
@@ -1657,7 +1657,7 @@
           "url": "https://www.amazon.com/dp/B007DIY01M"
         },
         {
-          "name": "mysoft",
+          "name": "mysoft Men's Winter Snow Boots Mid Calf Waterproof Insulated Fur Lined Warm Anti-Slip Zip Boot",
           "brand": "mysoft",
           "price_cents": 3999,
           "rating": 4.4,
@@ -1666,7 +1666,7 @@
           "url": "https://www.amazon.com/dp/B097M2D9F4"
         },
         {
-          "name": "Sperry",
+          "name": "Sperry Women's Saltwater Waterproof Duck Boot",
           "brand": "Sperry",
           "price_cents": 5890,
           "rating": 4.6,
@@ -1683,7 +1683,7 @@
       "trend": "Google Holiday 100 2026",
       "products": [
         {
-          "name": "Trendy Queen",
+          "name": "Trendy Queen Womens Hoodies Oversized Sweatshirt",
           "brand": "Trendy",
           "price_cents": 2599,
           "rating": 4.5,
@@ -1710,7 +1710,7 @@
           "url": "https://www.amazon.com/dp/B0DPJFPFFQ"
         },
         {
-          "name": "PRETTYGARDEN",
+          "name": "PRETTYGARDEN 2 Piece Lounge Sets for Women Matching Sweatsuits",
           "brand": "PRETTYGARDEN",
           "price_cents": 3999,
           "rating": 4.2,
@@ -1719,7 +1719,7 @@
           "url": "https://www.amazon.com/dp/B0F9FG2X89"
         },
         {
-          "name": "Trendy Queen",
+          "name": "Trendy Queen Womens Zip Up Hoodies Cropped Jackets Fall Outfits 2026",
           "brand": "Trendy",
           "price_cents": 2899,
           "rating": 4.4,
@@ -1745,7 +1745,7 @@
       "trend": "Google Holiday 100 2026",
       "products": [
         {
-          "name": "Columbia",
+          "name": "Columbia Women's Benton Springs Full Zip",
           "brand": "Columbia",
           "price_cents": 3900,
           "rating": 4.6,
@@ -1754,7 +1754,7 @@
           "url": "https://www.amazon.com/dp/B003NX8CKG"
         },
         {
-          "name": "Amazon Essentials",
+          "name": "Amazon Essentials Women's Lightweight Long-Sleeve Packable Puffer Jacket (Available in Plus Size)",
           "brand": "Amazon Essentials",
           "price_cents": 3800,
           "rating": 4.5,
@@ -1763,7 +1763,7 @@
           "url": "https://www.amazon.com/dp/B07BMKXBVW"
         },
         {
-          "name": "PUFFIT",
+          "name": "PUFFIT Women's Cropped Puffer Jackets,Warm Winter Jacket with Removable Hood,Zipped Pockets,Short Ladies Quilted Coat",
           "brand": "PUFFIT",
           "price_cents": 5799,
           "rating": 4.6,
@@ -1772,7 +1772,7 @@
           "url": "https://www.amazon.com/dp/B0D764ZY38"
         },
         {
-          "name": "Columbia",
+          "name": "Columbia Women's Heavenly Hooded Jacket",
           "brand": "Columbia",
           "price_cents": 14500,
           "rating": 4.7,
@@ -1781,7 +1781,7 @@
           "url": "https://www.amazon.com/dp/B0CLR1RTZW"
         },
         {
-          "name": "Columbia",
+          "name": "Columbia Women's Heavenly Long Hooded Puffer Jacket",
           "brand": "Columbia",
           "price_cents": 13125,
           "rating": 4.6,
@@ -1790,7 +1790,7 @@
           "url": "https://www.amazon.com/dp/B0CLR35NVT"
         },
         {
-          "name": "Amazon Essentials",
+          "name": "Amazon Essentials Women's Lightweight Water-Resistant Packable Hooded Puffer Coat",
           "brand": "Amazon Essentials",
           "price_cents": 4530,
           "rating": 4.2,
@@ -1816,7 +1816,7 @@
           "url": "https://www.amazon.com/dp/B0FPG78LQR"
         },
         {
-          "name": "Opret",
+          "name": "Opret Rain Ponchos with Hood and Sleeves 2 Pack for Kids",
           "brand": "Opret",
           "price_cents": 999,
           "rating": 4.4,
@@ -1825,7 +1825,7 @@
           "url": "https://www.amazon.com/dp/B07PJPH1NZ"
         },
         {
-          "name": "Columbia",
+          "name": "Columbia Youth Glennaker Rain Jacket",
           "brand": "Columbia",
           "price_cents": 2700,
           "rating": 4.6,
@@ -1843,7 +1843,7 @@
           "url": "https://www.amazon.com/dp/B09KTZM9FJ"
         },
         {
-          "name": "SaphiRose",
+          "name": "SaphiRose Raincoat 2 Pack for Kids with Hood EVA Rain Ponchos",
           "brand": "SaphiRose",
           "price_cents": 999,
           "rating": 3.8,
@@ -1852,7 +1852,7 @@
           "url": "https://www.amazon.com/dp/B0HF7GRGY2"
         },
         {
-          "name": "OlyPegic",
+          "name": "OlyPegic Girls Rain Jacket Waterproof Hooded Fleece Lined Lightweight Windbreaker Kids Windproof Jackets Raincoats Kids",
           "brand": "OlyPegic",
           "price_cents": 1999,
           "rating": 4.8,
@@ -1869,7 +1869,7 @@
       "trend": "Google Holiday 100 2026",
       "products": [
         {
-          "name": "miduo",
+          "name": "miduo Womens Satin V Neck Lace Trim Cami Spaghetti Strap Camisole Tank Tops",
           "brand": "miduo",
           "price_cents": 2399,
           "rating": 4,
@@ -1878,7 +1878,7 @@
           "url": "https://www.amazon.com/dp/B0CPXXFVRN"
         },
         {
-          "name": "Argeousgor",
+          "name": "Women Y2K Lace Tank Top Hollow Out Mesh Sheer Sleeveless Tops Shirt Lace Floral Cami Top Going Out Streewear",
           "brand": "Argeousgor",
           "price_cents": 1499,
           "rating": 3.2,
@@ -1905,7 +1905,7 @@
           "url": "https://www.amazon.com/dp/B0HK8KZ9T9"
         },
         {
-          "name": "POWER UNICO FLOWER",
+          "name": "Womens Tank Top Camisoles with Premium Cotton Italian Design - Trimmed with Flower Lace on Neckline",
           "brand": "POWER",
           "price_cents": 799,
           "rating": 4.1,
@@ -1931,7 +1931,7 @@
       "trend": "Google Holiday 100 2026",
       "products": [
         {
-          "name": "Wrangler",
+          "name": "Wrangler Men's Relaxed Fit Stretch Cargo Pant",
           "brand": "Wrangler",
           "price_cents": 3443,
           "rating": 4.5,
@@ -1940,7 +1940,7 @@
           "url": "https://www.amazon.com/dp/B0BT4YLGPR"
         },
         {
-          "name": "Wrangler Authentics",
+          "name": "Wrangler Authentics Men's Twill Relaxed Fit Cargo Pant (Logan)",
           "brand": "Wrangler",
           "price_cents": 2999,
           "rating": 4.4,
@@ -1949,7 +1949,7 @@
           "url": "https://www.amazon.com/dp/B0BBVK6XKQ"
         },
         {
-          "name": "Wrangler",
+          "name": "Wrangler Men's Ranger Work Utility Pants",
           "brand": "Wrangler",
           "price_cents": 5650,
           "rating": 4.4,
@@ -1958,7 +1958,7 @@
           "url": "https://www.amazon.com/dp/B008RMH4C0"
         },
         {
-          "name": "Carhartt",
+          "name": "Carhartt Men's Relaxed Straight Rigby Pant",
           "brand": "Carhartt",
           "price_cents": 5499,
           "rating": 4.4,
@@ -1993,7 +1993,7 @@
       "trend": "Google Holiday 100 2026",
       "products": [
         {
-          "name": "Urchics",
+          "name": "Urchics Women's Hollow Out Knit Cardigan Sweaters Cropped Scalloped Tops",
           "brand": "Urchics",
           "price_cents": 3799,
           "rating": 4.2,
@@ -2002,7 +2002,7 @@
           "url": "https://www.amazon.com/dp/B0HFWY7ZTH"
         },
         {
-          "name": "VERABENDI",
+          "name": "VERABENDI Women's Lightweight Cardigan Sweater Snap Button Front",
           "brand": "VERABENDI",
           "price_cents": 1999,
           "rating": 4.4,
@@ -2011,7 +2011,7 @@
           "url": "https://www.amazon.com/dp/B07W7P8GHV"
         },
         {
-          "name": "QUALFORT",
+          "name": "QUALFORT Women's 100% Cotton Lightweight Cardigans Long Sleeve Sweater",
           "brand": "QUALFORT",
           "price_cents": 1899,
           "rating": 4.4,
@@ -2020,7 +2020,7 @@
           "url": "https://www.amazon.com/dp/B0F384K2FN"
         },
         {
-          "name": "Dokotoo",
+          "name": "Dokotoo Women's Sweater Cardigans V-Neck Lightweight Knit 2026 Fall Outfits",
           "brand": "Dokotoo",
           "price_cents": 1999,
           "rating": 4.2,
@@ -2029,7 +2029,7 @@
           "url": "https://www.amazon.com/dp/B0F8Q8PYQH"
         },
         {
-          "name": "ANRABESS",
+          "name": "ANRABESS Cardigan Sweaters for Women Lightweight Fall Outfits",
           "brand": "ANRABESS",
           "price_cents": 3299,
           "rating": 4.5,
@@ -2038,7 +2038,7 @@
           "url": "https://www.amazon.com/dp/B0H1MC6NPN"
         },
         {
-          "name": "VIISHOW",
+          "name": "VIISHOW Women Chunky Knit Cardigan Sweater Long Sleeve V Neck Button up Cardigan with Pocket Sweater Coat for Fall and Winter",
           "brand": "VIISHOW",
           "price_cents": 3599,
           "rating": 4.5,
@@ -2055,7 +2055,7 @@
       "trend": "Google Holiday 100 2026",
       "products": [
         {
-          "name": "Zeagoo",
+          "name": "Zeagoo Womens Tops Short Sleeve Rib Knit Basic Tee Scoop Neck Fitted Shirt",
           "brand": "Zeagoo",
           "price_cents": 807,
           "rating": 4.4,
@@ -2064,7 +2064,7 @@
           "url": "https://www.amazon.com/dp/B0GTW66J4Y"
         },
         {
-          "name": "PRETTYGARDEN",
+          "name": "PRETTYGARDEN Women's Summer Sleeveless Sweater Tank Tops, Ribbed Knit Tops",
           "brand": "PRETTYGARDEN",
           "price_cents": 1899,
           "rating": 4.4,
@@ -2073,7 +2073,7 @@
           "url": "https://www.amazon.com/dp/B0G122GKBX"
         },
         {
-          "name": "Zeagoo",
+          "name": "Zeagoo Womens Satin Tank Tops Sleeveless Blouses Dressy Casual Work Shirts",
           "brand": "Zeagoo",
           "price_cents": 1499,
           "rating": 4.3,
@@ -2082,7 +2082,7 @@
           "url": "https://www.amazon.com/dp/B0H2YXVKH2"
         },
         {
-          "name": "Soesdemo",
+          "name": "Soesdemo Womens Long Sleeve V Neck Fall Tops Sweater Teacher Outfits 2026",
           "brand": "Soesdemo",
           "price_cents": 1999,
           "rating": 4.6,
@@ -2091,7 +2091,7 @@
           "url": "https://www.amazon.com/dp/B0H2Z9BP3W"
         },
         {
-          "name": "PRETTYGARDEN",
+          "name": "PRETTYGARDEN Womens Fall Mock Neck Long Sleeve Tops Badycon Peplum Sweaters",
           "brand": "PRETTYGARDEN",
           "price_cents": 3599,
           "rating": 4.7,
@@ -2100,7 +2100,7 @@
           "url": "https://www.amazon.com/dp/B0H6M1VR52"
         },
         {
-          "name": "Ficerd",
+          "name": "Ficerd 3 Pack 3/4 Sleeve Tops for Women Basics Crewneck T Shirts",
           "brand": "Ficerd",
           "price_cents": 3899,
           "rating": 4.2,
@@ -2117,7 +2117,7 @@
       "trend": "Google Holiday 100 2026",
       "products": [
         {
-          "name": "Nautica",
+          "name": "Nautica Men's Quarter-Zip Sweater",
           "brand": "Nautica",
           "price_cents": 3701,
           "rating": 4.4,
@@ -2126,7 +2126,7 @@
           "url": "https://www.amazon.com/dp/B0846KX56T"
         },
         {
-          "name": "Amazon Essentials",
+          "name": "Amazon Essentials Men's Quarter-Zip French Rib Mock Neck Sweater, Casual Wear",
           "brand": "Amazon Essentials",
           "price_cents": 1990,
           "rating": 4.5,
@@ -2135,7 +2135,7 @@
           "url": "https://www.amazon.com/dp/B07N4P9PMT"
         },
         {
-          "name": "Amazon Essentials",
+          "name": "Amazon Essentials Men's Regular Fit Long-Sleeve Quarter-Zip Pullover Fleece Sweatshirt with Mock Neck, Midweight",
           "brand": "Amazon Essentials",
           "price_cents": 1950,
           "rating": 4.4,
@@ -2144,7 +2144,7 @@
           "url": "https://www.amazon.com/dp/B08X2H76T2"
         },
         {
-          "name": "Amazon Essentials",
+          "name": "Amazon Essentials Men's Long-Sleeve Soft Touch Rib Quarter-Zip Sweater",
           "brand": "Amazon Essentials",
           "price_cents": 3190,
           "rating": 4.5,
@@ -2153,7 +2153,7 @@
           "url": "https://www.amazon.com/dp/B08617JJJ4"
         },
         {
-          "name": "Lands' End",
+          "name": "Lands' End Bedford Rib Quarter Zip Pullover Sweater",
           "brand": "Lands'",
           "price_cents": 4397,
           "rating": 4.6,
@@ -2162,7 +2162,7 @@
           "url": "https://www.amazon.com/dp/B07GL44YJX"
         },
         {
-          "name": "COOFANDY",
+          "name": "COOFANDY Men's Quarter Zip Up Sweaters Slim Fit Lightweight Mock Pullover",
           "brand": "COOFANDY",
           "price_cents": 3998,
           "rating": 4.3,
@@ -2179,7 +2179,7 @@
       "trend": "Google Holiday 100 2026",
       "products": [
         {
-          "name": "Castore",
+          "name": "Castore Red Bull Racing F1 Men's 2025 Team Polo Shirt",
           "brand": "Castore",
           "price_cents": 4555,
           "rating": 4.7,
@@ -2188,7 +2188,7 @@
           "url": "https://www.amazon.com/dp/B0DT1J1NXV"
         },
         {
-          "name": "Castore",
+          "name": "Castore Red Bull Racing F1 Men's 2025 Team Polo Shirt",
           "brand": "Castore",
           "price_cents": 4340,
           "rating": 4.7,
@@ -2197,7 +2197,7 @@
           "url": "https://www.amazon.com/dp/B0DT1H1VR1"
         },
         {
-          "name": "Fly Racing",
+          "name": "Fly Racing F-16 Motocross Jersey, Lightweight Racing MX MTB BMX Riding Gear",
           "brand": "Fly",
           "price_cents": 2833,
           "rating": 4.7,
@@ -2206,7 +2206,7 @@
           "url": "https://www.amazon.com/dp/B0FHBXMM4J"
         },
         {
-          "name": "BASSDASH",
+          "name": "BASSDASH UPF 50+ Men’s UV Sun Protection Long Sleeve Performance Fishing Hoodie Hooded Shirts",
           "brand": "BASSDASH",
           "price_cents": 2298,
           "rating": 4.7,
@@ -2224,7 +2224,7 @@
           "url": "https://www.amazon.com/dp/B09KGSWVDJ"
         },
         {
-          "name": "Bikewa",
+          "name": "Bikewa Men's Cycling Jersey with 3+1 Rear Zipper Pockets Long Sleeve Moisture Wicking UPF 50+ Half Zip Riding Bike Shirts",
           "brand": "Bikewa",
           "price_cents": 2599,
           "rating": 4.4,
@@ -2250,7 +2250,7 @@
           "url": "https://www.amazon.com/dp/B0DH4S61GD"
         },
         {
-          "name": "Project Cloud",
+          "name": "PROJECT CLOUD Kids 100% Genuine Leather Non Slip Clogs with Cork Footbed",
           "brand": "Project",
           "price_cents": 3990,
           "rating": 4.4,
@@ -2277,7 +2277,7 @@
           "url": "https://www.amazon.com/dp/B0GXHXF5DC"
         },
         {
-          "name": "LUCKYLI",
+          "name": "LUCKYLI Kids Suede Clogs Cork Footbed Sandals Boys Girls Slip On Mules with Arch Support Lightweight Adjustable Buckle Slippers for Indoor Outdoor (Little/Big Kids)",
           "brand": "LUCKYLI",
           "price_cents": 2474,
           "rating": 4.6,
@@ -2286,7 +2286,7 @@
           "url": "https://www.amazon.com/dp/B0GL8WN8BP"
         },
         {
-          "name": "Crocs",
+          "name": "Crocs Kids' Classic Lined Kids Clog",
           "brand": "Crocs",
           "price_cents": 3374,
           "rating": 4.6,
@@ -2303,7 +2303,7 @@
       "trend": "Google Holiday 100 2026",
       "products": [
         {
-          "name": "BTFBM",
+          "name": "BTFBM Satin Skirts for Women Trendy 2026 Summer Fall",
           "brand": "BTFBM",
           "price_cents": 1999,
           "rating": 4.3,
@@ -2339,7 +2339,7 @@
           "url": "https://www.amazon.com/dp/B0DP6XLS39"
         },
         {
-          "name": "SHENHE",
+          "name": "SHENHE Women's Glitter Sequin Leopard Shorts Low Rise Sexy Rave Club Outfits Booty Shorts Hot Pants",
           "brand": "SHENHE",
           "price_cents": 2699,
           "rating": 4.2,
@@ -2365,7 +2365,7 @@
       "trend": "Google Holiday 100 2026",
       "products": [
         {
-          "name": "GEEK LIGHTING",
+          "name": "GEEK LIGHTING Hoodies for Men Heavyweight Fleece Sweatshirt - Full Zip Up Thick Sherpa Lined",
           "brand": "GEEK",
           "price_cents": 3299,
           "rating": 4.4,
@@ -2374,7 +2374,7 @@
           "url": "https://www.amazon.com/dp/B0753FLT1D"
         },
         {
-          "name": "33,000ft",
+          "name": "33,000ft Men's Lightweight Softshell Jacket Fleece Waterproof Windbreaker",
           "brand": "33",
           "price_cents": 5299,
           "rating": 4.5,
@@ -2383,7 +2383,7 @@
           "url": "https://www.amazon.com/dp/B0C6GBR3BZ"
         },
         {
-          "name": "33,000ft",
+          "name": "33,000ft Men's Hooded Fleece Lined Rain Shell Jacket Waterproof Lightweight",
           "brand": "33",
           "price_cents": 5999,
           "rating": 4.6,
@@ -2392,7 +2392,7 @@
           "url": "https://www.amazon.com/dp/B0BQC7CJQZ"
         },
         {
-          "name": "33,000ft",
+          "name": "33,000ft Men's Bomber Jacket Lightweight Zip Up Waterproof Windbreaker",
           "brand": "33",
           "price_cents": 4999,
           "rating": 4.4,
@@ -2401,7 +2401,7 @@
           "url": "https://www.amazon.com/dp/B0DY1G8CB6"
         },
         {
-          "name": "G Gradual",
+          "name": "G Gradual Men's Quarter Zip Pullover Running Athletic Shirts Long Sleeve",
           "brand": "G",
           "price_cents": 1999,
           "rating": 4.5,
@@ -2410,7 +2410,7 @@
           "url": "https://www.amazon.com/dp/B0DTT3VK64"
         },
         {
-          "name": "Reebok",
+          "name": "Reebok Men's Ri Cross Check Woven Jacket, Standard Fit, Lightweight Nylon Fabric",
           "brand": "Reebok",
           "price_cents": 2929,
           "rating": 4.8,
@@ -2436,7 +2436,7 @@
           "url": "https://www.amazon.com/dp/B0FJLXWJTR"
         },
         {
-          "name": "KEFITEVD",
+          "name": "KEFITEVD Men's Bomber Jackets Fall Winter Warm Windbreaker Casual Coats",
           "brand": "KEFITEVD",
           "price_cents": 3799,
           "rating": 4.6,
@@ -2445,7 +2445,7 @@
           "url": "https://www.amazon.com/dp/B0BBDV1NZ1"
         },
         {
-          "name": "WenVen",
+          "name": "WenVen Men's Casual Canvas Cotton Military Lapel Jacket",
           "brand": "WenVen",
           "price_cents": 4798,
           "rating": 4.5,
@@ -2454,7 +2454,7 @@
           "url": "https://www.amazon.com/dp/B08R913JKP"
         },
         {
-          "name": "Levi's",
+          "name": "Levi's Men's Washed Cotton Hooded Military Jacket (Regular & Big & Tall Sizes)",
           "brand": "Levi's",
           "price_cents": 8800,
           "rating": 4.6,
@@ -2463,7 +2463,7 @@
           "url": "https://www.amazon.com/dp/B08TTRWRD5"
         },
         {
-          "name": "Amazon Essentials",
+          "name": "Amazon Essentials Men's Cotton Canvas Barn Jacket",
           "brand": "Amazon Essentials",
           "price_cents": 4200,
           "rating": 4.6,
@@ -2472,7 +2472,7 @@
           "url": "https://www.amazon.com/dp/B0FW4S9JTW"
         },
         {
-          "name": "Levi's",
+          "name": "Levi's® Cotton Canvas Depot Jacket",
           "brand": "Levi's",
           "price_cents": 16200,
           "rating": 4.4,
@@ -2489,7 +2489,7 @@
       "trend": "Google Holiday 100 2026",
       "products": [
         {
-          "name": "Trendy Queen",
+          "name": "Trendy Queen Women's 2 Piece 2026 Fall Fashion Lounge Set with Pockets",
           "brand": "Trendy",
           "price_cents": 2999,
           "rating": 4.2,
@@ -2498,7 +2498,7 @@
           "url": "https://www.amazon.com/dp/B0F9T2DW6Q"
         },
         {
-          "name": "Trendy Queen",
+          "name": "Trendy Queen Women Lounge Sets Fall 2 Piece Pajamas Matching Soft Pjs",
           "brand": "Trendy",
           "price_cents": 3699,
           "rating": 4.5,
@@ -2507,7 +2507,7 @@
           "url": "https://www.amazon.com/dp/B0GYC8443N"
         },
         {
-          "name": "Amazon Essentials",
+          "name": "Amazon Essentials Women's Cotton Modal Long-Sleeve Notch Collar Shirt and Full-Length Elastic Waist Pajama Pant Set",
           "brand": "Amazon Essentials",
           "price_cents": 2360,
           "rating": 4.5,
@@ -2525,7 +2525,7 @@
           "url": "https://www.amazon.com/dp/B0CLP8235G"
         },
         {
-          "name": "SAPJON",
+          "name": "SAPJON Silk Satin 2 Piece Pajamas for Women Set, Soft Ruffle Shorts Pjs",
           "brand": "SAPJON",
           "price_cents": 1499,
           "rating": 4.6,
@@ -2534,7 +2534,7 @@
           "url": "https://www.amazon.com/dp/B0BX2YLYPW"
         },
         {
-          "name": "Amazon Essentials",
+          "name": "Amazon Essentials Men's 100% Cotton Flannel Pant and Long-Sleeve T-Shirt Pajama Set",
           "brand": "Amazon Essentials",
           "price_cents": 2370,
           "rating": 4.7,
@@ -2551,7 +2551,7 @@
       "trend": "Google Holiday 100 2026",
       "products": [
         {
-          "name": "AUTOMET",
+          "name": "AUTOMET Women's Oversized Faux Leather Jacket for Fall and Winter",
           "brand": "AUTOMET",
           "price_cents": 3599,
           "rating": 4.3,
@@ -2560,7 +2560,7 @@
           "url": "https://www.amazon.com/dp/B0C9GRK8R4"
         },
         {
-          "name": "Trendy Queen",
+          "name": "Trendy Queen Womens Oversized Leather Jacket Moto Bomber Coat Fall&Winter",
           "brand": "Trendy",
           "price_cents": 3999,
           "rating": 4.3,
@@ -2569,7 +2569,7 @@
           "url": "https://www.amazon.com/dp/B0CHBRM19D"
         },
         {
-          "name": "Sampeel",
+          "name": "Sampeel Leather Jacket Women Faux Oversized Motorcycle Bomber Coats 2026 Fall Fashion Outfits Winter Clothes",
           "brand": "Sampeel",
           "price_cents": 4599,
           "rating": 4.5,
@@ -2578,7 +2578,7 @@
           "url": "https://www.amazon.com/dp/B0D7LZSG4D"
         },
         {
-          "name": "AUTOMET",
+          "name": "AUTOMET Women's Oversized Faux Leather Jacket for Fall and Winter",
           "brand": "AUTOMET",
           "price_cents": 4299,
           "rating": 4.3,
@@ -2587,7 +2587,7 @@
           "url": "https://www.amazon.com/dp/B0C9GTP8ST"
         },
         {
-          "name": "MAGCOMSEN",
+          "name": "MAGCOMSEN Men's Corduroy Jacket Winter Sherpa Lined Warm Thick Coat",
           "brand": "MAGCOMSEN",
           "price_cents": 5948,
           "rating": 4.5,
@@ -2631,7 +2631,7 @@
           "url": "https://www.amazon.com/dp/B089DJK1KF"
         },
         {
-          "name": "SOJOS",
+          "name": "SOJOS Small Round Classic Polarized Sunglasses for Women Men Vintage Style",
           "brand": "SOJOS",
           "price_cents": 1599,
           "rating": 4.4,
@@ -2640,7 +2640,7 @@
           "url": "https://www.amazon.com/dp/B087NL587P"
         },
         {
-          "name": "goodr",
+          "name": "goodr OG Polarized Sunglasses Women & Men",
           "brand": "goodr",
           "price_cents": 3000,
           "rating": 4.5,
@@ -2649,7 +2649,7 @@
           "url": "https://www.amazon.com/dp/B0GFSX6MR2"
         },
         {
-          "name": "SUNGAIT",
+          "name": "SUNGAIT Premium Vintage Round Sunglasses for Women Men Classic Retro Style",
           "brand": "SUNGAIT",
           "price_cents": 1519,
           "rating": 4.6,
@@ -2675,7 +2675,7 @@
       "trend": "Google Holiday 100 2026",
       "products": [
         {
-          "name": "YANIBEST",
+          "name": "YANIBEST Adjustable Soft Satin Bonnet Sleeping Reduce Frizz, Double Layer",
           "brand": "YANIBEST",
           "price_cents": 998,
           "rating": 4.4,
@@ -2684,7 +2684,7 @@
           "url": "https://www.amazon.com/dp/B0BLYFFMSV"
         },
         {
-          "name": "FURTALK",
+          "name": "FURTALK Winter Scarf for Women Shawl Wrap Soft Warm Blanket Scarves Gifts",
           "brand": "FURTALK",
           "price_cents": 1499,
           "rating": 4.7,
@@ -2693,7 +2693,7 @@
           "url": "https://www.amazon.com/dp/B07G43XJ63"
         },
         {
-          "name": "HBselect",
+          "name": "HBselect 4PCS Head Scarf for Women 35” Silk Feel Hair Scarf",
           "brand": "HBselect",
           "price_cents": 998,
           "rating": 4.5,
@@ -2702,7 +2702,7 @@
           "url": "https://www.amazon.com/dp/B0BY49KLBG"
         },
         {
-          "name": "Sumolux",
+          "name": "Sumolux Head Hair Scarf for Women Like Satin Silk Scarf Bandana",
           "brand": "Sumolux",
           "price_cents": 699,
           "rating": 4.5,
@@ -2711,7 +2711,7 @@
           "url": "https://www.amazon.com/dp/B0F2F2VF1H"
         },
         {
-          "name": "ZIMASILK",
+          "name": "ZIMASILK 22 Momme 100% Mulberry Silk Bonnet for Sleeping Women, Pink",
           "brand": "ZIMASILK",
           "price_cents": 3399,
           "rating": 4.1,
@@ -2720,7 +2720,7 @@
           "url": "https://www.amazon.com/dp/B087CSQG87"
         },
         {
-          "name": "RIIQIICHY",
+          "name": "RIIQIICHY Head Scarf for Women Like Silk Scarf Hair Scarf Printed Square Scarf Bandanas for Women 35 Inches",
           "brand": "RIIQIICHY",
           "price_cents": 699,
           "rating": 4.7,
@@ -2737,7 +2737,7 @@
       "trend": "Google Holiday 100 2026",
       "products": [
         {
-          "name": "Casely",
+          "name": "Casely iPhone 18 Pro Case | Sunday Best | Blue Stripes | Compatible with MagSafe | Classic Ultra Slim Design",
           "brand": "Casely",
           "price_cents": 3495,
           "rating": 4.4,
@@ -2746,7 +2746,7 @@
           "url": "https://www.amazon.com/dp/B0HD6KLZVT"
         },
         {
-          "name": "Casely",
+          "name": "Casely iPhone 17 Case | Blue Stripes | Sunday Best | Bold Protective Design | Compatible with MagSafe",
           "brand": "Casely",
           "price_cents": 4495,
           "rating": 4.5,
@@ -2755,7 +2755,7 @@
           "url": "https://www.amazon.com/dp/B0FHJ7TV9T"
         },
         {
-          "name": "Casely",
+          "name": "Casely iPhone 16 Case | Blue Stripes | Sunday Best | Bold Protective Design | Compatible with MagSafe",
           "brand": "Casely",
           "price_cents": 3995,
           "rating": 4.5,
@@ -2781,7 +2781,7 @@
           "url": "https://www.amazon.com/dp/B0FRZB7XQZ"
         },
         {
-          "name": "Travelambo",
+          "name": "Travelambo RFID Wallet Women Large Size Bifold Multi Card Wallet Case with Zipper Pocke Credit Card Holder for Women",
           "brand": "Travelambo",
           "price_cents": 999,
           "rating": 4.5,
@@ -2790,7 +2790,7 @@
           "url": "https://www.amazon.com/dp/B07D2YFV7R"
         },
         {
-          "name": "The Ridge",
+          "name": "Ridge Wallet for Men - Slim Minimalist Compact Wallet and Card Holder, RFID Protected Front Pocket Wallets for Men with Integrated Cash Strap (Polar White)",
           "brand": "The Ridge",
           "price_cents": 6900,
           "rating": 4.5,
@@ -2799,7 +2799,7 @@
           "url": "https://www.amazon.com/dp/B0CM9TQ4KL"
         },
         {
-          "name": "typecase",
+          "name": "typecase AirTag Wallet for Men: Compatible with Apple AirTag (1st & 2nd Generation), RFID Blocking, Genuine Leather, Slim & Minimalist Design - 14 Card Capacity | ID Window | Cash ",
           "brand": "typecase",
           "price_cents": 3999,
           "rating": 4.4,
@@ -2834,7 +2834,7 @@
       "trend": "Google Holiday 100 2026",
       "products": [
         {
-          "name": "SHRRADOO",
+          "name": "SHRRADOO Extra Large Travel Laptop Backpack for Men, Work College Backpacks",
           "brand": "SHRRADOO",
           "price_cents": 2999,
           "rating": 4.7,
@@ -2843,7 +2843,7 @@
           "url": "https://www.amazon.com/dp/B07V4R4Z77"
         },
         {
-          "name": "The North Face",
+          "name": "THE NORTH FACE Borealis Laptop Backpack, Blk/Blk-NPF, OS",
           "brand": "The North",
           "price_cents": 11498,
           "rating": 4.7,
@@ -2852,7 +2852,7 @@
           "url": "https://www.amazon.com/dp/B0CN9SD8JF"
         },
         {
-          "name": "tomtoc",
+          "name": "tomtoc Travel Backpack 40L, TSA Carry On Bag Flight Approved, PFAS Free",
           "brand": "tomtoc",
           "price_cents": 7999,
           "rating": 4.6,
@@ -2861,7 +2861,7 @@
           "url": "https://www.amazon.com/dp/B097P4JVP7"
         },
         {
-          "name": "The North Face",
+          "name": "THE NORTH FACE Recon Everyday Laptop Backpack, Blk/Blk-NPF, OS",
           "brand": "The North",
           "price_cents": 12500,
           "rating": 4.7,
@@ -2870,7 +2870,7 @@
           "url": "https://www.amazon.com/dp/B0CNBCZGRZ"
         },
         {
-          "name": "The North Face",
+          "name": "THE NORTH FACE Jester Everyday Backpack, TNF Black-NPF, OS",
           "brand": "The North",
           "price_cents": 7650,
           "rating": 4.6,
@@ -2879,7 +2879,7 @@
           "url": "https://www.amazon.com/dp/B0CN9TGT14"
         },
         {
-          "name": "Carhartt",
+          "name": "Carhartt Classic 25L Backpack Black",
           "brand": "Carhartt",
           "price_cents": 6499,
           "rating": 4.6,
@@ -2896,7 +2896,7 @@
       "trend": "Google Holiday 100 2026",
       "products": [
         {
-          "name": "K&F CONCEPT",
+          "name": "K&F CONCEPT Camera Sling Bag Small Crossbody Case",
           "brand": "K&F",
           "price_cents": 2099,
           "rating": 4.8,
@@ -2905,7 +2905,7 @@
           "url": "https://www.amazon.com/dp/B0CV7CHZ2X"
         },
         {
-          "name": "BAGSMART",
+          "name": "BAGSMART Canvas Crossbody Camera Bag with Rain Cover for Women Men, Khaki",
           "brand": "BAGSMART",
           "price_cents": 2999,
           "rating": 4.6,
@@ -2914,7 +2914,7 @@
           "url": "https://www.amazon.com/dp/B0894RH2L6"
         },
         {
-          "name": "FashionPuzzle",
+          "name": "FashionPuzzle Chevron Quilted Crossbody Camera Bag with Chain Strap and Tassel",
           "brand": "FashionPuzzle",
           "price_cents": 2595,
           "rating": 4.6,
@@ -2923,7 +2923,7 @@
           "url": "https://www.amazon.com/dp/B08HBKX9GQ"
         },
         {
-          "name": "GOIACII",
+          "name": "GOIACII Phone Purse Crossbody Bags for Women Small Travel Wallet Touch Screen RFID Blocking",
           "brand": "GOIACII",
           "price_cents": 2299,
           "rating": 4,
@@ -2932,7 +2932,7 @@
           "url": "https://www.amazon.com/dp/B0FMRF7KJK"
         },
         {
-          "name": "K&F CONCEPT",
+          "name": "K&F CONCEPT Small Camera Sling Bag Everyday Shoulder Bag",
           "brand": "K&F",
           "price_cents": 2999,
           "rating": 4.6,
@@ -2941,7 +2941,7 @@
           "url": "https://www.amazon.com/dp/B0GWL8FSSM"
         },
         {
-          "name": "PGYTECH",
+          "name": "PGYTECH OneGo Drawstring Small Camera Bag Soft Cute Camera Pouch Handbag",
           "brand": "PGYTECH",
           "price_cents": 3995,
           "rating": 4.3,
@@ -2958,7 +2958,7 @@
       "trend": "Google Holiday 100 2026",
       "products": [
         {
-          "name": "LEVEL8",
+          "name": "LEVEL8 Carry on Luggage Airline Approved, 20“ Expandable Carry on Suitcase",
           "brand": "LEVEL8",
           "price_cents": 13999,
           "rating": 4.5,
@@ -2967,7 +2967,7 @@
           "url": "https://www.amazon.com/dp/B083PX1TDL"
         },
         {
-          "name": "LUGGEX",
+          "name": "LUGGEX 28 Inch Zipperless Checked Luggage, Charcoal Metallic",
           "brand": "LUGGEX",
           "price_cents": 19999,
           "rating": 4.4,
@@ -2976,7 +2976,7 @@
           "url": "https://www.amazon.com/dp/B0D2NSQGKF"
         },
         {
-          "name": "LIGHT FLIGHT",
+          "name": "LIGHT FLIGHT Luggage Sets 3 Pcs Suitcase with Wheel,20\"/24\"/28\",Rose Purple",
           "brand": "LIGHT",
           "price_cents": 12699,
           "rating": 4.3,
@@ -2985,7 +2985,7 @@
           "url": "https://www.amazon.com/dp/B0FMJZMRWM"
         },
         {
-          "name": "Samsonite",
+          "name": "Samsonite Freeform Hardside Carry-On Luggage with Spinner Wheels - Hardshell Suitcase - TSA, Airline-Approved - Expandable Hard Shell, Smooth Rolling Wheels for Lightweight Travel ",
           "brand": "Samsonite",
           "price_cents": 14314,
           "rating": 4.3,
@@ -2994,7 +2994,7 @@
           "url": "https://www.amazon.com/dp/B01M0LQOIL"
         },
         {
-          "name": "LOVEVOOK",
+          "name": "LOVEVOOK Carry On Luggage 22x14x9 Airline Approved, Expandable Hard Shell Suitcase with Spinner Wheels, USB Charging Port & Front Pocket, PC Hardside Rolling Luggage with TSA Lock ",
           "brand": "LOVEVOOK",
           "price_cents": 7998,
           "rating": 4.4,
@@ -3003,7 +3003,7 @@
           "url": "https://www.amazon.com/dp/B0FZL735CT"
         },
         {
-          "name": "LOVEVOOK",
+          "name": "LOVEVOOK Travel Duffle Bag for Women, Weekender Overnight Bag with Shoe Compartment, Carry on Bag with Toiletry Bag, Gym Duffel Bag with Wet Pocket, Hospital Bags for Labor and Del",
           "brand": "LOVEVOOK",
           "price_cents": 3399,
           "rating": 4.8,
@@ -3020,7 +3020,7 @@
       "trend": "Google Holiday 100 2026",
       "products": [
         {
-          "name": "BAGAIL",
+          "name": "BAGAIL 8 Set Packing Cubes Luggage Packing Organizers for Travel Accessories-Cream",
           "brand": "BAGAIL",
           "price_cents": 1698,
           "rating": 4.6,
@@ -3029,7 +3029,7 @@
           "url": "https://www.amazon.com/dp/B08S35399Y"
         },
         {
-          "name": "OlarHike",
+          "name": "OlarHike 10 Set Compression Packing Cubes for Travel Essentials,Compressible Expandable Space Saver Bags for Organizing Clothes,Luggage Suitcase Garment Bags with Over 1000 pcs Mes",
           "brand": "OlarHike",
           "price_cents": 2999,
           "rating": 4.6,
@@ -3038,7 +3038,7 @@
           "url": "https://www.amazon.com/dp/B0D99J3X5L"
         },
         {
-          "name": "Veken",
+          "name": "Veken 9 Set Compression Packing Cubes for Cruise Travel Essentials,Compressible Expandable Luggage Suitcase Organizer Bags for Clothing,Space Saver Bags with Over 1000 pcs of Mesh ",
           "brand": "Veken",
           "price_cents": 1999,
           "rating": 4.7,
@@ -3047,7 +3047,7 @@
           "url": "https://www.amazon.com/dp/B0FH9QS56B"
         },
         {
-          "name": "Veken",
+          "name": "Veken 10 Set/8 Set Packing Cubes for Travel Essentials,Anti-Wrinkle Buckled Suitcase Organizer for Shoe & Toiletry Bag,Carry On Luggage Bag for Airplane & College Dorm Room Accesso",
           "brand": "Veken",
           "price_cents": 1499,
           "rating": 4.6,
@@ -3056,7 +3056,7 @@
           "url": "https://www.amazon.com/dp/B0B7BFMHNF"
         },
         {
-          "name": "BAGAIL",
+          "name": "BAGAIL 4 Set/6 Set/8 Set Compression Packing Cubes Travel Accessories Expandable Packing Organizers (Half Mesh, 6-Black)",
           "brand": "BAGAIL",
           "price_cents": 1999,
           "rating": 4.6,
@@ -3065,7 +3065,7 @@
           "url": "https://www.amazon.com/dp/B081JSFHZK"
         },
         {
-          "name": "BAGAIL",
+          "name": "BAGAIL 8 Set Packing Cubes Luggage Packing Organizers for Travel Accessories-Jet Black",
           "brand": "BAGAIL",
           "price_cents": 1998,
           "rating": 4.6,
@@ -3091,7 +3091,7 @@
           "url": "https://www.amazon.com/dp/B0D7BS89HH"
         },
         {
-          "name": "Halfday",
+          "name": "Halfday Convertible 2-in-1 Garment Duffel Weekender 45L, Carry On, Marine",
           "brand": "Halfday",
           "price_cents": 12800,
           "rating": 4.4,
@@ -3118,7 +3118,7 @@
           "url": "https://www.amazon.com/dp/B0FR4LVRQ2"
         },
         {
-          "name": "BAGSMART",
+          "name": "BAGSMART Foldable Travel Bag, 37L Expandable Personal Item Bag, Grape",
           "brand": "BAGSMART",
           "price_cents": 1999,
           "rating": 4.5,
@@ -3127,7 +3127,7 @@
           "url": "https://www.amazon.com/dp/B0H3NDJ3FF"
         },
         {
-          "name": "Travelpro",
+          "name": "Travelpro Crew Classic Softside Carry-On Underseat Tote Bag, Black",
           "brand": "Travelpro",
           "price_cents": 10800,
           "rating": 4.6,
@@ -3144,7 +3144,7 @@
       "trend": "Google Holiday 100 2026",
       "products": [
         {
-          "name": "Kendra Scott",
+          "name": "Kendra Scott Elisa Pendant Necklace for Women, Fashion Jewelry, 14k Gold-Plated",
           "brand": "Kendra",
           "price_cents": 7000,
           "rating": 4.6,
@@ -3162,7 +3162,7 @@
           "url": "https://www.amazon.com/dp/B0D62KNG88"
         },
         {
-          "name": "PAVOI",
+          "name": "PAVOI Small Gold Hoop Earrings for Women - 14K Gold Plated Huggie Earring",
           "brand": "PAVOI",
           "price_cents": 1495,
           "rating": 4.4,
@@ -3180,7 +3180,7 @@
           "url": "https://www.amazon.com/dp/B086PMT54H"
         },
         {
-          "name": "Kendra Scott",
+          "name": "Kendra Scott Ari Heart Huggie Earrings for Women, Fashion Jewelry",
           "brand": "Kendra",
           "price_cents": 7500,
           "rating": 4.7,
@@ -3189,7 +3189,7 @@
           "url": "https://www.amazon.com/dp/B08GX4MNB5"
         },
         {
-          "name": "Kendra Scott",
+          "name": "Kendra Scott Colette Huggie Earrings, Fashion Jewelry for Women",
           "brand": "Kendra",
           "price_cents": 4881,
           "rating": 4.6,
@@ -3206,7 +3206,7 @@
       "trend": "Google Holiday 100 2026",
       "products": [
         {
-          "name": "Hstyle",
+          "name": "Hstyle 6 Pairs of Ruffle Socks Women, Cute Ruffle Crew Ankle Socks",
           "brand": "Hstyle",
           "price_cents": 999,
           "rating": 4.6,
@@ -3215,7 +3215,7 @@
           "url": "https://www.amazon.com/dp/B0CFWKMK2L"
         },
         {
-          "name": "Hogent",
+          "name": "Hogent Steel Toe Shoes for Men Women, Wide & Non-Slip Work Shoes",
           "brand": "Hogent",
           "price_cents": 3579,
           "rating": 4.1,
@@ -3224,7 +3224,7 @@
           "url": "https://www.amazon.com/dp/B0CXWP6Y2G"
         },
         {
-          "name": "Project Cloud",
+          "name": "PROJECT CLOUD Womens Sneakers - Comfortable Fashion Sneakers for Women",
           "brand": "Project",
           "price_cents": 3490,
           "rating": 4,
@@ -3233,7 +3233,7 @@
           "url": "https://www.amazon.com/dp/B0D5MW453F"
         },
         {
-          "name": "BAASPLOA",
+          "name": "BAASPLOA Women's Chunky Fashion Sneakers Gym Workout Tennis Shoes",
           "brand": "BAASPLOA",
           "price_cents": 4399,
           "rating": 4.5,
@@ -3242,7 +3242,7 @@
           "url": "https://www.amazon.com/dp/B0F991PB6N"
         },
         {
-          "name": "New Balance",
+          "name": "New Balance Men's 408 V1 Sneakers",
           "brand": "New Balance",
           "price_cents": 7206,
           "rating": 4.6,
@@ -3251,7 +3251,7 @@
           "url": "https://www.amazon.com/dp/B0DJH8QP4H"
         },
         {
-          "name": "New Balance",
+          "name": "New Balance Women's 608 V5 Casual Comfort Cross Trainer",
           "brand": "New Balance",
           "price_cents": 5995,
           "rating": 4.4,
@@ -3277,7 +3277,7 @@
           "url": "https://www.amazon.com/dp/B0B5F9SZW7"
         },
         {
-          "name": "WHOOP",
+          "name": "WHOOP 5.0/MG Screenless Fitness, Health, Sleep Wearable-12 Month Membership",
           "brand": "WHOOP",
           "price_cents": 23900,
           "rating": 4.2,
@@ -3313,7 +3313,7 @@
           "url": "https://www.amazon.com/dp/B0HG5WV315"
         },
         {
-          "name": "MorePro",
+          "name": "MorePro Health Fitness Tracker - 24/7 Heart Rate Monitor & Activity Tracker",
           "brand": "MorePro",
           "price_cents": 3998,
           "rating": 4.2,
@@ -3330,7 +3330,7 @@
       "trend": "Google Holiday 100 2026",
       "products": [
         {
-          "name": "PINSPARK",
+          "name": "PINSPARK Womens Tennis Skirt 14\" Pleated Athletic Golf Skorts with Pockets",
           "brand": "PINSPARK",
           "price_cents": 1999,
           "rating": 4.5,
@@ -3348,7 +3348,7 @@
           "url": "https://www.amazon.com/dp/B0DSPV7TF1"
         },
         {
-          "name": "PINSPARK",
+          "name": "PINSPARK 14\" Womens Tennis Skirt High Waisted Golf Skort with 2 Pockets",
           "brand": "PINSPARK",
           "price_cents": 1799,
           "rating": 4.4,
@@ -3357,7 +3357,7 @@
           "url": "https://www.amazon.com/dp/B0DPH4F47G"
         },
         {
-          "name": "Stelle",
+          "name": "Stelle Women's Tennis Golf Skirts High Waisted Athletic Skorts with Pockets",
           "brand": "Stelle",
           "price_cents": 1303,
           "rating": 4.7,
@@ -3375,7 +3375,7 @@
           "url": "https://www.amazon.com/dp/B0C86MWD6Z"
         },
         {
-          "name": "Stelle",
+          "name": "Stelle Women Tennis Skirt High Waisted Athletic Golf Skorts with Pockets",
           "brand": "Stelle",
           "price_cents": 1699,
           "rating": 4.6,
@@ -3392,7 +3392,7 @@
       "trend": "Google Holiday 100 2026",
       "products": [
         {
-          "name": "CRZ YOGA",
+          "name": "CRZ YOGA Butterluxe Leggings 25\"",
           "brand": "CRZ",
           "price_cents": 3200,
           "rating": 4.6,
@@ -3401,7 +3401,7 @@
           "url": "https://www.amazon.com/dp/B09P1G2952"
         },
         {
-          "name": "Trendy Queen",
+          "name": "Trendy Queen Women's 2 Piece 2026 Fall Fashion Lounge Set with Pockets",
           "brand": "Trendy",
           "price_cents": 2799,
           "rating": 4.2,
@@ -3410,7 +3410,7 @@
           "url": "https://www.amazon.com/dp/B0F9SW7V12"
         },
         {
-          "name": "YEOREO",
+          "name": "YEOREO Livody Workout Leggings Womens Straight Legging Eddiy Gym Yoga Pants",
           "brand": "YEOREO",
           "price_cents": 2999,
           "rating": 4.2,
@@ -3419,7 +3419,7 @@
           "url": "https://www.amazon.com/dp/B0FG29B7QN"
         },
         {
-          "name": "OMKAGI",
+          "name": "OMKAGI Layered Womens Workout Sets Strappy Sports Bra Leggings Gym Outfits",
           "brand": "OMKAGI",
           "price_cents": 3998,
           "rating": 4.2,
@@ -3428,7 +3428,7 @@
           "url": "https://www.amazon.com/dp/B0HBPV1Y9W"
         },
         {
-          "name": "SUUKSESS",
+          "name": "SUUKSESS Twist Back Womens Workout Sets Yoga Gym Set Pilates Outfits",
           "brand": "SUUKSESS",
           "price_cents": 3599,
           "rating": 4.4,
@@ -3437,7 +3437,7 @@
           "url": "https://www.amazon.com/dp/B0H6VWL3Q7"
         },
         {
-          "name": "SUUKSESS",
+          "name": "SUUKSESS Double Layered Workout Sets 2 Piece Matching Active Wear Gym Sets",
           "brand": "SUUKSESS",
           "price_cents": 3995,
           "rating": 4,
@@ -3667,7 +3667,7 @@
           "url": "https://www.amazon.com/dp/B0F12HQNR8"
         },
         {
-          "name": "adidas",
+          "name": "adidas Alphaskin Cold Weather Fleece Headband",
           "brand": "adidas",
           "price_cents": 1520,
           "rating": 4.5,
@@ -3764,7 +3764,7 @@
       "trend": "Google Holiday 100 2026",
       "products": [
         {
-          "name": "THE GYM PEOPLE",
+          "name": "THE GYM PEOPLE Women's Thick High Waist Yoga Pants Workout Leggings",
           "brand": "THE GYM",
           "price_cents": 2499,
           "rating": 4.4,
@@ -3773,7 +3773,7 @@
           "url": "https://www.amazon.com/dp/B07HQPKDZB"
         },
         {
-          "name": "CRZ YOGA",
+          "name": "CRZ YOGA Butterluxe Leggings 25\"",
           "brand": "CRZ",
           "price_cents": 3200,
           "rating": 4.6,
@@ -3782,7 +3782,7 @@
           "url": "https://www.amazon.com/dp/B09P1F6G8B"
         },
         {
-          "name": "baleaf",
+          "name": "baleaf Women's Fleece Lined Leggings Thermal Warm Tights Cold Weather",
           "brand": "baleaf",
           "price_cents": 3699,
           "rating": 4.5,
@@ -3791,7 +3791,7 @@
           "url": "https://www.amazon.com/dp/B07WYCL3D8"
         },
         {
-          "name": "Colorfulkoala",
+          "name": "Colorfulkoala Essential 7/8 Leggings with Pockets",
           "brand": "Colorfulkoala",
           "price_cents": 2500,
           "rating": 4.5,
@@ -3800,7 +3800,7 @@
           "url": "https://www.amazon.com/dp/B07G5517Z2"
         },
         {
-          "name": "Ewedoos",
+          "name": "Ewedoos Women's Yoga Pants Compression Leggings with Pockets Tummy Control",
           "brand": "Ewedoos",
           "price_cents": 1799,
           "rating": 4.6,
@@ -3888,7 +3888,7 @@
       "trend": "Google Holiday 100 2026",
       "products": [
         {
-          "name": "Anker",
+          "name": "Anker Prime 25W Qi2.2-Certified Palm-Sized 3-in-1 Foldable MagSafe Charger",
           "brand": "Anker",
           "price_cents": 11999,
           "rating": 4.5,
@@ -3897,7 +3897,7 @@
           "url": "https://www.amazon.com/dp/B0FHWK3W1S"
         },
         {
-          "name": "Anker",
+          "name": "Anker MagStand Charging Station, 25W Max Qi2.2 All-in-One MagSafe Charger",
           "brand": "Anker",
           "price_cents": 9999,
           "rating": 4.2,
@@ -3906,7 +3906,7 @@
           "url": "https://www.amazon.com/dp/B0HKRZ881X"
         },
         {
-          "name": "Anker",
+          "name": "Anker MagSafe Charger Compatible, MagGo 3-in-1 Qi2 15W Charging Station",
           "brand": "Anker",
           "price_cents": 7999,
           "rating": 4.5,
@@ -3915,7 +3915,7 @@
           "url": "https://www.amazon.com/dp/B0DDQ71B9P"
         },
         {
-          "name": "Belkin",
+          "name": "Belkin Qi2 15W Wireless Charging Dock, 2 in 1 Fast iPhone Charger",
           "brand": "Belkin",
           "price_cents": 8884,
           "rating": 4.6,
@@ -3924,7 +3924,7 @@
           "url": "https://www.amazon.com/dp/B0FQS1T3SK"
         },
         {
-          "name": "Anker",
+          "name": "Anker MagGo 2-in-1 MagSafe Compatible Qi2 15W Wireless Charging Stand",
           "brand": "Anker",
           "price_cents": 4599,
           "rating": 4.3,
@@ -3933,7 +3933,7 @@
           "url": "https://www.amazon.com/dp/B0D2XYS4QC"
         },
         {
-          "name": "Anker",
+          "name": "Anker MagSafe Charger, MagGo Qi2 15W 360-Degree Wireless Charger Stand",
           "brand": "Anker",
           "price_cents": 3599,
           "rating": 4.5,
@@ -4136,7 +4136,7 @@
       "trend": "Google Holiday 100 2026",
       "products": [
         {
-          "name": "roborock",
+          "name": "roborock 2026 New Qrevo S Pro Robot Vacuum and Mop, 18,500Pa Suction",
           "brand": "roborock",
           "price_cents": 39999,
           "rating": 4,
@@ -4145,7 +4145,7 @@
           "url": "https://www.amazon.com/dp/B0GGRSMXKN"
         },
         {
-          "name": "iRobot",
+          "name": "iRobot Roomba 105 Vac Robot Vacuum with Charging Base",
           "brand": "iRobot",
           "price_cents": 13900,
           "rating": 4.1,
@@ -4154,7 +4154,7 @@
           "url": "https://www.amazon.com/dp/B0DX6KZR9T"
         },
         {
-          "name": "ROPVACNIC",
+          "name": "ROPVACNIC Robot Vacuum and Mop Combo 5200Pa Suction Robotic Cleaner",
           "brand": "ROPVACNIC",
           "price_cents": 9998,
           "rating": 4.2,
@@ -4163,7 +4163,7 @@
           "url": "https://www.amazon.com/dp/B0GDXV2KJ4"
         },
         {
-          "name": "roborock",
+          "name": "roborock Q7 M5+ Robot Vacuum and Mop, Up to 7-9 Weeks Self-Empty, 10000Pa",
           "brand": "roborock",
           "price_cents": 24999,
           "rating": 3,
@@ -4172,7 +4172,7 @@
           "url": "https://www.amazon.com/dp/B0DWX69JVG"
         },
         {
-          "name": "roborock",
+          "name": "roborock Q10 S5+ Robot Vacuum and Mop, 10,000Pa Suction",
           "brand": "roborock",
           "price_cents": 27999,
           "rating": 3.3,
@@ -4181,7 +4181,7 @@
           "url": "https://www.amazon.com/dp/B0DWXBCQVP"
         },
         {
-          "name": "roborock",
+          "name": "roborock 2026 New Qrevo 2 Pro Robot Vacuum and Mop, 20,000Pa Suction",
           "brand": "roborock",
           "price_cents": 44999,
           "rating": 4.2,
@@ -4322,7 +4322,7 @@
       "trend": "Google Holiday 100 2026",
       "products": [
         {
-          "name": "Fujifilm",
+          "name": "FUJIFILM Instax Mini 12 Instant Camera Holiday Bundle 2026, Mint Green",
           "brand": "Fujifilm",
           "price_cents": 8900,
           "rating": 4.9,
@@ -4331,7 +4331,7 @@
           "url": "https://www.amazon.com/dp/B0HB74BLLB"
         },
         {
-          "name": "Fujifilm",
+          "name": "FUJIFILM instax mini 13 Instant Film Camera - Dreamy Purple",
           "brand": "Fujifilm",
           "price_cents": 8770,
           "rating": 4.7,
@@ -4340,7 +4340,7 @@
           "url": "https://www.amazon.com/dp/B0GRH779CT"
         },
         {
-          "name": "Fujifilm",
+          "name": "FUJIFILM instax mini 13 Instant Film Camera - Candy Pink",
           "brand": "Fujifilm",
           "price_cents": 7995,
           "rating": 4.8,
@@ -4349,7 +4349,7 @@
           "url": "https://www.amazon.com/dp/B00HVRGB6M"
         },
         {
-          "name": "Fujifilm",
+          "name": "FUJIFILM instax mini 13 Instant Film Camera - Clay White",
           "brand": "Fujifilm",
           "price_cents": 8995,
           "rating": 4.6,
@@ -4358,7 +4358,7 @@
           "url": "https://www.amazon.com/dp/B0GRHR77S3"
         },
         {
-          "name": "Fujifilm",
+          "name": "Fujifilm Instax Mini 13 Instant Camera Dreamy Purple + Fuji Film Value Pack (40 Sheets) + Tudak Accessories Bundle, Incl. Compatible Carrying Case, Quicksand Beads Photo Album 64 P",
           "brand": "Fujifilm",
           "price_cents": 15995,
           "rating": 4.7,
@@ -4367,7 +4367,7 @@
           "url": "https://www.amazon.com/dp/B0H3QLHGZS"
         },
         {
-          "name": "Fujifilm",
+          "name": "Fujifilm Instax Mini 13 Dreamy Purple Instant Camera with 20-Sheet Film Set",
           "brand": "Fujifilm",
           "price_cents": 14499,
           "rating": 4.7,
@@ -4384,7 +4384,7 @@
       "trend": "Google Holiday 100 2026",
       "products": [
         {
-          "name": "CAROTE",
+          "name": "CAROTE 7-Piece Baking Pans Set, Nonstick Bakeware Sets, Gray & Khaki",
           "brand": "CAROTE",
           "price_cents": 3999,
           "rating": 4.5,
@@ -4402,7 +4402,7 @@
           "url": "https://www.amazon.com/dp/B0D9HB11KZ"
         },
         {
-          "name": "Amazon Basics",
+          "name": "Amazon Basics 6 Piece Nonstick Carbon Steel Bakeware Set with Cake, Muffin, Cookie, and Loaf Pans, Easy Release, Oven Safe, 16.25 x 11.75 x 6.25 inches",
           "brand": "Amazon",
           "price_cents": 3149,
           "rating": 4.6,
@@ -4411,7 +4411,7 @@
           "url": "https://www.amazon.com/dp/B0764M2JXY"
         },
         {
-          "name": "NutriChef",
+          "name": "NutriChef 10-Piece Nonstick Kitchen Oven Baking Pans - Premium & Stylish Non-Stick Carbon Steel - Commercial Grade Restaurant Quality Metal Bakeware with Silicone Handles - Easy to",
           "brand": "NutriChef",
           "price_cents": 5599,
           "rating": 4.6,
@@ -4420,7 +4420,7 @@
           "url": "https://www.amazon.com/dp/B082X75NGV"
         },
         {
-          "name": "NutriChef",
+          "name": "NutriChef 8-Piece Nonstick Stackable Bakeware Set - PFOA, PFOS, PTFE Free Baking Pan Set w/Non-Stick Coating, 450°F Oven Safe, Round Cake, Loaf, Muffin, Wide/Square Pans, Cookie Sh",
           "brand": "NutriChef",
           "price_cents": 4844,
           "rating": 4.5,
@@ -4429,7 +4429,7 @@
           "url": "https://www.amazon.com/dp/B09VY7BW48"
         },
         {
-          "name": "CAROTE",
+          "name": "CAROTE 7-Piece Baking Pans Set, Nonstick Bakeware Sets, Gray & Blue",
           "brand": "CAROTE",
           "price_cents": 3699,
           "rating": 4.5,
@@ -4650,7 +4650,7 @@
           "url": "https://www.amazon.com/dp/B0DYNWZ83W"
         },
         {
-          "name": "Nearly Natural",
+          "name": "Nearly Natural 6.5 in Tuscan Ceramic Green Floral Scroll Decorative Vase",
           "brand": "Nearly",
           "price_cents": 2417,
           "rating": 4.8,
@@ -4694,7 +4694,7 @@
       "trend": "Google Holiday 100 2026",
       "products": [
         {
-          "name": "Loloi",
+          "name": "Loloi Amber Lewis Monty Ivory / Beige 7'-10\" x 10' Area Rug",
           "brand": "Loloi",
           "price_cents": 25582,
           "rating": 4.3,
@@ -4703,7 +4703,7 @@
           "url": "https://www.amazon.com/dp/B0DG3MD828"
         },
         {
-          "name": "Loloi",
+          "name": "Loloi Magnolia Home Pace Taupe / Wheat 7'-10\" x 10' Area Rug",
           "brand": "Loloi",
           "price_cents": 17099,
           "rating": 4.2,
@@ -4721,7 +4721,7 @@
           "url": "https://www.amazon.com/dp/B0CLV5CQCP"
         },
         {
-          "name": "SAFAVIEH",
+          "name": "SAFAVIEH Natura Area Rug 5x8 Wool Knotted, Ivory NAT620A",
           "brand": "SAFAVIEH",
           "price_cents": 15754,
           "rating": 3.9,
@@ -4730,7 +4730,7 @@
           "url": "https://www.amazon.com/dp/B01M1DHO4T"
         },
         {
-          "name": "Loloi",
+          "name": "Loloi Chris Loves Julia Polly Khaki/Sand 7'-9\" x 9'-9\" Area Rug",
           "brand": "Loloi",
           "price_cents": 30499,
           "rating": 3.8,
@@ -4739,7 +4739,7 @@
           "url": "https://www.amazon.com/dp/B0CRM5DKX8"
         },
         {
-          "name": "SAFAVIEH",
+          "name": "SAFAVIEH Metro Wool Area Rug 6x9, Modern Wave Natural & Ivory MET995A",
           "brand": "SAFAVIEH",
           "price_cents": 16559,
           "rating": 4.3,
@@ -4818,7 +4818,7 @@
       "trend": "Google Holiday 100 2026",
       "products": [
         {
-          "name": "HexClad",
+          "name": "HexClad 3.3 Qt Hybrid Nonstick Deep Sauté Frying Pan & Lid, Induction Ready",
           "brand": "HexClad",
           "price_cents": 23310,
           "rating": 4.4,
@@ -4827,7 +4827,7 @@
           "url": "https://www.amazon.com/dp/B0CLHLDB84"
         },
         {
-          "name": "HexClad",
+          "name": "HexClad 6pc Hybrid Nonstick Frying Pans Set with Lids, 8, 10 & 12\" Pans",
           "brand": "HexClad",
           "price_cents": 31900,
           "rating": 4.2,
@@ -4836,7 +4836,7 @@
           "url": "https://www.amazon.com/dp/B09ZBF3856"
         },
         {
-          "name": "All-Clad",
+          "name": "All-Clad D3® Stainless Steel 12\" Fry Pan with Lid, Made in the USA",
           "brand": "All-Clad",
           "price_cents": 11996,
           "rating": 4.6,
@@ -4845,7 +4845,7 @@
           "url": "https://www.amazon.com/dp/B00FUF5K8W"
         },
         {
-          "name": "HexClad",
+          "name": "HexClad 12\" Hybrid Nonstick Frying Pan with Lid, Dishwasher & Oven Safe",
           "brand": "HexClad",
           "price_cents": 15400,
           "rating": 4.2,
@@ -4854,7 +4854,7 @@
           "url": "https://www.amazon.com/dp/B09ZV37WC6"
         },
         {
-          "name": "Plateful",
+          "name": "Plateful Titanium Pans For Cooking 12 Inch, No Coating Nonstick, with Lid",
           "brand": "Plateful",
           "price_cents": 14999,
           "rating": 3.5,
@@ -4863,7 +4863,7 @@
           "url": "https://www.amazon.com/dp/B0FJ7GLHQH"
         },
         {
-          "name": "Our Place",
+          "name": "Our Place Wonder Oven, 6-in-1 Air Fryer & Toaster Oven, 2-Rack, 13 Qt",
           "brand": "Our",
           "price_cents": 14900,
           "rating": 4.5,
@@ -5093,7 +5093,7 @@
           "url": "https://www.amazon.com/dp/B0748CGVS2"
         },
         {
-          "name": "BOSKA",
+          "name": "BOSKA Cheese Knife Set Mini Copenhagen - 4 Stainless Steel Cheese Knives",
           "brand": "BOSKA",
           "price_cents": 2499,
           "rating": 4.5,
@@ -5190,7 +5190,7 @@
       "trend": "Google Holiday 100 2026",
       "products": [
         {
-          "name": "Spoontiques",
+          "name": "Spoontiques - National Lampoon’s Christmas Vacation Acrylic Moose Cup - Griswold Moose Mug - 4.5” - 6 Ounce,Clear",
           "brand": "Spoontiques",
           "price_cents": 1978,
           "rating": 4.8,
@@ -5208,7 +5208,7 @@
           "url": "https://www.amazon.com/dp/B0FJ282R4T"
         },
         {
-          "name": "Pfaltzgraff",
+          "name": "Pfaltzgraff Winterberry Stoneware Mug, 1 Count (Pack of 1), Assorted",
           "brand": "Pfaltzgraff",
           "price_cents": 1036,
           "rating": 4.6,
@@ -5217,7 +5217,7 @@
           "url": "https://www.amazon.com/dp/B07SK46DWD"
         },
         {
-          "name": "Pfaltzgraff",
+          "name": "Pfaltzgraff Winterberry Mug Porcelain Naughty And Nice (Set of 2), 20 oz, Assorted -",
           "brand": "Pfaltzgraff",
           "price_cents": 1338,
           "rating": 4.6,
@@ -5226,7 +5226,7 @@
           "url": "https://www.amazon.com/dp/B00ZFW28OO"
         },
         {
-          "name": "Sweet Water Decor",
+          "name": "Sweet Water Decor White Pine Trees Coffee Mug, 14oz Stoneware Christmas Mug, Dishwasher & Microwave Safe, Large Holiday Winter Cup for Coffee, Tea & Hot Chocolate, Stocking Stuffer",
           "brand": "Sweet",
           "price_cents": 2399,
           "rating": 4.7,
@@ -5314,7 +5314,7 @@
       "trend": "Google Holiday 100 2026",
       "products": [
         {
-          "name": "Tiny Land",
+          "name": "Tiny Land 2-in-1 Foldable Kids Couch with Pocket Soft Thick Toddler Sofa",
           "brand": "Tiny",
           "price_cents": 7599,
           "rating": 4.8,
@@ -5332,7 +5332,7 @@
           "url": "https://www.amazon.com/dp/B0D9H4YBCT"
         },
         {
-          "name": "Delta Children",
+          "name": "Delta Children Cozee Buddy Chair, Minnie Mouse",
           "brand": "Delta",
           "price_cents": 3299,
           "rating": 4.5,
@@ -5341,7 +5341,7 @@
           "url": "https://www.amazon.com/dp/B0DFHQBFGD"
         },
         {
-          "name": "Tiny Land",
+          "name": "Tiny Land 2-in-1 Foldable Kids Couch with Pocket Soft Thick Toddler Sofa",
           "brand": "Tiny",
           "price_cents": 8999,
           "rating": 4.8,
@@ -5359,7 +5359,7 @@
           "url": "https://www.amazon.com/dp/B0C5C892L3"
         },
         {
-          "name": "MeMoreCool",
+          "name": "MeMoreCool Glow in the Dark Dinosaur Toddler & Kids Couch, Fold Out Sofa",
           "brand": "MeMoreCool",
           "price_cents": 3999,
           "rating": 4.5,
@@ -5438,7 +5438,7 @@
       "trend": "Google Holiday 100 2026",
       "products": [
         {
-          "name": "Thymes",
+          "name": "Thymes Frasier Fir Reed Diffuser Set – Includes Reeds, Fragrance Oil, and Frosted Glass Bottle – Fragrance Oil Diffuser – Room Fresheners – Luxury Home Decor – Green & Clear (Pine ",
           "brand": "Thymes",
           "price_cents": 6000,
           "rating": 4.6,
@@ -5447,7 +5447,7 @@
           "url": "https://www.amazon.com/dp/B07PX41PHQ"
         },
         {
-          "name": "Thymes",
+          "name": "Thymes Frasier Fir Reed Diffuser Set – Includes Reeds, Fragrance Oil, and Frosted Glass Bottle – Fragrance Oil Diffuser – Room Fresheners – Luxury Home Decor – Green (Heritage, 4 f",
           "brand": "Thymes",
           "price_cents": 5000,
           "rating": 4.6,
@@ -5456,7 +5456,7 @@
           "url": "https://www.amazon.com/dp/B074KL8KPP"
         },
         {
-          "name": "LA JOLIE MUSE",
+          "name": "LA JOLIE MUSE Eucalyptus Sage Fresh Scented Candles For Home, 19 oz Soy Wax",
           "brand": "LA",
           "price_cents": 3600,
           "rating": 4.5,
@@ -5500,7 +5500,7 @@
       "trend": "Google Holiday 100 2026",
       "products": [
         {
-          "name": "Pets Alive",
+          "name": "Pets Alive Mommy Capybara and Baby Surprise by ZURU",
           "brand": "Pets",
           "price_cents": 1749,
           "rating": 4.5,
@@ -5509,7 +5509,7 @@
           "url": "https://www.amazon.com/dp/B0G2BRT1XZ"
         },
         {
-          "name": "Little Live Pets",
+          "name": "LITTLE LIVE PETS My Magical Dragon Skye, Dragon Toys for Kids 4-7",
           "brand": "Little",
           "price_cents": 3549,
           "rating": 4.8,
@@ -5518,7 +5518,7 @@
           "url": "https://www.amazon.com/dp/B0G3YM8J19"
         },
         {
-          "name": "Little Live Pets",
+          "name": "LITTLE LIVE PETS My Baby Koala Kiki, Koala Stuffed Animal",
           "brand": "Little",
           "price_cents": 2997,
           "rating": 4.7,
@@ -5527,7 +5527,7 @@
           "url": "https://www.amazon.com/dp/B0G3YRS93H"
         },
         {
-          "name": "FurReal",
+          "name": "furReal Gabby the Grow & Roar Interactive Plush Tiger",
           "brand": "FurReal",
           "price_cents": 5999,
           "rating": 4.6,
@@ -5536,7 +5536,7 @@
           "url": "https://www.amazon.com/dp/B0FYRC41MV"
         },
         {
-          "name": "Pets Alive",
+          "name": "Pets Alive Mommy Elephant and Baby Surprise by ZURU",
           "brand": "Pets",
           "price_cents": 5299,
           "rating": 4.4,
@@ -5545,7 +5545,7 @@
           "url": "https://www.amazon.com/dp/B0G2BPGFRW"
         },
         {
-          "name": "Little Live Pets",
+          "name": "Little Live Pets Mama Surprise Kittens, Interactive Mama, Surprise Toys",
           "brand": "Little",
           "price_cents": 1997,
           "rating": 4.6,
@@ -5562,7 +5562,7 @@
       "trend": "Google Holiday 100 2026",
       "products": [
         {
-          "name": "Tonies",
+          "name": "Tonies Bluey Audio Toy Figurine 3 Pack Set - Bluey, Bingo, Muffin",
           "brand": "Tonies",
           "price_cents": 4994,
           "rating": 4.8,
@@ -5571,7 +5571,7 @@
           "url": "https://www.amazon.com/dp/B0GP9T37P2"
         },
         {
-          "name": "Tonies",
+          "name": "Tonies Ms. Rachel Audio Toy Figurine",
           "brand": "Tonies",
           "price_cents": 1994,
           "rating": 4.9,
@@ -5695,7 +5695,7 @@
           "url": "https://www.amazon.com/dp/B0GZWZH2L8"
         },
         {
-          "name": "Crayola",
+          "name": "Crayola Globbles Fidget Toy, 6ct, Sticky Stress Ball, Kid Stocking Stuffers",
           "brand": "Crayola",
           "price_cents": 1128,
           "rating": 4.5,
@@ -5722,7 +5722,7 @@
           "url": "https://www.amazon.com/dp/B0DDLZV8YM"
         },
         {
-          "name": "Crayola",
+          "name": "Crayola Globbles Squish Toys, Sticky Squishy Stress Ball, Stocking Stuffers",
           "brand": "Crayola",
           "price_cents": 1959,
           "rating": 4.5,
@@ -6005,7 +6005,7 @@
           "url": "https://www.amazon.com/dp/B0DHH7LGZT"
         },
         {
-          "name": "URMYWO",
+          "name": "URMYWO Tummy Time Mirror Toys, High Contrast Baby Toys for Newborn",
           "brand": "URMYWO",
           "price_cents": 1399,
           "rating": 4.7,
@@ -6023,7 +6023,7 @@
           "url": "https://www.amazon.com/dp/B09BJW2GQN"
         },
         {
-          "name": "URMYWO",
+          "name": "URMYWO Black and White Baby Toy, Tummy Time High Contrast Newborn Toys",
           "brand": "URMYWO",
           "price_cents": 898,
           "rating": 4.6,
@@ -6041,7 +6041,7 @@
           "url": "https://www.amazon.com/dp/B0BRKCP22W"
         },
         {
-          "name": "Blissful Diary",
+          "name": "Blissful Diary Baby Play Gym Mat, Play Mat Activity Mat with 6 Detachable Toys for Stage-Based Sensory & Motor Skill Development, Easy to Install & Clean, Baby Essentials Gift, Sag",
           "brand": "Blissful",
           "price_cents": 3999,
           "rating": 4.8,
@@ -6076,7 +6076,7 @@
           "url": "https://www.amazon.com/dp/B07CP2FCCV"
         },
         {
-          "name": "FAO Schwarz",
+          "name": "FAO Schwarz Flawless Fashion Designer Light-Up Tracing Tablet Art Set",
           "brand": "FAO",
           "price_cents": 1951,
           "rating": 4.5,
@@ -6120,7 +6120,7 @@
       "trend": "Google Holiday 100 2026",
       "products": [
         {
-          "name": "SEREED",
+          "name": "SEREED Toddler Balance Bike 2 Year Old, Gift for 2-3 Boys Girls, Adjustable",
           "brand": "SEREED",
           "price_cents": 4499,
           "rating": 4.7,
@@ -6129,7 +6129,7 @@
           "url": "https://www.amazon.com/dp/B0DDQ4FQHK"
         },
         {
-          "name": "Strider",
+          "name": "Strider 12 Sport, No Pedal Balance Bike for Kids Ages 1–4 Years, Blue",
           "brand": "Strider",
           "price_cents": 14999,
           "rating": 4.8,
@@ -6138,7 +6138,7 @@
           "url": "https://www.amazon.com/dp/B00IZXBZBM"
         },
         {
-          "name": "Schwinn",
+          "name": "Schwinn Elm Kids Bike, Built for Safety & Comfort, Quick Assembly",
           "brand": "Schwinn",
           "price_cents": 15199,
           "rating": 4.6,
@@ -6147,7 +6147,7 @@
           "url": "https://www.amazon.com/dp/B0GYV96SZQ"
         },
         {
-          "name": "WEIZE",
+          "name": "WEIZE 14 16 20 Inch Kids Bike for Boys, Ages 3-13, Hand & Coaster Brakes",
           "brand": "WEIZE",
           "price_cents": 8997,
           "rating": 4.4,
@@ -6156,7 +6156,7 @@
           "url": "https://www.amazon.com/dp/B0CFLNG7ZW"
         },
         {
-          "name": "JOYSTAR",
+          "name": "JOYSTAR Kids Bike for Ages 2-12 Years Boys Girls BMX Style Bicycle",
           "brand": "JOYSTAR",
           "price_cents": 8999,
           "rating": 4.4,
@@ -6165,7 +6165,7 @@
           "url": "https://www.amazon.com/dp/B07QYLWKHM"
         },
         {
-          "name": "JOYSTAR",
+          "name": "JOYSTAR Kids Bike for Ages 2-12 Years Boys Girls BMX Style Bicycle",
           "brand": "JOYSTAR",
           "price_cents": 9469,
           "rating": 4.4,
@@ -7298,7 +7298,7 @@
       "trend": null,
       "products": [
         {
-          "name": "GODONLIF",
+          "name": "GODONLIF Candle Warmer Lamp with Timer, Birthday Gifts for Women Home Decor",
           "brand": "GODONLIF",
           "price_cents": 1699,
           "rating": 4.6,
@@ -7307,7 +7307,7 @@
           "url": "https://www.amazon.com/dp/B0CTJGJL2T"
         },
         {
-          "name": "Royal Dansk",
+          "name": "Royal Dansk Butter Cookies, Assorted Snacks Made with Real Butter, 12 Oz",
           "brand": "Royal",
           "price_cents": 597,
           "rating": 4.6,
@@ -7325,7 +7325,7 @@
           "url": "https://www.amazon.com/dp/B0DZFGTCLR"
         },
         {
-          "name": "Bedsure",
+          "name": "Bedsure GentleSoft White Throw Blanket for Couch - Christmas Decorations for Home Room Decor, Christmas Birthday Gifts for Women Mom Her Girls, Cozy Fleece Thanksgiving Blanket, Of",
           "brand": "Bedsure",
           "price_cents": 1499,
           "rating": 4.6,
@@ -7334,7 +7334,7 @@
           "url": "https://www.amazon.com/dp/B0BPLB81LX"
         },
         {
-          "name": "Burt's Bees",
+          "name": "Burt's Bees Tips and Toes Kit Gift Set, 6 Travel Size Products",
           "brand": "Burt's",
           "price_cents": 1499,
           "rating": 4.7,
@@ -8848,7 +8848,7 @@
       "trend": null,
       "products": [
         {
-          "name": "UNIHAND",
+          "name": "Hand Warmers Rechargeable 2 Pack, Smart Chips Electric Hand Warmers, 20Hrs Long Safe Heat, Portable Pocket Heater, Gifts for Christmas, Outdoor, Hunting, Golf, Camping Accessories",
           "brand": "UNIHAND",
           "price_cents": 1999,
           "rating": 4.6,
@@ -8857,7 +8857,7 @@
           "url": "https://www.amazon.com/dp/B0CG65PYBV"
         },
         {
-          "name": "HotHands",
+          "name": "HotHands Variety Pack - America's Favorite Warmer",
           "brand": "HotHands",
           "price_cents": 1199,
           "rating": 4.8,
@@ -8866,7 +8866,7 @@
           "url": "https://www.amazon.com/dp/B004R1J464"
         },
         {
-          "name": "Hotdot",
+          "name": "Hotdot Rechargeable Hand Warmers 2 Pack, LED Temperature & Battery Display, 4 Heat Levels, Fast Heating Electric Hand Warmers, Gifts for Women and Men",
           "brand": "Hotdot",
           "price_cents": 1798,
           "rating": 4.5,
@@ -8875,7 +8875,7 @@
           "url": "https://www.amazon.com/dp/B0FNNCKC3J"
         },
         {
-          "name": "DRYGUY",
+          "name": "DryGuy Force Dry DX Boot and Shoe Dryer with 4-Port Forced Air",
           "brand": "DRYGUY",
           "price_cents": 8499,
           "rating": 4.6,
@@ -8893,7 +8893,7 @@
           "url": "https://www.amazon.com/dp/B08ZJQCZJ4"
         },
         {
-          "name": "MELASA",
+          "name": "MELASA Unisex Beanie with The Light Hands Free Winter Beanie Gifts for Men",
           "brand": "MELASA",
           "price_cents": 999,
           "rating": 4.7,
