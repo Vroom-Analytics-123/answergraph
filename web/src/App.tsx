@@ -121,11 +121,14 @@ export function App() {
       setMap(next);
       setWeights(Object.fromEntries(next.filters.map(filter => [filter.key, filter.weight])));
       setSelected(null);
-      // Each view is its own history entry, holding the guide it showed, so the browser's
-      // back button returns to it without asking the server again.
-      const url = body.category ? `/?category=${encodeURIComponent(body.category)}` : '/';
-      if (booted.current) window.history.pushState({ map: next }, '', url);
-      else window.history.replaceState({ map: next }, '', url);
+      // Each view is its own page with its own URL, holding the guide it showed, so the
+      // browser's back button returns to it without asking the server again.
+      const url = body.category
+        ? `/?category=${encodeURIComponent(body.category)}`
+        : body.query ? `/?q=${encodeURIComponent(body.query)}` : '/';
+      const entry = { map: next, q: body.query ?? '' };
+      if (booted.current) window.history.pushState(entry, '', url);
+      else window.history.replaceState(entry, '', url);
       booted.current = true;
     } catch {
       setFailure('The search could not reach the server.');
@@ -144,17 +147,23 @@ export function App() {
       .then(response => (response.ok ? response.json() : null))
       .then((data: Status | null) => { if (live && data) setStatus(data); })
       .catch(() => {});
-    const category = new URLSearchParams(window.location.search).get('category');
+    const params = new URLSearchParams(window.location.search);
+    const category = params.get('category');
+    const asked = params.get('q');
     if (category) void run({ category });
-    else booted.current = true;
+    else if (asked) {
+      setQuery(asked);
+      void run({ query: asked });
+    } else booted.current = true;
     return () => { live = false; };
   }, []);
 
   useEffect(() => {
     const restore = (event: PopStateEvent) => {
-      const state = event.state as { map?: MapData } | null;
+      const state = event.state as { map?: MapData; q?: string } | null;
       setUnsupported(null);
       setFailure('');
+      setQuery(state?.q ?? '');
       setMap(state?.map ?? null);
       setWeights(state?.map ? Object.fromEntries(state.map.filters.map(filter => [filter.key, filter.weight])) : {});
       setSelected(null);
@@ -286,50 +295,6 @@ export function App() {
       </button>)}</div>
     </section>}
 
-    {!unsupported && !loading && <section className="guides" aria-label="Saved guides by category">
-      <div className="guides-head">
-        <p className="eyebrow">Four saved guides · {index?.total ?? 200} products</p>
-        <h2>Four guides. Every product inside them.</h2>
-        <p>Each card opens one saved guide: fifty products, five filters, and a value on every filter linking its manufacturer page. No model call to open a saved guide.</p>
-      </div>
-      <div className="guide-grid">{(index?.categories ?? []).map(card => <article className="guide-card" data-testid="category-card" key={card.id}>
-        <Glyph id={card.id} />
-        <p className="guide-label">{card.label}</p>
-        <p className="guide-blurb">{card.blurb}</p>
-        <p className="guide-meta">{card.products} products · {card.filters} filters · every value cited</p>
-        <button type="button" onClick={() => open(card)}>Open the guide</button>
-      </article>)}</div>
-    </section>}
-
-    {!unsupported && !loading && (index?.gift?.length ?? 0) > 0 && <section className="gift-guides" id="gift-guides" aria-label="Gift guides">
-      <div className="guides-head">
-        <p className="eyebrow">{index?.gift_total ?? 200} gift guides · every product page cited</p>
-        <h2>Google's Holiday 100 2026, turned into guides.</h2>
-        <p>Each guide lists real products with the price, rating and review count its product page showed. A guide opens without a model call; searching for anything else builds a new one.</p>
-      </div>
-      <label className="gift-search" htmlFor="guide-filter">Find a gift guide</label>
-      <input id="guide-filter" className="gift-filter" value={guideFilter} maxLength={60} onChange={event => setGuideFilter(event.target.value)} placeholder="Try dad, coffee, cozy, under 25…" />
-      <div className="gift-grid">{giftList.map(card => <button type="button" key={card.id} className="gift-card" data-testid="gift-guide" onClick={() => open(card)}>
-        <span className="gift-label">{card.label}</span>
-        <span className="guide-meta">{card.products} products · {card.filters} filters</span>
-        {card.trend && <span className="gift-badge">Holiday 100</span>}
-      </button>)}</div>
-      {giftList.length === 0 && <p className="micro">No saved guide matches “{guideFilter}”. Search above to build one.</p>}
-    </section>}
-
-    {!unsupported && !loading && emberGuides.length > 0 && <section className="ember-guides" aria-label="Guides built with Ember">
-      <div className="guides-head">
-        <p className="eyebrow">Trending Google searches and holiday gifts · {emberTotal} guides</p>
-        <h2>Every guide here was built by Ember.</h2>
-        <p>One small Ember call per guide: it read the search and verified each product fact from a live Amazon product page. Each card opens the saved guide with no new model call.</p>
-      </div>
-      <div className="gift-grid">{emberGuides.map(card => <button type="button" key={card.id} className="gift-card" data-testid="ember-guide" onClick={() => open(card)}>
-        <span className="gift-label">{card.label}</span>
-        <span className="guide-meta">{card.products} products · {card.filters} filters</span>
-        <span className="ember-badge">Built with Ember{card.cost ? ` · $${card.cost}` : ''}</span>
-      </button>)}</div>
-    </section>}
-
     {map && <section className="map" data-testid="map" aria-label="Guide mind map">
       <div className="map-head">
         <p className="eyebrow">Title · the product you searched · {found.length} found{leftOut > 0 ? ` · ${leftOut} left out over ${money(budget ?? 0)}` : ''}</p>
@@ -421,6 +386,50 @@ export function App() {
         </table></div>
         <p className="table-note">Score = weights × normalized values, in this browser. Change an arrow and the table moves.</p>
       </section>
+    </section>}
+
+    {!unsupported && !loading && <section className="guides" aria-label="Saved guides by category">
+      <div className="guides-head">
+        <p className="eyebrow">Four saved guides · {index?.total ?? 200} products</p>
+        <h2>Four guides. Every product inside them.</h2>
+        <p>Each card opens one saved guide: fifty products, five filters, and a value on every filter linking its manufacturer page. No model call to open a saved guide.</p>
+      </div>
+      <div className="guide-grid">{(index?.categories ?? []).map(card => <article className="guide-card" data-testid="category-card" key={card.id}>
+        <Glyph id={card.id} />
+        <p className="guide-label">{card.label}</p>
+        <p className="guide-blurb">{card.blurb}</p>
+        <p className="guide-meta">{card.products} products · {card.filters} filters · every value cited</p>
+        <button type="button" onClick={() => open(card)}>Open the guide</button>
+      </article>)}</div>
+    </section>}
+
+    {!unsupported && !loading && (index?.gift?.length ?? 0) > 0 && <section className="gift-guides" id="gift-guides" aria-label="Gift guides">
+      <div className="guides-head">
+        <p className="eyebrow">{index?.gift_total ?? 200} gift guides · every product page cited</p>
+        <h2>Google's Holiday 100 2026, turned into guides.</h2>
+        <p>Each guide lists real products with the price, rating and review count its product page showed. A guide opens without a model call; searching for anything else builds a new one.</p>
+      </div>
+      <label className="gift-search" htmlFor="guide-filter">Find a gift guide</label>
+      <input id="guide-filter" className="gift-filter" value={guideFilter} maxLength={60} onChange={event => setGuideFilter(event.target.value)} placeholder="Try dad, coffee, cozy, under 25…" />
+      <div className="gift-grid">{giftList.map(card => <button type="button" key={card.id} className="gift-card" data-testid="gift-guide" onClick={() => open(card)}>
+        <span className="gift-label">{card.label}</span>
+        <span className="guide-meta">{card.products} products · {card.filters} filters</span>
+        {card.trend && <span className="gift-badge">Holiday 100</span>}
+      </button>)}</div>
+      {giftList.length === 0 && <p className="micro">No saved guide matches “{guideFilter}”. Search above to build one.</p>}
+    </section>}
+
+    {!unsupported && !loading && emberGuides.length > 0 && <section className="ember-guides" aria-label="Guides built with Ember">
+      <div className="guides-head">
+        <p className="eyebrow">Trending Google searches and holiday gifts · {emberTotal} guides</p>
+        <h2>Every guide here was built by Ember.</h2>
+        <p>One small Ember call per guide: it read the search and verified each product fact from a live Amazon product page. Each card opens the saved guide with no new model call.</p>
+      </div>
+      <div className="gift-grid">{emberGuides.map(card => <button type="button" key={card.id} className="gift-card" data-testid="ember-guide" onClick={() => open(card)}>
+        <span className="gift-label">{card.label}</span>
+        <span className="guide-meta">{card.products} products · {card.filters} filters</span>
+        <span className="ember-badge">Built with Ember{card.cost ? ` · ${card.cost}` : ''}</span>
+      </button>)}</div>
     </section>}
 
     <section className="ember" aria-label="How cheap Ember was">
