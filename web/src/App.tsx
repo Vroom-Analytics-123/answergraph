@@ -336,7 +336,10 @@ export function App() {
         <p className="map-tag">{map.category === 'gift'
           ? (map.parsed.by === 'guide' ? 'Saved gift guide · no model call' : map.parsed.by === 'ember' ? 'Built with Ember · no model call to reopen' : map.parsed.by === 'fallback' ? 'Fallback guide · saved products, no model call' : 'New guide · built from product pages')
           : map.parsed.by === 'ember' ? 'Ember read your words' : map.parsed.by === 'guide' ? 'Saved guide, no model call' : 'Rules read your words'}{map.parsed.priorities.length > 0 ? ` · ${map.parsed.priorities.filter(key => key !== 'price').map(key => map.filters.find(filter => filter.key === key)?.label).filter(Boolean).join(' · ')}` : ''}</p>
-        <button type="button" className="jump" onClick={() => document.getElementById('gift-guides')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>{index?.gift_total ?? 200} gift guides ↓</button>
+        <button type="button" className="jump" onClick={() => {
+          const guides = document.getElementById('gift-guides');
+          if (guides) window.scrollTo({ top: guides.getBoundingClientRect().top + window.scrollY - 18 });
+        }}>{index?.gift_total ?? 200} gift guides ↓</button>
         <button type="button" className="quiet" onClick={reset}>New search</button>
       </div>
 
