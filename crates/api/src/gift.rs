@@ -454,6 +454,10 @@ pub(super) fn product_json(product: &SeedProduct, keys: &[&str]) -> Value {
         "price_cents": product.price_cents,
         "price_source": product.url,
         "source": product.url,
+        // Amazon's own small image for the ASIN, when it still serves one. A missing
+        // image answers with a placeholder the browser drops, so blind spot rows stay
+        // text-only rather than broken.
+        "image": image_of(&product.url),
         "values": values,
     })
 }
@@ -614,6 +618,13 @@ fn label_of(query: &str) -> String {
     label
 }
 
+/// The small product image Amazon still serves for this ASIN, when it has one.
+fn image_of(url: &str) -> Option<String> {
+    let id = id_from_url(url)?;
+    (id.len() == 10 && id.bytes().all(|byte| byte.is_ascii_alphanumeric()))
+        .then(|| format!("https://m.media-amazon.com/images/P/{id}.01._AA320_.jpg"))
+}
+
 fn id_from_url(url: &str) -> Option<String> {
     let path = url.split(['?', '#']).next().unwrap_or(url);
     let rest = path
@@ -626,7 +637,17 @@ fn id_from_url(url: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{all, closest, fallback, keys, match_query, tokens};
+    use super::{all, closest, fallback, image_of, keys, match_query, tokens};
+
+    #[test]
+    fn a_product_carries_the_small_image_amazon_serves_for_its_asin() {
+        assert_eq!(
+            image_of("https://www.amazon.com/dp/B076C17KY9").as_deref(),
+            Some("https://m.media-amazon.com/images/P/B076C17KY9.01._AA320_.jpg")
+        );
+        // A manufacturer page has no ASIN, so it gets no guessed image.
+        assert!(image_of("https://www.breville.com/en-us/product/bes450").is_none());
+    }
 
     #[test]
     fn the_saved_seed_holds_two_hundred_gift_guides() {
