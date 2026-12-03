@@ -2,8 +2,8 @@
 
 This is the hosted shape: one Fly Machine with a persistent volume, live Ember planning and
 extraction, live Exa search, and public explore/search/generation. The operator trace and its
-export stay private behind `OPERATOR_TOKEN`. The published Ember allowance is **$25 total** for
-this hosted app; every other caller keeps the **$10** default.
+export stay private behind `OPERATOR_TOKEN`. The published Ember allowance is **$10 total** for
+this hosted app, the same as every other caller.
 
 ## What runs
 
@@ -32,13 +32,13 @@ This is not a hosting hard cap: usage can move the account to paid billing. The 
 - one Machine running continuously (the dominant cost);
 - one volume, billed per GB-month (1 GB is plenty for this app);
 - egress (small for text pages and JSON);
-- Ember inference, hard-capped at **$25 total** by the ledger;
+- Ember inference, hard-capped at **$10 total** by the ledger;
 - optional Exa usage if you supply `EXA_API_KEY`; the keyless endpoint is rate-limited and free
   to try, but it is not a production SLA.
 
 The app itself refuses a live call once committed spend plus the next worst-case reservation would
 exceed the published cap. That cap includes tests and retries, so it is a ceiling, not a promise
-that $25 will be spent.
+that $10 will be spent.
 
 ## 0. Prerequisites
 
@@ -139,10 +139,10 @@ not opt in. The hosted app opts in explicitly:
 | `ANSWERGRAPH_HOSTED_GUIDE_USD` | Guide envelope inside the total. Defaults to the total, so the advertised total is reachable. Must not exceed the total. |
 | `EMBER_TOTAL_CEILING` | The per-request absolute ceiling. It is tightened against the published caps and can never widen them. |
 
-`fly.toml` sets both the hosted budget and `EMBER_TOTAL_CEILING` to `25.00`. The trace summary
+`fly.toml` sets both the hosted budget and `EMBER_TOTAL_CEILING` to `10.00`. The trace summary
 (`/api/trace`) and `/api/research/status` report the caps actually in force. A guide-bucket
 reservation is bounded by the guide envelope; setting it to the total is what makes the advertised
-`$25` accurate instead of an unreachable headline.
+`$10` accurate instead of an unreachable headline.
 
 To lower the cap later, change both values and redeploy, or set `EMBER_TOTAL_CEILING` as a secret
 to a lower value. Lowering is always safe; the ledger keeps prior spend.
@@ -162,13 +162,13 @@ credential. The browser never receives that credential.
   "public_writes": true,
   "writes_available": true,
   "mode": "live",
-  "caps": { "total": "25.000000", "guide": "25.000000" }
+  "caps": { "total": "10.000000", "guide": "10.000000" }
 }
 ```
 
 Set `ANSWERGRAPH_PUBLIC_WRITES=0` to close public writes while keeping the live operator path.
 
-There is no per-IP request limiter. Public spend is bounded by the `$25` ledger cap and by the
+There is no per-IP request limiter. Public spend is bounded by the `$10` ledger cap and by the
 existing search and model request limits, not by a per-visitor quota. If abuse becomes a concern,
 close public writes or lower the cap.
 
@@ -214,7 +214,7 @@ curl -sS -X POST https://answergraph.vroomanalytics.com/mcp \
   -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"curl","version":"1"}}}'
 ```
 
-Expect `mode:"live"`, `public_writes:true`, `caps.total:"25.000000"`, seeded guides from
+Expect `mode:"live"`, `public_writes:true`, `caps.total:"10.000000"`, seeded guides from
 `find_guides`, and a `401` on `/api/trace`. Check `/g/<guide_id>` renders and `/trace` shows the
 signed-out shell. A public plan against `/api/explore/plan` should return a real plan and one
 trace row visible only through the operator console.
@@ -267,8 +267,8 @@ fly tokens revoke <token id>
 - **Seed missing after a redeploy** — `/app/data/guides.db` already exists, so the seed is not
   recopied. That is intentional; deleting it reseeds on the next boot but does not touch the
   ledger.
-- **`budget_exhausted` before $25** — check the guide envelope and prior spend in `/api/trace`.
-  The `$25` total includes outstanding reservations and any reconciled prior spend.
+- **`budget_exhausted` before $10** — check the guide envelope and prior spend in `/api/trace`.
+  The `$10` total includes outstanding reservations and any reconciled prior spend.
 - **`ember_key_required` / `absolute_ceiling_required`** — a secret or the hosted budget env is
   missing; live mode refuses rather than guessing.
 - **Certificate stuck while proxied** — missing `_fly-ownership` TXT or SSL mode not
@@ -279,6 +279,6 @@ fly tokens revoke <token id>
 
 - One writer, one Machine. There is no multi-instance ledger or shared budget.
 - The volume is not a backup. Snapshot it before changing the app if the trace matters.
-- Public writes have no per-visitor quota; the `$25` ledger cap is the spend guard.
+- Public writes have no per-visitor quota; the `$10` ledger cap is the spend guard.
 - Keyless Exa search is rate-limited and needs a direct IPv4 path; use `EXA_API_KEY` for
   production limits.

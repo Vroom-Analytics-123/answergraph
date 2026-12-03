@@ -48,7 +48,7 @@ Recorded live work is small but not zero:
 - uncertain retained reservations: **$0.029236**;
 - committed: **$0.034495** against a self-imposed **$0.05** approval.
 
-Reconcile the provider account and dashboard for the full date range before enabling live mode. Preserve uncertain reservations until resolved, and do not treat a rounded `$0.00` dashboard as zero spend. The default hard cap is `$10` in total for the hackathon, including tests; the hosted Fly app is explicitly configured for a `$25` total with `ANSWERGRAPH_HOSTED_BUDGET_USD=25.00`, which replaces the `$10` limit only for that process.
+Reconcile the provider account and dashboard for the full date range before enabling live mode. Preserve uncertain reservations until resolved, and do not treat a rounded `$0.00` dashboard as zero spend. The default hard cap is `$10` in total for the hackathon, including tests; the hosted Fly app sets the same `$10` explicitly with `ANSWERGRAPH_HOSTED_BUDGET_USD=10.00`.
 
 ## Approval and environment gates
 
