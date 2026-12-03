@@ -161,6 +161,7 @@ pub(super) async fn build(
             rating: Some(rating),
             reviews: Some(reviews),
             sales: scraped.sales,
+            image: None,
             url: scraped.url,
         });
     }
