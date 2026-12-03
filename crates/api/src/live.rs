@@ -294,7 +294,7 @@ fn exa_body(query: &str) -> Value {
         "params": {
             "name": "web_search_exa",
             "arguments": {
-                "query": query.trim(),
+                "query": format!("Amazon product page for {query} with price rating and reviews"),
                 "objective": OBJECTIVE,
                 "numResults": 10,
             }
@@ -742,20 +742,24 @@ mod tests {
     }
 
     #[test]
-    fn the_live_search_sends_the_shoppers_own_words_to_exa() {
+    fn the_live_search_keeps_the_shoppers_words_and_asks_for_a_product_page() {
         let body = exa_body("cheap coffee grinder");
-        assert_eq!(
-            body.pointer("/params/arguments/query")
-                .and_then(Value::as_str),
-            Some("cheap coffee grinder")
+        let sent = body
+            .pointer("/params/arguments/query")
+            .and_then(Value::as_str)
+            .expect("the request carries a query");
+        // Asking Exa the words alone returns blogs and retailer pages, so the live search
+        // finds no product at all; the shopper's words must stay inside the request.
+        assert!(
+            sent.contains("Amazon product page"),
+            "asks for a product page"
         );
+        assert_eq!(sent.matches("cheap coffee grinder").count(), 1);
         assert_eq!(
             body.pointer("/params/arguments/objective")
                 .and_then(Value::as_str),
             Some(OBJECTIVE)
         );
-        // The words are the shopper's, not a product-page template around them.
-        assert!(!body.to_string().contains("Amazon product page for"));
     }
 
     fn seed(name: &str, brand: &str) -> super::SeedProduct {
