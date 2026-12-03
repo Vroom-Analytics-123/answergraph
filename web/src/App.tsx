@@ -95,6 +95,7 @@ export function App() {
   const productList = useRef<HTMLDivElement>(null);
   const productPositions = useRef(new Map<string, number>());
   const lastQuery = useRef<string | undefined>(undefined);
+  const booted = useRef(false);
 
   async function run(body: { query?: string; category?: string }) {
     setLoading(true);
@@ -120,7 +121,12 @@ export function App() {
       setMap(next);
       setWeights(Object.fromEntries(next.filters.map(filter => [filter.key, filter.weight])));
       setSelected(null);
-      window.history.replaceState(null, '', body.category ? `/?category=${encodeURIComponent(body.category)}` : '/');
+      // Each view is its own history entry, holding the guide it showed, so the browser's
+      // back button returns to it without asking the server again.
+      const url = body.category ? `/?category=${encodeURIComponent(body.category)}` : '/';
+      if (booted.current) window.history.pushState({ map: next }, '', url);
+      else window.history.replaceState({ map: next }, '', url);
+      booted.current = true;
     } catch {
       setFailure('The search could not reach the server.');
     } finally {
@@ -140,7 +146,22 @@ export function App() {
       .catch(() => {});
     const category = new URLSearchParams(window.location.search).get('category');
     if (category) void run({ category });
+    else booted.current = true;
     return () => { live = false; };
+  }, []);
+
+  useEffect(() => {
+    const restore = (event: PopStateEvent) => {
+      const state = event.state as { map?: MapData } | null;
+      setUnsupported(null);
+      setFailure('');
+      setMap(state?.map ?? null);
+      setWeights(state?.map ? Object.fromEntries(state.map.filters.map(filter => [filter.key, filter.weight])) : {});
+      setSelected(null);
+      window.scrollTo(0, 0);
+    };
+    window.addEventListener('popstate', restore);
+    return () => window.removeEventListener('popstate', restore);
   }, []);
 
   const giftList = useMemo(() => {
@@ -208,9 +229,10 @@ export function App() {
     }));
   }
 
-  function open(card: GuideCard) {
+  async function open(card: GuideCard) {
     setQuery('');
-    void run({ category: card.id });
+    await run({ category: card.id });
+    window.scrollTo(0, 0);
   }
 
   function reset() {
@@ -218,7 +240,8 @@ export function App() {
     setUnsupported(null);
     setFailure('');
     setQuery('');
-    window.history.replaceState(null, '', '/');
+    if (booted.current) window.history.pushState(null, '', '/');
+    window.scrollTo(0, 0);
   }
 
   return <main className="app">
@@ -263,7 +286,7 @@ export function App() {
       </button>)}</div>
     </section>}
 
-    {!map && !unsupported && !loading && <section className="guides" aria-label="Saved guides by category">
+    {!unsupported && !loading && <section className="guides" aria-label="Saved guides by category">
       <div className="guides-head">
         <p className="eyebrow">Four saved guides · {index?.total ?? 200} products</p>
         <h2>Four guides. Every product inside them.</h2>
@@ -278,7 +301,7 @@ export function App() {
       </article>)}</div>
     </section>}
 
-    {!map && !unsupported && !loading && (index?.gift?.length ?? 0) > 0 && <section className="gift-guides" aria-label="Gift guides">
+    {!unsupported && !loading && (index?.gift?.length ?? 0) > 0 && <section className="gift-guides" id="gift-guides" aria-label="Gift guides">
       <div className="guides-head">
         <p className="eyebrow">{index?.gift_total ?? 200} gift guides · every product page cited</p>
         <h2>Google's Holiday 100 2026, turned into guides.</h2>
@@ -294,7 +317,7 @@ export function App() {
       {giftList.length === 0 && <p className="micro">No saved guide matches “{guideFilter}”. Search above to build one.</p>}
     </section>}
 
-    {!map && !unsupported && !loading && emberGuides.length > 0 && <section className="ember-guides" aria-label="Guides built with Ember">
+    {!unsupported && !loading && emberGuides.length > 0 && <section className="ember-guides" aria-label="Guides built with Ember">
       <div className="guides-head">
         <p className="eyebrow">Trending Google searches and holiday gifts · {emberTotal} guides</p>
         <h2>Every guide here was built by Ember.</h2>
@@ -313,6 +336,7 @@ export function App() {
         <p className="map-tag">{map.category === 'gift'
           ? (map.parsed.by === 'guide' ? 'Saved gift guide · no model call' : map.parsed.by === 'ember' ? 'Built with Ember · no model call to reopen' : map.parsed.by === 'fallback' ? 'Fallback guide · saved products, no model call' : 'New guide · built from product pages')
           : map.parsed.by === 'ember' ? 'Ember read your words' : map.parsed.by === 'guide' ? 'Saved guide, no model call' : 'Rules read your words'}{map.parsed.priorities.length > 0 ? ` · ${map.parsed.priorities.filter(key => key !== 'price').map(key => map.filters.find(filter => filter.key === key)?.label).filter(Boolean).join(' · ')}` : ''}</p>
+        <a className="jump" href="#gift-guides">{index?.gift_total ?? 200} gift guides ↓</a>
         <button type="button" className="quiet" onClick={reset}>New search</button>
       </div>
 
