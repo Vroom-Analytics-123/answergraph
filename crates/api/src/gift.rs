@@ -39,6 +39,9 @@ pub struct SeedProduct {
     pub reviews: Option<u64>,
     #[serde(default)]
     pub sales: Option<u64>,
+    /// The product image the source page lists, when a live search read one.
+    #[serde(default)]
+    pub image: Option<String>,
     pub url: String,
 }
 
@@ -454,10 +457,10 @@ pub(super) fn product_json(product: &SeedProduct, keys: &[&str]) -> Value {
         "price_cents": product.price_cents,
         "price_source": product.url,
         "source": product.url,
-        // Amazon's own small image for the ASIN, when it still serves one. A missing
-        // image answers with a placeholder the browser drops, so blind spot rows stay
-        // text-only rather than broken.
-        "image": image_of(&product.url),
+        // The image the live search read, or Amazon's own small image for the ASIN. A
+        // missing image answers with a placeholder the browser drops, so rows without one
+        // stay text-only rather than broken.
+        "image": product.image.clone().or_else(|| image_of(&product.url)),
         "values": values,
     })
 }

@@ -4,11 +4,12 @@
 
 use crate::gift::SeedProduct;
 use serde_json::{Value, json};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 const AMAZON: &str = "https://www.amazon.com/s";
 const EXA: &str = "https://mcp.exa.ai/mcp";
+const EXA_SEARCH: &str = "https://api.exa.ai/search";
 const BROWSER: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 \
                        (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 const USER_AGENT: &str = "AnswerGraphBot/0.1 (+https://github.com/vroom-analytics-123/answergraph)";
@@ -225,6 +226,7 @@ fn amazon_card(chunk: &str) -> Option<SeedProduct> {
         rating: Some(rating),
         reviews: Some(reviews),
         sales: sales_of(&text),
+        image: None,
         url: format!("https://www.amazon.com/dp/{asin}"),
     })
 }
@@ -304,6 +306,93 @@ fn exa_body(query: &str) -> Value {
 
 /// Exa's MCP search, the second live source.
 async fn exa(query: &str) -> Result<Vec<SeedProduct>, String> {
+    // The text hit and its image are found side by side: Exa's MCP search returns the
+    // product pages, and a plain search over Amazon answers each page's own image URL.
+    let (text, images) = tokio::join!(exa_text(query), exa_images(query));
+    let mut products = parse_hits(&text?);
+    let images = images.unwrap_or_default();
+    for product in &mut products {
+        if let Some(id) = id_from_url(&product.url)
+            && let Some(image) = images.get(&id)
+        {
+            product.image = Some(image.clone());
+        }
+    }
+    Ok(products)
+}
+
+/// The images Exa lists for the Amazon product pages answering these words: the ASIN
+/// of each page, with the image found on it. An error leaves the ASIN image in place.
+async fn exa_images(query: &str) -> Result<HashMap<String, String>, String> {
+    let Ok(key) = std::env::var("EXA_API_KEY") else {
+        return Err("no_key".to_owned());
+    };
+    let key = key.trim();
+    if key.is_empty() {
+        return Err("no_key".to_owned());
+    }
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(20))
+        .user_agent(USER_AGENT)
+        .build()
+        .map_err(|error| error.to_string())?;
+    let response = client
+        .post(endpoint("EXA_SEARCH_ENDPOINT", EXA_SEARCH))
+        .header("x-api-key", key)
+        .json(&image_body(query))
+        .send()
+        .await
+        .map_err(|error| error.to_string())?;
+    if !response.status().is_success() {
+        return Err(format!("http_{}", response.status().as_u16()));
+    }
+    let text = response.text().await.map_err(|error| error.to_string())?;
+    Ok(images_from(&text))
+}
+
+fn image_body(query: &str) -> Value {
+    json!({
+        "query": format!("Amazon product page for {query}"),
+        "numResults": 10,
+        "includeDomains": ["amazon.com"],
+    })
+}
+
+/// The image each Amazon product page lists, keyed by the page's ASIN.
+fn images_from(text: &str) -> HashMap<String, String> {
+    let Ok(page) = serde_json::from_str::<Value>(text) else {
+        return HashMap::new();
+    };
+    let mut images = HashMap::new();
+    for result in page
+        .get("results")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        let Some(url) = result.get("url").and_then(Value::as_str) else {
+            continue;
+        };
+        let Some(image) = result.get("image").and_then(Value::as_str) else {
+            continue;
+        };
+        // Only an Amazon product page names a product of its own, by ASIN.
+        let Some(id) = id_from_url(url) else {
+            continue;
+        };
+        let asin = url.starts_with("https://www.amazon.com/")
+            && id.len() == 10
+            && id
+                .bytes()
+                .all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit());
+        if asin && image.starts_with("https://") {
+            images.insert(id, image.to_owned());
+        }
+    }
+    images
+}
+
+async fn exa_text(query: &str) -> Result<String, String> {
     let body = exa_body(query);
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(20))
@@ -346,7 +435,7 @@ async fn exa(query: &str) -> Result<Vec<SeedProduct>, String> {
                 .join("\n")
         })
         .unwrap_or_default();
-    Ok(parse_hits(&content))
+    Ok(content)
 }
 
 /// MCP replies either as JSON or as server-sent events; take the JSON-RPC message either way.
@@ -419,6 +508,7 @@ fn product_from(block: &str) -> Option<SeedProduct> {
         rating: Some(rating),
         reviews: Some(reviews),
         sales: sales_of(block),
+        image: None,
         url: if url.contains("/gp/product/") {
             format!("https://www.amazon.com/dp/{id}")
         } else {
@@ -646,10 +736,24 @@ fn number_before(text: &str, window: usize) -> Option<u64> {
 #[cfg(test)]
 mod tests {
     use super::{
-        AMAZON, EXA, OBJECTIVE, encode, endpoint, exa_body, first_price, parse_amazon, parse_hits,
-        rating_of, relevant, reviews_of, sales_of,
+        AMAZON, EXA, OBJECTIVE, encode, endpoint, exa_body, first_price, image_body, images_from,
+        parse_amazon, parse_hits, rating_of, relevant, reviews_of, sales_of,
     };
     use serde_json::Value;
+
+    #[test]
+    fn the_live_search_reads_the_image_that_exa_lists() {
+        let page = r#"{"results":[{"url":"https://www.amazon.com/Simple-Joys-Carters-Toddler/dp/B076C17KY9","image":"https://m.media-amazon.com/images/I/71abc.jpg"},{"url":"https://www.example.com/toddler-socks-roundup","image":"https://www.example.com/socks.jpg"},{"url":"https://www.amazon.com/dp/B0CF2118GN","image":"http://not-allowed.example.com/x.jpg"}]}"#;
+        let images = images_from(page);
+        assert_eq!(images.len(), 1, "only an Amazon product page has an image");
+        assert_eq!(
+            images.get("B076C17KY9").map(String::as_str),
+            Some("https://m.media-amazon.com/images/I/71abc.jpg")
+        );
+        let body = image_body("toddler socks");
+        assert_eq!(body["numResults"], 10);
+        assert_eq!(body["includeDomains"], serde_json::json!(["amazon.com"]));
+    }
 
     const PAGE: &str = "Title: Amazon.com: Ninja Air Fryer, 4 Qt, 4-in-1, Black\nURL: https://www.amazon.com/Ninja-Air-Fryer/dp/B09B3N3N3N\nPublished: N/A\nAuthor: Visit the Ninja Store\nHighlights:\n$119.99$ 119. 99 \n\n 4.7 4.7 out of 5 stars (59,563) \n\n 1K+ bought in past week \n\nTitle: The Best Air Fryers of 2026 | America's Test Kitchen\nURL: https://www.americastestkitchen.com/air-fryers\nHighlights:\n$119.95 \n\nTitle: Amazon Prime includes:\nURL: https://www.amazon.com/dp/B0BADBADBAD\nHighlights:\n$9.99 4.4 out of 5 stars (10 ratings)";
 
@@ -770,6 +874,7 @@ mod tests {
             rating: Some(4.5),
             reviews: Some(100),
             sales: None,
+            image: None,
             url: "https://www.amazon.com/dp/B0CF2118GN".to_owned(),
         }
     }
