@@ -47,38 +47,56 @@ fn endpoint(name: &str, fixed: &str) -> String {
 /// allowance. The error is a short reason, never page text.
 pub async fn products(query: &str) -> Result<Vec<SeedProduct>, String> {
     let key = std::env::var("EXA_API_KEY").is_ok_and(|key| !key.trim().is_empty());
-    if key {
-        let exa = exa(query).await;
-        if matches!(&exa, Ok(products) if products.len() >= 3) {
-            return exa;
+    let sources = if key { [true, false] } else { [false, true] };
+    let mut reasons = Vec::new();
+    for use_exa in sources {
+        let answer = if use_exa {
+            exa(query).await
+        } else {
+            amazon(query).await
+        };
+        match answer {
+            Ok(products) => {
+                let products = relevant(query, products);
+                if products.len() >= 3 {
+                    return Ok(products);
+                }
+                reasons.push("no_relevant_pages".to_owned());
+            }
+            Err(reason) => reasons.push(reason),
         }
-        let amazon = amazon(query).await;
-        if matches!(&amazon, Ok(products) if products.len() >= 3) {
-            return amazon;
-        }
-        return failure(amazon, exa);
     }
-    let amazon = amazon(query).await;
-    if matches!(&amazon, Ok(products) if products.len() >= 3) {
-        return amazon;
-    }
-    let exa = exa(query).await;
-    if matches!(&exa, Ok(products) if products.len() >= 3) {
-        return exa;
-    }
-    failure(amazon, exa)
+    Err(reasons
+        .into_iter()
+        .next()
+        .unwrap_or_else(|| "no priced product pages were returned".to_owned()))
 }
 
-/// What to tell the shopper when neither live source answered: the first source's reason.
-fn failure(
-    first: Result<Vec<SeedProduct>, String>,
-    second: Result<Vec<SeedProduct>, String>,
-) -> Result<Vec<SeedProduct>, String> {
-    match (first, second) {
-        (Err(reason), _) => Err(reason),
-        (_, Err(reason)) => Err(reason),
-        _ => Err("no priced product pages were returned".to_owned()),
+/// Words too general to prove that a product answers a search.
+const STOP: [&str; 26] = [
+    "and", "the", "for", "with", "from", "that", "this", "your", "under", "over", "into", "its",
+    "his", "her", "our", "their", "of", "to", "in", "on", "at", "by", "or", "as", "is", "are",
+];
+
+/// Keep a live hit only when its title or brand carries one of the shopper's own words: a
+/// page that names none of them is a near miss, not an answer to this search.
+pub fn relevant(query: &str, products: Vec<SeedProduct>) -> Vec<SeedProduct> {
+    let words: Vec<String> = query
+        .split(|character: char| !character.is_alphanumeric())
+        .filter(|word| word.chars().count() >= 3)
+        .map(str::to_lowercase)
+        .filter(|word| !STOP.contains(&word.as_str()))
+        .collect();
+    if words.is_empty() {
+        return products;
     }
+    products
+        .into_iter()
+        .filter(|product| {
+            let haystack = format!("{} {}", product.name, product.brand).to_lowercase();
+            words.iter().any(|word| haystack.contains(word.as_str()))
+        })
+        .collect()
 }
 
 /// Amazon's search page for the shopper's own words, read as plain HTML.
@@ -365,14 +383,18 @@ fn product_from(block: &str) -> Option<SeedProduct> {
         .find_map(|line| line.strip_prefix("URL: "))
         .and_then(product_url)?;
     let price_cents = first_price(block)?;
+    // The guide says it keeps only a page with a price, a rating and a review count, so a
+    // hit missing either is not a product here.
+    let rating = rating_of(block).filter(|rating| *rating > 0.0)?;
+    let reviews = reviews_of(block).filter(|reviews| *reviews > 0)?;
     let id = id_from_url(&url)?;
     let brand = brand_of(&name);
     Some(SeedProduct {
         name,
         brand,
         price_cents,
-        rating: rating_of(block),
-        reviews: reviews_of(block),
+        rating: Some(rating),
+        reviews: Some(reviews),
         sales: sales_of(block),
         url: if url.contains("/gp/product/") {
             format!("https://www.amazon.com/dp/{id}")
@@ -601,7 +623,7 @@ fn number_before(text: &str, window: usize) -> Option<u64> {
 #[cfg(test)]
 mod tests {
     use super::{
-        AMAZON, EXA, encode, endpoint, first_price, parse_amazon, parse_hits, rating_of,
+        AMAZON, EXA, encode, endpoint, first_price, parse_amazon, parse_hits, rating_of, relevant,
         reviews_of, sales_of,
     };
 
@@ -693,6 +715,42 @@ mod tests {
         assert_eq!(hit.reviews, Some(2_431));
         assert_eq!(hit.sales, Some(3_000));
         assert_eq!(hit.url, "https://www.amazon.com/dp/B0C1TODLR1");
+    }
+
+    fn seed(name: &str, brand: &str) -> super::SeedProduct {
+        super::SeedProduct {
+            name: name.to_owned(),
+            brand: brand.to_owned(),
+            price_cents: 999,
+            rating: Some(4.5),
+            reviews: Some(100),
+            sales: None,
+            url: "https://www.amazon.com/dp/B0CF2118GN".to_owned(),
+        }
+    }
+
+    #[test]
+    fn a_live_hit_must_name_one_of_the_shoppers_words() {
+        let products = vec![
+            seed("Debra Weitzner Toddler Socks With Grips, 12 Pairs", "Debra"),
+            seed("Snarfblats and Dinglehoppers Throw Pillow", "Gizmos"),
+            seed("Pokemon Snorlax Plush Toy", "Squishmallows"),
+        ];
+        let kept = relevant("toddler socks", products.clone());
+        assert_eq!(kept.len(), 1);
+        assert_eq!(kept[0].brand, "Debra");
+        // A nonsense search names nothing, so nothing survives it.
+        assert!(relevant("zorblax quinterly", products.clone()).is_empty());
+        // A word that does appear still matches, whatever its case.
+        assert_eq!(relevant("PLUSH toy", products).len(), 1);
+    }
+
+    #[test]
+    fn a_live_hit_without_a_rating_or_review_count_is_not_a_product() {
+        let no_rating = "Title: Some Toddler Socks, 6 Pairs\nURL: https://www.amazon.com/dp/B0CF2118GN\nHighlights:\nPrice: 9.99 USD.";
+        assert!(parse_hits(no_rating).is_empty());
+        let no_reviews = "Title: Some Toddler Socks, 6 Pairs\nURL: https://www.amazon.com/dp/B0CF2118GN\nHighlights:\nPrice: 9.99 USD.\nRated 4.7 from 0 reviews.";
+        assert!(parse_hits(no_reviews).is_empty());
     }
 
     #[test]
