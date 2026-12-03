@@ -384,6 +384,9 @@ fn fallback(query: &str, reason: &str, read_ms: u128, search_ms: u128, mode: &st
 
 /// The live search's short failure code, said in words a shopper can act on.
 fn why(reason: &str) -> String {
+    if reason == "no_relevant_pages" {
+        return "the live search found no product matching those words".to_owned();
+    }
     if reason == "rate_limited" {
         return "the live search is rate limited".to_owned();
     }
