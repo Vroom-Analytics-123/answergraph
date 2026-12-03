@@ -431,6 +431,10 @@ fn brand_of(name: &str) -> String {
 }
 
 fn first_price(text: &str) -> Option<u64> {
+    // Exa's search text states the price as "Price: 13.47 USD", with no dollar sign.
+    if let Some(cents) = cents_after(text, "Price:") {
+        return Some(cents);
+    }
     let bytes = text.as_bytes();
     let mut index = 0;
     while index < bytes.len() {
@@ -465,6 +469,18 @@ fn first_price(text: &str) -> Option<u64> {
 }
 
 fn rating_of(text: &str) -> Option<f64> {
+    // Exa's search text states it as "Rated 4.8 from 71,913 reviews."
+    if let Some(index) = text.find("Rated ") {
+        let digits: String = text[index + "Rated ".len()..]
+            .chars()
+            .take_while(|character| character.is_ascii_digit() || *character == '.')
+            .collect();
+        if let Ok(value) = digits.parse::<f64>()
+            && (0.0..=5.0).contains(&value)
+        {
+            return Some((value * 10.0).round() / 10.0);
+        }
+    }
     let marker = text.find(" out of 5 stars")?;
     let before = &text[..marker];
     let token = before
@@ -477,7 +493,46 @@ fn rating_of(text: &str) -> Option<f64> {
         .then_some((value * 10.0).round() / 10.0)
 }
 
+/// The cents of the first decimal amount after a marker, such as `13.47` after `Price:`.
+fn cents_after(text: &str, marker: &str) -> Option<u64> {
+    let rest = &text[text.find(marker)? + marker.len()..];
+    let bytes = rest.as_bytes();
+    let start = bytes.iter().position(u8::is_ascii_digit)?;
+    let mut end = start;
+    while end < bytes.len() && (bytes[end].is_ascii_digit() || bytes[end] == b',') {
+        end += 1;
+    }
+    if end == start
+        || end + 3 > bytes.len()
+        || bytes[end] != b'.'
+        || !bytes[end + 1..end + 3].iter().all(u8::is_ascii_digit)
+    {
+        return None;
+    }
+    let whole: String = rest[start..end]
+        .chars()
+        .filter(char::is_ascii_digit)
+        .collect();
+    let cents: u64 = rest[end + 1..end + 3].parse().ok()?;
+    let dollars: u64 = whole.parse().ok()?;
+    let total = dollars.saturating_mul(100).saturating_add(cents);
+    (1..10_000_000).contains(&total).then_some(total)
+}
+
 fn reviews_of(text: &str) -> Option<u64> {
+    // Exa's search text states them as "Rated 4.8 from 71,913 reviews."
+    if let Some(index) = text.find("Rated ")
+        && let Some(from) = text[index..].find(" from ")
+    {
+        let after = &text[index + from + " from ".len()..];
+        let digits: String = after
+            .chars()
+            .take_while(|character| character.is_ascii_digit() || *character == ',')
+            .collect();
+        if !digits.is_empty() {
+            return digits.replace(',', "").parse().ok();
+        }
+    }
     if let Some(index) = text.find(" out of 5 stars") {
         let after = text[index + " out of 5 stars".len()..].trim_start();
         if let Some(rest) = after.strip_prefix('(') {
@@ -546,7 +601,8 @@ fn number_before(text: &str, window: usize) -> Option<u64> {
 #[cfg(test)]
 mod tests {
     use super::{
-        AMAZON, EXA, encode, endpoint, parse_amazon, parse_hits, rating_of, reviews_of, sales_of,
+        AMAZON, EXA, encode, endpoint, first_price, parse_amazon, parse_hits, rating_of,
+        reviews_of, sales_of,
     };
 
     const PAGE: &str = "Title: Amazon.com: Ninja Air Fryer, 4 Qt, 4-in-1, Black\nURL: https://www.amazon.com/Ninja-Air-Fryer/dp/B09B3N3N3N\nPublished: N/A\nAuthor: Visit the Ninja Store\nHighlights:\n$119.99$ 119. 99 \n\n 4.7 4.7 out of 5 stars (59,563) \n\n 1K+ bought in past week \n\nTitle: The Best Air Fryers of 2026 | America's Test Kitchen\nURL: https://www.americastestkitchen.com/air-fryers\nHighlights:\n$119.95 \n\nTitle: Amazon Prime includes:\nURL: https://www.amazon.com/dp/B0BADBADBAD\nHighlights:\n$9.99 4.4 out of 5 stars (10 ratings)";
@@ -572,6 +628,35 @@ mod tests {
         assert_eq!(reviews_of("5 stars (0 ratings)"), Some(0));
         assert_eq!(sales_of("400+ bought in past week"), Some(400));
         assert_eq!(sales_of("10K+ bought in past month"), Some(10_000));
+        // Exa states the same facts as "Price: 13.47 USD" and "Rated 4.8 from 71,913 reviews."
+        assert_eq!(
+            first_price("## Pricing & Reviews\nPrice: 13.47 USD."),
+            Some(1_347)
+        );
+        assert_eq!(first_price("Price: 1,299.99 USD."), Some(129_999));
+        assert_eq!(rating_of("Rated 4.8 from 71,913 reviews."), Some(4.8));
+        assert_eq!(reviews_of("Rated 4.8 from 71,913 reviews."), Some(71_913));
+        assert_eq!(rating_of("Rated 9.1 from 5 reviews."), None);
+        assert_eq!(first_price("Price: free."), None);
+    }
+
+    const EXA_PAGE: &str = "Title: Simple Joys by Carter's Unisex Toddlers and Babies' Crew Socks, 12 Pairs\nURL: https://www.amazon.com/dp/B076C17KY9\nPublished: N/A\nAuthor: N/A\nHighlights:\n# Simple Joys by Carter's baby-boys 12-pack Neutral Sock Low\nBrand: Simple Joys by Carter's\n\n## Pricing & Reviews\nPrice: 13.47 USD.\nRated 4.8 from 71913 reviews.\n\n## Details\nASIN: B076C17KY9\n\n---\n\nTitle: Exegawe Toddler Non Slip Socks, Cute Baby Socks with Grips Crew Socks 5 Pairs\nURL: https://www.amazon.com/Exegawe-Toddler-Socks-Grips-Pairs/dp/B0CF2118GN\nPublished: N/A\nHighlights:\n# Exegawe Toddler Non Slip Socks\n\n## Pricing & Reviews\nPrice: 12.99 USD.\nRated 4.7 from 1,234 reviews.\n\n---\n\nTitle: Best toddler socks roundup 2026\nURL: https://www.example.com/toddler-socks-roundup\nHighlights:\nPrice: 3.99 USD.\nRated 4.9 from 22 reviews.";
+
+    #[test]
+    fn an_exa_search_page_is_read_into_the_products_it_names() {
+        let hits = parse_hits(EXA_PAGE);
+        assert_eq!(hits.len(), 2);
+        assert_eq!(
+            hits[0].name,
+            "Simple Joys by Carter's Unisex Toddlers and Babies' Crew Socks, 12 Pairs"
+        );
+        assert_eq!(hits[0].price_cents, 1_347);
+        assert_eq!(hits[0].rating, Some(4.8));
+        assert_eq!(hits[0].reviews, Some(71_913));
+        assert_eq!(hits[0].url, "https://www.amazon.com/dp/B076C17KY9");
+        assert_eq!(hits[1].price_cents, 1_299);
+        assert_eq!(hits[1].reviews, Some(1_234));
+        assert_eq!(hits[1].url, "https://www.amazon.com/dp/B0CF2118GN");
     }
 
     const AMAZON_PAGE: &str = r#"<div data-component-type="s-search-result" data-asin="B0C1TODLR1">
