@@ -57,6 +57,41 @@ test('a guide with pictures shows small images beside the products and the winne
   expect(errors).toEqual([]);
 });
 
+test('a guide with no product pictures hides the empty image column', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
+  const pictures: string[] = [];
+  page.on('request', request => { if (SMALL.test(request.url())) pictures.push(request.url()); });
+  // A guide whose answer lists no picture URLs: the same guide as the first test, with
+  // the pictures taken away, so this is the column that test proves is worth showing.
+  await page.route('**/api/search', async route => {
+    const response = await route.fetch();
+    const map = await response.json();
+    for (const product of map.products ?? []) product.image = null;
+    await route.fulfill({ response, json: map });
+  });
+  await openDadGuide(page);
+
+  const products = page.getByTestId('product');
+  await expect(products.first()).toBeVisible();
+  const rows = await products.count();
+  expect(rows).toBeGreaterThan(0);
+
+  // The slots stay so every name still lines up, but the column is not shown.
+  await expect(page.locator('[data-testid="product"] .thumb-slot')).toHaveCount(rows);
+  await expect(page.locator('[data-testid="product"] .thumb-slot').first()).toBeHidden();
+  await expect(page.locator('section.winners .thumb-slot.small')).toHaveCount(Math.min(rows, 8));
+  await expect(page.locator('section.winners .thumb-slot.small').first()).toBeHidden();
+  await expect(page.locator('img.thumb')).toHaveCount(0);
+  await expect(page.locator('.product-list')).not.toHaveClass(/with-images/);
+  await expect(page.locator('section.winners')).not.toHaveClass(/with-images/);
+
+  // Nothing asked Amazon for a picture either.
+  expect(pictures).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
 test('a placeholder picture hides itself but the slot keeps the names aligned', async ({ page }) => {
   await page.route('**/api/search', withPictures);
   await page.route('https://m.media-amazon.com/images/**', route => route.fulfill({ status: 200, contentType: 'image/png', body: PLACEHOLDER }));
