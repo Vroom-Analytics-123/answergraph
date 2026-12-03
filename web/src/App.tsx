@@ -6,7 +6,7 @@ type FilterDef = {
 };
 type Product = {
   id: string; name: string; brand: string; price_cents: number;
-  price_source: string; source: string; values: Record<string, number>;
+  price_source: string; source: string; image?: string | null; values: Record<string, number>;
 };
 type Step = { label: string; detail: string; ms: number };
 type Ember = {
@@ -41,6 +41,16 @@ const PHASES = [
 ];
 
 const money = (cents: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(cents / 100);
+
+/// A product's small image. Amazon answers a missing image with a 1x1 placeholder, so a
+/// load that is not a real picture hides itself instead of showing a broken frame.
+function Thumb({ src }: { src?: string | null }) {
+  const [shown, setShown] = useState(true);
+  if (!src || !shown) return null;
+  return <img className="thumb" src={src} alt="" width={28} height={28} loading="lazy" decoding="async"
+    onError={() => setShown(false)}
+    onLoad={event => { if (event.currentTarget.naturalWidth <= 1) setShown(false); }} />;
+}
 const host = (url: string) => {
   try {
     return new URL(url).hostname.replace(/^www\./, '');
@@ -338,7 +348,7 @@ export function App() {
           <h2>Products found <small>· {found.length} in this guide</small></h2>
           <div className="product-list" ref={productList}>{ranked.map((row, position) => <button type="button" key={row.product.id} data-testid="product" data-product={row.product.id} data-rank={position + 1} aria-pressed={active?.product.id === row.product.id} className="product" onClick={() => setSelected(row.product.id)}>
             <span className="product-rank">{position + 1}</span>
-            <span className="product-name"><strong>{row.product.name}</strong><small>{row.product.brand}</small></span>
+            <span className="product-name"><Thumb src={row.product.image} /><span className="product-text"><strong>{row.product.name}</strong><small>{row.product.brand}</small></span></span>
             <span className="product-price">{money(row.product.price_cents)}</span>
             <span className="product-score">{row.score.toFixed(1)}</span>
           </button>)}</div>
@@ -371,7 +381,7 @@ export function App() {
             }).map(filter => filter.label);
             return <tr key={row.product.id} data-product={row.product.id}>
               <td>{position + 1}</td>
-              <td><strong>{row.product.name}</strong><small>{row.product.brand}</small></td>
+              <td><span className="winner-product"><Thumb src={row.product.image} /><span><strong>{row.product.name}</strong><small>{row.product.brand}</small></span></span></td>
               <td>{row.score.toFixed(1)}</td>
               <td>{money(row.product.price_cents)}</td>
               <td>{leads.length > 0 ? leads.join(' · ') : 'Balanced across filters'}</td>

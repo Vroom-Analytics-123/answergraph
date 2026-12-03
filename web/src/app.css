@@ -126,7 +126,11 @@ article.guide-card { padding: 22px; }
 .product[data-rank="1"] .product-rank { color: #0a6b5a; font-weight: 700; }
 .product[aria-pressed="true"] { border-color: #0e9f8a; background: #eef8f4; }
 .product-rank { font-size: 10px; color: #8b867b; font-variant-numeric: tabular-nums; text-align: right; }
-.product-name { min-width: 0; }
+.product-name { min-width: 0; display: flex; align-items: center; gap: 8px; }
+.product-text { min-width: 0; }
+.thumb { flex: 0 0 28px; width: 28px; height: 28px; border-radius: 6px; border: 1px solid #ece7dc; background: #fff; object-fit: contain; }
+.winner-product { display: flex; align-items: center; gap: 8px; }
+.winner-product .thumb { flex: 0 0 24px; width: 24px; height: 24px; }
 .product-name strong { display: block; font-size: 12.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .product-name small { display: block; font-size: 10px; color: #6b675f; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .product-price { font-size: 12px; font-variant-numeric: tabular-nums; text-align: right; }
