@@ -1,6 +1,6 @@
 # Hosted live instance: one Machine with a persistent volume, live Ember, live search and public
 # explore/search/generation. The operator trace and its export stay behind OPERATOR_TOKEN.
-# The $25 published cap is explicit; the default for every other caller remains $10.
+# The $10 published cap is explicit, the same as the default for every other caller.
 app = "answergraph-vroomanalytics"
 primary_region = "iad"
 
@@ -14,11 +14,11 @@ primary_region = "iad"
   EMBER_MODE = "live"
   ALLOW_LIVE_EMBER = "1"
   EMBER_BUCKET = "guide"
-  # The process's absolute request ceiling and the published hosted allowance. Both are $25;
+  # The process's absolute request ceiling and the published hosted allowance. Both are $10;
   # a request can only tighten them. The guide sublimit defaults to the same total so the
   # advertised cap is actually reachable.
-  EMBER_TOTAL_CEILING = "25.00"
-  ANSWERGRAPH_HOSTED_BUDGET_USD = "25.00"
+  EMBER_TOTAL_CEILING = "10.00"
+  ANSWERGRAPH_HOSTED_BUDGET_USD = "10.00"
   TRACE_DB = "/app/data/trace.db"
 
 # One volume holds guides.db, trace.db and the spend ledger. Never mount it in two Machines.

@@ -155,7 +155,7 @@ container, so write routes and paid calls fail closed.
 The spend guard reserves worst-case cost before each call and reconciles the ledger after it.
 That ceiling holds for one preserved and reconciled authoritative ledger: a missing or replaced
 ledger starts a fresh one, so this is not a provider-account-wide or global cap. The default
-hackathon envelope is $10 total; the hosted Fly shape is explicitly configured for $25 and keeps
+hackathon envelope is $10 total; the hosted Fly shape is explicitly configured for $10 and keeps
 one ledger on a persistent volume. Concurrency and restart durability are covered by the ledger
 tests, not yet by a live deployment. Search is free at the keyless limit but still rate-limited.
 
