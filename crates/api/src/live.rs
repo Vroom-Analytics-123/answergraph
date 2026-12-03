@@ -94,9 +94,26 @@ pub fn relevant(query: &str, products: Vec<SeedProduct>) -> Vec<SeedProduct> {
         .into_iter()
         .filter(|product| {
             let haystack = format!("{} {}", product.name, product.brand).to_lowercase();
-            words.iter().any(|word| haystack.contains(word.as_str()))
+            words.iter().any(|word| names(&haystack, word))
         })
         .collect()
+}
+
+/// Words that name the same thing, so a listing is not dropped for choosing the other one.
+const SAME: [&[&str]; 3] = [
+    &["garbage", "trash", "rubbish", "bin", "waste", "can"],
+    &["charger", "charging", "adapter", "adaptor"],
+    &["sock", "socks", "sockies", "bootie", "booties"],
+];
+
+/// Whether a product title names this word or the word shoppers usually use instead.
+fn names(haystack: &str, word: &str) -> bool {
+    let group = SAME
+        .iter()
+        .find(|group| group.contains(&word))
+        .copied()
+        .unwrap_or(&[]);
+    haystack.contains(word) || group.iter().any(|other| haystack.contains(other))
 }
 
 /// Amazon's search page for the shopper's own words, read as plain HTML.
@@ -741,6 +758,12 @@ mod tests {
         assert_eq!(kept[0].brand, "Debra");
         // A nonsense search names nothing, so nothing survives it.
         assert!(relevant("zorblax quinterly", products.clone()).is_empty());
+        // A listing that says "bin" still answers a search for a garbage can.
+        let bin = vec![seed(
+            "Brabantia NewIcon Pedal Bin 20L (Matt Steel) Soft-Closure Rubbish Bin",
+            "Brabantia",
+        )];
+        assert_eq!(relevant("kitchen garbage can", bin).len(), 1);
         // A word that does appear still matches, whatever its case.
         assert_eq!(relevant("PLUSH toy", products).len(), 1);
     }
