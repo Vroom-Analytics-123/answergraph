@@ -509,11 +509,12 @@ async fn read(app: Arc<App>, query: &str) -> Read {
         match ask_ember(app.clone(), query.to_owned(), key).await {
             Ok((output, ember)) => {
                 // The schema only allows the four guides, so Ember answers with one even
-                // when the words name none; a guide the words never named is dropped.
+                // when the words name none; a guide the words never named is dropped, and
+                // so is a guide that does not stock the thing the words asked for.
                 if let Some(guide) = output["category"]
                     .as_str()
                     .and_then(catalog::find)
-                    .filter(|guide| covers(query, guide.id))
+                    .filter(|guide| covers(query, guide.id) && stocked(query, guide))
                 {
                     let raw_priorities = output["priorities"]
                         .as_array()
@@ -550,7 +551,7 @@ async fn read(app: Arc<App>, query: &str) -> Read {
                 ember_problem = Some(ember_marked(
                     ember,
                     "out_of_scope",
-                    "Ember named a guide the shopper's words never did; rules read the words.",
+                    "Ember named a guide these words do not ask for; rules read the words.",
                 ));
             }
             Err(ember) => ember_problem = Some(ember),
@@ -742,7 +743,8 @@ fn rules(query: &str) -> Rules {
     let guide = scores
         .first()
         .filter(|(_, score)| *score > 0)
-        .and_then(|(id, _)| catalog::find(id));
+        .and_then(|(id, _)| catalog::find(id))
+        .filter(|guide| stocked(query, guide));
     let Some(guide) = guide else {
         return Rules {
             guide: None,
@@ -755,6 +757,27 @@ fn rules(query: &str) -> Rules {
         guide: Some(guide),
         priorities,
     }
+}
+
+/// Whether the guide stocks the thing the shopper asked for: the last product word in the
+/// search must be one its label, blurb or products name. A guide of espresso machines is
+/// not an answer to a coffee grinder.
+fn stocked(query: &str, guide: &Category) -> bool {
+    let lower = query.to_lowercase();
+    let last = CATEGORY_WORDS
+        .iter()
+        .filter(|(word, id)| *id == guide.id && lower.contains(word))
+        .map(|(word, _)| (word, lower.rfind(word).unwrap_or(0)))
+        .max_by_key(|(_, at)| *at);
+    let Some((word, _)) = last else {
+        return true;
+    };
+    let mut haystack = format!("{} {} ", guide.label, guide.blurb).to_lowercase();
+    for product in guide.products {
+        haystack.push_str(&product.name.to_lowercase());
+        haystack.push(' ');
+    }
+    haystack.contains(word) || haystack.contains(word.trim_end_matches('s'))
 }
 
 /// The words name a guide, by its category or by a word only that guide's products use.
@@ -945,7 +968,8 @@ fn invalid(message: &str) -> Response {
 
 #[cfg(test)]
 mod tests {
-    use super::{covers, filter_for, words};
+    use super::{covers, filter_for, stocked, words};
+    use crate::catalog;
 
     #[test]
     fn model_labels_reach_the_catalog_filters() {
@@ -957,6 +981,19 @@ mod tests {
         assert_eq!(filter_for("heaters", "bedroom"), Some("room"));
         assert_eq!(filter_for("headphones", "noisy"), Some("anc"));
         assert_eq!(filter_for("cameras", "image quality"), Some("sensor"));
+    }
+
+    #[test]
+    fn a_guide_that_does_not_stock_the_words_is_not_the_answer() {
+        let coffee = catalog::find("coffee").expect("the coffee guide exists");
+        assert!(!stocked("cheap coffee grinder", coffee));
+        assert!(stocked("coffee machine", coffee));
+        assert!(stocked("espresso machine", coffee));
+        let heaters = catalog::find("heaters").expect("the heater guide exists");
+        assert!(stocked("a quiet heater for a small bedroom", heaters));
+        assert!(stocked("warm my bedroom", heaters));
+        let cameras = catalog::find("cameras").expect("the camera guide exists");
+        assert!(stocked("dslr camera", cameras));
     }
 
     #[test]

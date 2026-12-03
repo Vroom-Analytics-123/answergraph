@@ -284,21 +284,27 @@ fn encode(text: &str) -> String {
     out
 }
 
-/// Exa's keyless MCP search, the second live source.
-async fn exa(query: &str) -> Result<Vec<SeedProduct>, String> {
-    let body = json!({
+/// The JSON-RPC body for one Exa search. The shopper's own words go out unchanged; the
+/// objective is where the product-page constraints belong.
+fn exa_body(query: &str) -> Value {
+    json!({
         "jsonrpc": "2.0",
         "id": 1,
         "method": "tools/call",
         "params": {
             "name": "web_search_exa",
             "arguments": {
-                "query": format!("Amazon product page for {query} with price rating and reviews"),
+                "query": query.trim(),
                 "objective": OBJECTIVE,
                 "numResults": 10,
             }
         }
-    });
+    })
+}
+
+/// Exa's MCP search, the second live source.
+async fn exa(query: &str) -> Result<Vec<SeedProduct>, String> {
+    let body = exa_body(query);
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(20))
         .user_agent(USER_AGENT)
@@ -640,9 +646,10 @@ fn number_before(text: &str, window: usize) -> Option<u64> {
 #[cfg(test)]
 mod tests {
     use super::{
-        AMAZON, EXA, encode, endpoint, first_price, parse_amazon, parse_hits, rating_of, relevant,
-        reviews_of, sales_of,
+        AMAZON, EXA, OBJECTIVE, encode, endpoint, exa_body, first_price, parse_amazon, parse_hits,
+        rating_of, relevant, reviews_of, sales_of,
     };
+    use serde_json::Value;
 
     const PAGE: &str = "Title: Amazon.com: Ninja Air Fryer, 4 Qt, 4-in-1, Black\nURL: https://www.amazon.com/Ninja-Air-Fryer/dp/B09B3N3N3N\nPublished: N/A\nAuthor: Visit the Ninja Store\nHighlights:\n$119.99$ 119. 99 \n\n 4.7 4.7 out of 5 stars (59,563) \n\n 1K+ bought in past week \n\nTitle: The Best Air Fryers of 2026 | America's Test Kitchen\nURL: https://www.americastestkitchen.com/air-fryers\nHighlights:\n$119.95 \n\nTitle: Amazon Prime includes:\nURL: https://www.amazon.com/dp/B0BADBADBAD\nHighlights:\n$9.99 4.4 out of 5 stars (10 ratings)";
 
@@ -732,6 +739,23 @@ mod tests {
         assert_eq!(hit.reviews, Some(2_431));
         assert_eq!(hit.sales, Some(3_000));
         assert_eq!(hit.url, "https://www.amazon.com/dp/B0C1TODLR1");
+    }
+
+    #[test]
+    fn the_live_search_sends_the_shoppers_own_words_to_exa() {
+        let body = exa_body("cheap coffee grinder");
+        assert_eq!(
+            body.pointer("/params/arguments/query")
+                .and_then(Value::as_str),
+            Some("cheap coffee grinder")
+        );
+        assert_eq!(
+            body.pointer("/params/arguments/objective")
+                .and_then(Value::as_str),
+            Some(OBJECTIVE)
+        );
+        // The words are the shopper's, not a product-page template around them.
+        assert!(!body.to_string().contains("Amazon product page for"));
     }
 
     fn seed(name: &str, brand: &str) -> super::SeedProduct {
