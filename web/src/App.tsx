@@ -43,13 +43,17 @@ const PHASES = [
 const money = (cents: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(cents / 100);
 
 /// A product's small image. Amazon answers a missing image with a 1x1 placeholder, so a
-/// load that is not a real picture hides itself instead of showing a broken frame.
-function Thumb({ src }: { src?: string | null }) {
+/// load that is not a real picture hides itself instead of showing a broken frame. The
+/// slot stays, so every name starts at the same place whether or not a picture exists.
+function Thumb({ src, small }: { src?: string | null; small?: boolean }) {
   const [shown, setShown] = useState(true);
-  if (!src || !shown) return null;
-  return <img className="thumb" src={src} alt="" width={28} height={28} loading="lazy" decoding="async"
-    onError={() => setShown(false)}
-    onLoad={event => { if (event.currentTarget.naturalWidth <= 1) setShown(false); }} />;
+  return (
+    <span className={small ? 'thumb-slot small' : 'thumb-slot'}>
+      {src && shown && <img className="thumb" src={src} alt="" loading="lazy" decoding="async"
+        onError={() => setShown(false)}
+        onLoad={event => { if (event.currentTarget.naturalWidth <= 1) setShown(false); }} />}
+    </span>
+  );
 }
 const host = (url: string) => {
   try {
@@ -381,7 +385,7 @@ export function App() {
             }).map(filter => filter.label);
             return <tr key={row.product.id} data-product={row.product.id}>
               <td>{position + 1}</td>
-              <td><span className="winner-product"><Thumb src={row.product.image} /><span><strong>{row.product.name}</strong><small>{row.product.brand}</small></span></span></td>
+              <td><span className="winner-product"><Thumb src={row.product.image} small /><span><strong>{row.product.name}</strong><small>{row.product.brand}</small></span></span></td>
               <td>{row.score.toFixed(1)}</td>
               <td>{money(row.product.price_cents)}</td>
               <td>{leads.length > 0 ? leads.join(' · ') : 'Balanced across filters'}</td>
