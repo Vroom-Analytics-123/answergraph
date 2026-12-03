@@ -350,7 +350,7 @@ export function App() {
 
         <div className="column column-products">
           <h2>Products found <small>· {found.length} in this guide</small></h2>
-          <div className="product-list" ref={productList}>{ranked.map((row, position) => <button type="button" key={row.product.id} data-testid="product" data-product={row.product.id} data-rank={position + 1} aria-pressed={active?.product.id === row.product.id} className="product" onClick={() => setSelected(row.product.id)}>
+          <div className={found.some(product => product.image) ? 'product-list with-images' : 'product-list'} ref={productList}>{ranked.map((row, position) => <button type="button" key={row.product.id} data-testid="product" data-product={row.product.id} data-rank={position + 1} aria-pressed={active?.product.id === row.product.id} className="product" onClick={() => setSelected(row.product.id)}>
             <span className="product-rank">{position + 1}</span>
             <span className="product-name"><Thumb src={row.product.image} /><span className="product-text"><strong>{row.product.name}</strong><small>{row.product.brand}</small></span></span>
             <span className="product-price">{money(row.product.price_cents)}</span>
@@ -374,7 +374,7 @@ export function App() {
         </div>
       </div>
 
-      <section className="winners" aria-label="Winners table">
+      <section className={found.some(product => product.image) ? 'winners with-images' : 'winners'} aria-label="Winners table">
         <h3>Winners <small>· scores move with your weights</small></h3>
         <div className="table-scroll"><table data-testid="winners-table">
           <thead><tr><th>#</th><th>Product</th><th>Score</th><th>Price</th><th>Leads on</th></tr></thead>
