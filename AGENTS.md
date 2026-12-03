@@ -5,7 +5,7 @@ AnswerGraph is our Muse Ember Hackathon entry. The deadline is Wed Dec 2, 2026, 
 ## Hard rules
 
 - **Ember only at application runtime.** The only product model is `muse-ember-1.0`, behind the `DecisionProvider` boundary in `crates/providers/`. No fallback model. This does not select the coding agent's model.
-- **$10 total cap by default, including tests; the hosted Fly app is explicitly configured to $25.** Real API calls require human approval for the specific live run and `EMBER_MODE=live ALLOW_LIVE_EMBER=1 EMBER_BUCKET=<bucket>`, even within a `hitl = false` implementation story. Follow test-strategy §6 for reservations and prior-spend reconciliation. Fake transport is the default everywhere, including CI. The hosted Fly deployment opts in to a `$25` published cap with `ANSWERGRAPH_HOSTED_BUDGET_USD=25.00`; every other caller keeps `$10`.
+- **$10 total cap by default, including tests; the hosted Fly app is explicitly configured to $10.** Real API calls require human approval for the specific live run and `EMBER_MODE=live ALLOW_LIVE_EMBER=1 EMBER_BUCKET=<bucket>`, even within a `hitl = false` implementation story. Follow test-strategy §6 for reservations and prior-spend reconciliation. Fake transport is the default everywhere, including CI. The hosted Fly deployment sets a `$10` published cap with `ANSWERGRAPH_HOSTED_BUDGET_USD=10.00`; every other caller keeps `$10`.
 - **The trace holds only real calls.** Every real call goes through the client, which traces it before its result is used.
 - **No dead controls and no fake data presented as real.** If something can't work yet, don't render it.
 

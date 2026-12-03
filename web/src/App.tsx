@@ -142,7 +142,7 @@ export function App() {
   const emberAverage = emberTotal > 0 ? Number(emberSpent) / emberTotal : 0;
   const emberSpentText = `$${Number(emberSpent).toFixed(4)}`;
   const emberAverageText = `$${emberAverage.toFixed(6).replace(/0+$/, '').replace(/\.$/, '')}`;
-  const capTotal = status?.caps.total ? `$${Number(status.caps.total).toFixed(0)}` : '$25';
+  const capTotal = status?.caps.total ? `$${Number(status.caps.total).toFixed(0)}` : '$10';
   const emberShare = status && Number(status.caps.total) > 0 ? (Number(emberSpent) / Number(status.caps.total)) * 100 : 0;
   const emberShareText = `${emberShare.toFixed(2)}%`;
   const found = useMemo(() => (map ? map.products.filter(product => budget === null || product.price_cents <= budget) : []), [map, budget]);
